@@ -20,6 +20,7 @@ import {
 	formatElapsed,
 	groupLabel,
 	groupTools,
+	type SubAgent,
 	subAgentOf,
 	type ToolBlock,
 	type ToolStatus,
@@ -252,13 +253,7 @@ function finalResult(output: string | null): string {
 	return output
 }
 
-function SubAgentRow({
-	block,
-	agent,
-}: {
-	block: ToolBlock
-	agent: { name: string; task: string }
-}) {
+function SubAgentRow({ block, agent }: { block: ToolBlock; agent: SubAgent }) {
 	const [open, setOpen] = useState(false)
 	const items = groupTools(block.children)
 	return (
@@ -285,6 +280,7 @@ function SubAgentRow({
 			</button>
 			{open ? (
 				<div className="mt-1 mb-2 ml-6 grid gap-2 border-l pl-3">
+					<FoldedValue label="Consigne" value={agent.prompt} />
 					{items.length > 0 ? (
 						<ul className="m-0 grid list-none gap-1 p-0">
 							{items.map((item) =>

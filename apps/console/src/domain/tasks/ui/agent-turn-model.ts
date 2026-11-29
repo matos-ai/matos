@@ -213,30 +213,55 @@ export function commandOf(
 	}
 }
 
-/** Le nom et la tâche d'un sous-agent, lus dans l'entrée de l'appel `Agent`. */
-export function subAgentOf(
-	block: ToolBlock,
-): { name: string; task: string } | null {
+export interface SubAgent {
+	name: string
+	task: string
+	/** La consigne donnée au sous-agent. */
+	prompt: string
+}
+
+const JSON_STRING = String.raw`"((?:[^"\\]|\\.)*)`
+
+/** Un champ texte d'un JSON coupé : la valeur peut ne pas être fermée. */
+function looseField(raw: string, field: string): string {
+	const match = new RegExp(`"${field}"\\s*:\\s*${JSON_STRING}`).exec(raw)
+	if (!match) return ''
+	let text = match[1] ?? ''
+	if (text.endsWith('\\') && !text.endsWith('\\\\')) text = text.slice(0, -1)
+	try {
+		const decoded: unknown = JSON.parse(`"${text}"`)
+		return typeof decoded === 'string' ? decoded : ''
+	} catch {
+		return text.replace(/\\n/g, '\n').replace(/\\"/g, '"')
+	}
+}
+
+/**
+ * Le nom, la tâche et la consigne d'un sous-agent, lus dans l'entrée de
+ * l'appel `Agent`. L'entrée est coupée quand elle est longue : on lit alors
+ * ses champs à la main plutôt que de l'afficher brute.
+ */
+export function subAgentOf(block: ToolBlock): SubAgent | null {
 	if (block.tool !== 'Agent') return null
+	let fields: Record<string, unknown> | null = null
 	try {
 		const parsed: unknown = JSON.parse(block.input)
-		if (typeof parsed !== 'object' || parsed === null) return null
-		const fields = parsed as Record<string, unknown>
-		const task =
-			typeof fields.description === 'string' && fields.description !== ''
-				? fields.description
-				: typeof fields.prompt === 'string'
-					? fields.prompt
-					: ''
-		return {
-			name:
-				typeof fields.subagent_type === 'string' && fields.subagent_type !== ''
-					? fields.subagent_type
-					: 'Sous-agent',
-			task,
+		if (typeof parsed === 'object' && parsed !== null) {
+			fields = parsed as Record<string, unknown>
 		}
 	} catch {
-		return null
+		fields = null
+	}
+	const text = (field: string): string => {
+		const value = fields?.[field]
+		if (typeof value === 'string') return value
+		return fields ? '' : looseField(block.input, field)
+	}
+	const prompt = text('prompt')
+	return {
+		name: text('subagent_type') || 'Sous-agent',
+		task: text('description') || prompt.split('\n')[0] || '',
+		prompt,
 	}
 }
 
