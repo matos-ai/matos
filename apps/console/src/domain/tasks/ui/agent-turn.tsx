@@ -244,6 +244,14 @@ function ToolRow({ block }: { block: ToolBlock }) {
 }
 
 /** Un sous-agent : une ligne repliée « nom · tâche », ses actions dessous. */
+const LAUNCH_NOTICE = 'Async agent launched'
+
+/** Le message de lancement d'un sous-agent en arrière-plan n'est pas son résultat. */
+function finalResult(output: string | null): string {
+	if (output === null || output.startsWith(LAUNCH_NOTICE)) return ''
+	return output
+}
+
 function SubAgentRow({
 	block,
 	agent,
@@ -279,19 +287,40 @@ function SubAgentRow({
 				<div className="mt-1 mb-2 ml-6 grid gap-2 border-l pl-3">
 					{items.length > 0 ? (
 						<ul className="m-0 grid list-none gap-1 p-0">
-							{items.map((item) => (
-								<BlockView key={item.key} item={item} active={false} />
-							))}
+							{items.map((item) =>
+								item.type === 'tools' ? (
+									<li key={item.key} className="min-w-0">
+										<ToolList tools={item.tools} />
+									</li>
+								) : (
+									<BlockView key={item.key} item={item} active={false} />
+								),
+							)}
 						</ul>
 					) : (
 						<span className="text-[12px] text-muted-foreground">
 							Aucune action enregistrée.
 						</span>
 					)}
-					<FoldedValue label="Résultat" value={block.output ?? ''} />
+					<FoldedValue label="Résultat" value={finalResult(block.output)} />
 				</div>
 			) : null}
 		</li>
+	)
+}
+
+function ToolList({ tools }: { tools: ToolBlock[] }) {
+	return (
+		<ul className="m-0 mt-1 grid list-none gap-0.5 p-0">
+			{tools.map((tool) => {
+				const agent = subAgentOf(tool)
+				return agent ? (
+					<SubAgentRow key={tool.key} block={tool} agent={agent} />
+				) : (
+					<ToolRow key={tool.key} block={tool} />
+				)
+			})}
+		</ul>
 	)
 }
 
@@ -314,18 +343,7 @@ function ToolGroup({ tools, active }: { tools: ToolBlock[]; active: boolean }) {
 					)}
 				/>
 			</button>
-			{open ? (
-				<ul className="m-0 mt-1 grid list-none gap-0.5 p-0">
-					{tools.map((tool) => {
-						const agent = subAgentOf(tool)
-						return agent ? (
-							<SubAgentRow key={tool.key} block={tool} agent={agent} />
-						) : (
-							<ToolRow key={tool.key} block={tool} />
-						)
-					})}
-				</ul>
-			) : null}
+			{open ? <ToolList tools={tools} /> : null}
 		</li>
 	)
 }
