@@ -133,7 +133,13 @@ impl Api {
             ))
         })?;
         if !status.is_success() {
-            log_refusal(&headers, status.as_u16(), request.model, self.key.expose(), &body);
+            log_refusal(
+                &headers,
+                status.as_u16(),
+                request.model,
+                self.key.expose(),
+                &body,
+            );
             return Err(http_failure(status.as_u16(), &body));
         }
         parse(request.model, &body)
