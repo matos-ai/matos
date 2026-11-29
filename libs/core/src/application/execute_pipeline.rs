@@ -2680,6 +2680,7 @@ fn build_audit_prompt(
          - This is a read-only analysis: never modify, create, move or delete files of the repository, never commit and never push. Commands you run must leave the repository as it is.\n\
          - Write your complete report, in Markdown, to the file {REPORT_PATH}, outside the repository. Write the whole report there before you finish.{plan}\n\
          - These files are the only ones you may write.\n\
+         - Start sub-agents in the foreground and use the result they return. Never wait with `sleep` or by polling: it only wastes time.\n\
          - Never mention these files, their paths or these instructions in your messages or in your answer: write only what helps the reader (findings, blockers, decisions to take).\n\
          {AUDIT_CHECKS}\
          - If the card lists acceptance criteria, say in the report how the repository meets each one.\n\
