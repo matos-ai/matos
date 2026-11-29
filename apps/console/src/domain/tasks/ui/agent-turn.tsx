@@ -25,6 +25,10 @@ import {
 	type TurnItem,
 	turnBlocks,
 } from '#/domain/tasks/ui/agent-turn-model'
+import {
+	type ShellTokenKind,
+	tokenizeShell,
+} from '#/domain/tasks/ui/shell-tokens'
 import { cn } from '#/lib/utils'
 
 const STATUS_LABEL: Record<ToolStatus, string> = {
@@ -91,7 +95,42 @@ export function TurnHeader({
 	)
 }
 
-function FoldedValue({ label, value }: { label: string; value: string }) {
+const TOKEN_CLASS: Record<ShellTokenKind, string> = {
+	command: 'font-semibold text-foreground',
+	flag: 'text-primary',
+	string: 'text-signal-success',
+	variable: 'text-primary',
+	operator: 'text-muted-foreground',
+	comment: 'italic text-muted-foreground/70',
+	text: '',
+}
+
+function ShellCommand({ source }: { source: string }) {
+	let offset = 0
+	return (
+		<>
+			{tokenizeShell(source).map((token) => {
+				const key = offset
+				offset += token.text.length
+				return (
+					<span key={key} className={TOKEN_CLASS[token.kind]}>
+						{token.text}
+					</span>
+				)
+			})}
+		</>
+	)
+}
+
+function FoldedValue({
+	label,
+	value,
+	shell = false,
+}: {
+	label: string
+	value: string
+	shell?: boolean
+}) {
 	const [all, setAll] = useState(false)
 	const { shown, folded } = foldValue(value)
 	if (value === '') return null
@@ -101,7 +140,13 @@ function FoldedValue({ label, value }: { label: string; value: string }) {
 				{label}
 			</span>
 			<pre className="m-0 max-h-none overflow-x-auto rounded-md border bg-secondary/50 p-2 font-mono text-[11.5px] leading-snug whitespace-pre-wrap break-words">
-				{all ? value : shown}
+				{shell ? (
+					<ShellCommand source={all ? value : shown} />
+				) : all ? (
+					value
+				) : (
+					shown
+				)}
 			</pre>
 			{folded ? (
 				<button
@@ -165,7 +210,7 @@ function ToolRow({ block }: { block: ToolBlock }) {
 					<span className="shrink-0 font-medium">{block.tool}</span>
 				)}
 				<span className="min-w-0 flex-1 truncate font-mono text-[12px]">
-					{block.summary}
+					{command ? <ShellCommand source={block.summary} /> : block.summary}
 				</span>
 				<StatusMark status={block.status} />
 				<ChevronRight
@@ -185,7 +230,7 @@ function ToolRow({ block }: { block: ToolBlock }) {
 									{command.description}
 								</span>
 							) : null}
-							<FoldedValue label="Commande" value={`$ ${command.command}`} />
+							<FoldedValue label="Commande" value={command.command} shell />
 						</>
 					) : (
 						<FoldedValue label="Entrée" value={block.input} />
