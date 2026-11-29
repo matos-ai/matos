@@ -2005,7 +2005,11 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 Ok(url) => format!("{} : {url}", draft.repository),
                 Err(error) => {
                     tracing::warn!(run_id = %context.run.id, %error, "an issue was not opened");
-                    format!("{} : non créée ({})", draft.repository, reason_of(&error))
+                    format!(
+                        "{} : non créée ({})",
+                        draft.repository,
+                        issue_reason(&error)
+                    )
                 }
             });
         }
@@ -2318,6 +2322,16 @@ fn audit_comment_body(digest: &Digest, notes: &AuditNotes<'_>) -> String {
         notes
     } else {
         format!("{summary}\n\n{notes}")
+    }
+}
+
+/// Why an issue was not opened, in words, for a card's comment.
+fn issue_reason(error: &CoreError) -> String {
+    let reason = reason_of(error);
+    if reason.contains("github_app_issues_permission_missing") {
+        "l'installation GitHub n'a pas la permission Issues en écriture : un propriétaire de l'organisation doit accepter la mise à jour de l'application".to_owned()
+    } else {
+        reason
     }
 }
 
