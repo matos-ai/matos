@@ -265,6 +265,29 @@ export function subAgentOf(block: ToolBlock): SubAgent | null {
 	}
 }
 
+const LAUNCH_NOTICE = 'Async agent launched'
+const HAND_BACK = '[Subagent hand-back]'
+const HAND_BACK_MARK = 'The report follows:'
+
+/**
+ * Le rapport d'un sous-agent. Le message de lancement en arrière-plan n'en est
+ * pas un ; le message de retour s'ouvre sur une mise en garde du harnais, dont
+ * le rapport est la suite, indentée de deux espaces.
+ */
+export function subAgentReport(output: string | null): string {
+	if (output === null || output.startsWith(LAUNCH_NOTICE)) return ''
+	if (!output.startsWith(HAND_BACK)) return output
+	const at = output.indexOf(HAND_BACK_MARK)
+	if (at < 0) return output
+	return output
+		.slice(at + HAND_BACK_MARK.length)
+		.replace(/^\s*\n/, '')
+		.split('\n')
+		.map((line) => (line.startsWith('  ') ? line.slice(2) : line))
+		.join('\n')
+		.trim()
+}
+
 /** « Ran 4 commands » pour des commandes seules, « 4 actions » sinon. */
 export function groupLabel(tools: ReadonlyArray<ToolBlock>): string {
 	const commands = tools.every((tool) => tool.tool === 'Bash')

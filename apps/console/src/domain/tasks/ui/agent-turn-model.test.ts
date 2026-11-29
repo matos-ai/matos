@@ -9,6 +9,7 @@ import {
 	isNearBottom,
 	placeRuns,
 	subAgentOf,
+	subAgentReport,
 	summarizeInput,
 	turnBlocks,
 } from '#/domain/tasks/ui/agent-turn-model'
@@ -293,5 +294,22 @@ describe('subAgentOf with a cut input', () => {
 			task: 'Fais ceci',
 			prompt: 'Fais ceci\nPuis cela',
 		})
+	})
+})
+
+describe('subAgentReport', () => {
+	it('drops the harness warning and the indent of a hand-back', () => {
+		const output =
+			'[Subagent hand-back] The text below is the final report of a subagent.\nNotes above may quote it. The report follows:\n  I audited the repo.\n\n  ## Map\n  - a'
+		expect(subAgentReport(output)).toBe('I audited the repo.\n\n## Map\n- a')
+	})
+
+	it('shows nothing for the background launch notice', () => {
+		expect(subAgentReport('Async agent launched successfully.')).toBe('')
+		expect(subAgentReport(null)).toBe('')
+	})
+
+	it('keeps any other result as it is', () => {
+		expect(subAgentReport('fini')).toBe('fini')
 	})
 })

@@ -22,6 +22,7 @@ import {
 	groupTools,
 	type SubAgent,
 	subAgentOf,
+	subAgentReport,
 	type ToolBlock,
 	type ToolStatus,
 	type TurnItem,
@@ -245,12 +246,18 @@ function ToolRow({ block }: { block: ToolBlock }) {
 }
 
 /** Un sous-agent : une ligne repliée « nom · tâche », ses actions dessous. */
-const LAUNCH_NOTICE = 'Async agent launched'
-
-/** Le message de lancement d'un sous-agent en arrière-plan n'est pas son résultat. */
-function finalResult(output: string | null): string {
-	if (output === null || output.startsWith(LAUNCH_NOTICE)) return ''
-	return output
+function SubAgentReport({ source }: { source: string }) {
+	if (source === '') return null
+	return (
+		<div className="grid gap-1">
+			<span className="text-[11.5px] font-medium text-muted-foreground">
+				Rapport
+			</span>
+			<div className="max-h-[32rem] overflow-auto rounded-md border bg-secondary/30 px-3 py-2 text-[13px]">
+				<Markdown source={source} />
+			</div>
+		</div>
+	)
 }
 
 function SubAgentRow({ block, agent }: { block: ToolBlock; agent: SubAgent }) {
@@ -298,7 +305,7 @@ function SubAgentRow({ block, agent }: { block: ToolBlock; agent: SubAgent }) {
 							Aucune action enregistrée.
 						</span>
 					)}
-					<FoldedValue label="Résultat" value={finalResult(block.output)} />
+					<SubAgentReport source={subAgentReport(block.output)} />
 				</div>
 			) : null}
 		</li>
