@@ -785,3 +785,28 @@ async fn the_access_ends_when_the_parent_task_does() {
 
     assert_eq!((status, code.as_str()), (422, "repository_not_granted"));
 }
+
+#[tokio::test]
+async fn a_subtask_only_gets_the_repositories_its_delegating_agent_chose_for_it() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    fixture.executor(true).await;
+    let lead = fixture
+        .delegating_agent("lead", &["acme/web", "acme/api"], true)
+        .await;
+    let worker = fixture.agent("worker", &[]).await;
+    let parent = fixture.task(&lead, &["acme/web", "acme/api"], None).await;
+    let subtask = fixture.task(&worker, &["acme/web"], Some(&parent)).await;
+
+    let (status, code, _) = failure(
+        fixture
+            .run(&subtask, json!({"repository": "acme/api"}))
+            .await,
+    )
+    .await;
+
+    assert_eq!((status, code.as_str()), (422, "repository_not_granted"));
+    assert_eq!(fixture.runs(subtask.id).await, 0);
+}

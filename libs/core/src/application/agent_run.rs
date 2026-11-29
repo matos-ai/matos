@@ -555,7 +555,7 @@ impl MatosUseCase {
                 .flatten()
                 .map(|(card, agent)| Delegator { card, agent })
                 .collect();
-            if !delegated(repository, &chain) {
+            if !delegated(repository, &card, &chain) {
                 return Ok(Err(AgentRunRefusal::RepositoryNotGranted(
                     repository.to_string(),
                 )));

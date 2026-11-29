@@ -15,15 +15,17 @@ impl Delegator<'_> {
             && self.agent.can_delegate()
             && !self.agent.archived
             && !self.agent.paused
-            && self
-                .card
-                .attributes
-                .repositories
-                .as_slice()
-                .iter()
-                .filter_map(|name| name.parse::<RepositoryRef>().ok())
-                .any(|named| same_repository(&named, repository))
+            && lists(self.card, repository)
     }
+}
+
+fn lists(card: &Card, repository: &RepositoryRef) -> bool {
+    card.attributes
+        .repositories
+        .as_slice()
+        .iter()
+        .filter_map(|name| name.parse::<RepositoryRef>().ok())
+        .any(|named| same_repository(&named, repository))
 }
 
 fn same_repository(left: &RepositoryRef, right: &RepositoryRef) -> bool {
@@ -31,7 +33,10 @@ fn same_repository(left: &RepositoryRef, right: &RepositoryRef) -> bool {
         && left.name().eq_ignore_ascii_case(right.name())
 }
 
-pub fn delegated(repository: &RepositoryRef, parents: &[Delegator<'_>]) -> bool {
+pub fn delegated(repository: &RepositoryRef, task: &Card, parents: &[Delegator<'_>]) -> bool {
+    if !lists(task, repository) {
+        return false;
+    }
     for parent in parents {
         if !parent.vouches_for(repository) {
             return false;
@@ -102,6 +107,23 @@ mod tests {
         }
     }
 
+    fn own() -> Card {
+        card(&["acme/web", "acme/api"], Column::Todo)
+    }
+
+    #[test]
+    fn only_what_the_subtask_itself_lists_is_handed_down() {
+        let parent = lead(&["acme/web", "acme/api"], true);
+        let task = card(&["acme/web", "acme/api"], Column::InProgress);
+        let chain = [Delegator {
+            card: &task,
+            agent: &parent,
+        }];
+        let subtask = card(&["acme/web"], Column::Todo);
+        assert!(delegated(&repository("acme/web"), &subtask, &chain));
+        assert!(!delegated(&repository("acme/api"), &subtask, &chain));
+    }
+
     #[test]
     fn a_parent_that_holds_and_lists_the_repository_hands_it_down() {
         let parent = lead(&["acme/web"], true);
@@ -110,7 +132,7 @@ mod tests {
             card: &task,
             agent: &parent,
         }];
-        assert!(delegated(&repository("Acme/Web"), &chain));
+        assert!(delegated(&repository("Acme/Web"), &own(), &chain));
     }
 
     #[test]
@@ -121,7 +143,7 @@ mod tests {
             card: &task,
             agent: &parent,
         }];
-        assert!(!delegated(&repository("acme/api"), &chain));
+        assert!(!delegated(&repository("acme/api"), &own(), &chain));
     }
 
     #[test]
@@ -132,7 +154,7 @@ mod tests {
             card: &task,
             agent: &parent,
         }];
-        assert!(!delegated(&repository("acme/web"), &chain));
+        assert!(!delegated(&repository("acme/web"), &own(), &chain));
     }
 
     #[test]
@@ -143,7 +165,7 @@ mod tests {
             card: &task,
             agent: &parent,
         }];
-        assert!(!delegated(&repository("acme/web"), &chain));
+        assert!(!delegated(&repository("acme/web"), &own(), &chain));
     }
 
     #[test]
@@ -155,7 +177,7 @@ mod tests {
                 card: &task,
                 agent: &parent,
             }];
-            assert!(!delegated(&repository("acme/web"), &chain));
+            assert!(!delegated(&repository("acme/web"), &own(), &chain));
         }
     }
 
@@ -171,7 +193,7 @@ mod tests {
                 card: &task,
                 agent: parent,
             }];
-            assert!(!delegated(&repository("acme/web"), &chain));
+            assert!(!delegated(&repository("acme/web"), &own(), &chain));
         }
     }
 
@@ -191,7 +213,7 @@ mod tests {
                 agent: &root,
             },
         ];
-        assert!(delegated(&repository("acme/web"), &chain));
+        assert!(delegated(&repository("acme/web"), &own(), &chain));
     }
 
     #[test]
@@ -210,11 +232,11 @@ mod tests {
                 agent: &root,
             },
         ];
-        assert!(!delegated(&repository("acme/web"), &chain));
+        assert!(!delegated(&repository("acme/web"), &own(), &chain));
     }
 
     #[test]
     fn a_task_without_parent_has_nothing_handed_down() {
-        assert!(!delegated(&repository("acme/web"), &[]));
+        assert!(!delegated(&repository("acme/web"), &own(), &[]));
     }
 }
