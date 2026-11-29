@@ -24,6 +24,9 @@ use crate::domain::{
 };
 
 pub(super) const REDACTED: &str = "***";
+
+/// The tool Claude Code calls to start a sub-agent.
+const SUB_AGENT_TOOL: &str = "Agent";
 const INPUT_MAX_CHARS: usize = 200;
 const OUTPUT_MAX_CHARS: usize = 300;
 const SUMMARY_MAX_CHARS: usize = 4_000;
@@ -265,6 +268,16 @@ impl StreamReader {
 
     fn tool_field(&self, text: &str) -> String {
         truncate_chars(&self.redactor.apply(text), TOOL_FIELD_MAX_CHARS)
+    }
+
+    /// A sub-agent's brief and its report are the point of the call: they keep
+    /// the room of a message, where other tool fields are cut short.
+    fn field_of(&self, tool: &str, text: &str) -> String {
+        if tool == SUB_AGENT_TOOL {
+            truncate_chars(&self.redactor.apply(text), TEXT_MAX_CHARS)
+        } else {
+            self.tool_field(text)
+        }
     }
 
     pub(super) fn take_dirty(&mut self) -> bool {
@@ -539,7 +552,7 @@ impl StreamReader {
                 self.emit(RunEventDraft::ToolUse {
                     id: id.clone(),
                     tool: tool.clone(),
-                    input: truncate_chars(&input, TOOL_FIELD_MAX_CHARS),
+                    input: self.field_of(&tool, &input),
                     parent: self.parent.clone(),
                 });
                 self.order.push(id.clone());
@@ -557,7 +570,10 @@ impl StreamReader {
                 output,
                 succeeded,
             } => {
-                let shown = self.tool_field(&output);
+                let shown = match self.pending.get(&id) {
+                    Some(call) => self.field_of(&call.tool, &output),
+                    None => self.tool_field(&output),
+                };
                 self.emit(RunEventDraft::ToolResult {
                     id: id.clone(),
                     succeeded,
@@ -1642,6 +1658,28 @@ mod tests {
         assert_eq!(
             parents,
             vec![None, Some("agent-1".into()), Some("agent-1".into())]
+        );
+    }
+
+    #[test]
+    fn a_sub_agents_brief_and_report_keep_the_room_of_a_message() {
+        let mut reader = StreamReader::new(Harness::ClaudeCode, Redactor::new(""));
+        let long = "r".repeat(TOOL_FIELD_MAX_CHARS * 3);
+        let lines = [
+            json!({"type":"assistant","message":{"content":[
+                {"type":"tool_use","id":"a1","name":"Agent","input":{"prompt":long}}]}}),
+            json!({"type":"user","message":{"content":[
+                {"type":"tool_result","tool_use_id":"a1","content":long}]}}),
+        ];
+        for line in lines {
+            reader.accept(&TaskLine::Agent(line));
+        }
+        let events = reader.take_events();
+        assert!(
+            matches!(&events[0].draft, RunEventDraft::ToolUse { input, .. } if input.chars().count() > TOOL_FIELD_MAX_CHARS)
+        );
+        assert!(
+            matches!(&events[1].draft, RunEventDraft::ToolResult { output, .. } if output.chars().count() == TOOL_FIELD_MAX_CHARS * 3)
         );
     }
 }
