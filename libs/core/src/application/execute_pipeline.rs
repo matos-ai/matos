@@ -2667,7 +2667,7 @@ fn build_audit_prompt(
     let fields = card_block(card, replies);
     let plan = if proposes {
         format!(
-            "\n- If the card asks for changes to the repository, also write the change you propose, in Markdown, to the file {PLAN_PATH}, outside the repository: the files to change, what to change in each, and how to check the result. A member reads it and may approve it; another run then carries it out. Write no plan when the card only asks a question or when there is nothing to change.\n- If the card asks for issues to be opened, write them to the file {ISSUES_PATH}, outside the repository, as a JSON array of objects with \"repository\" (owner/name, the repository you were given), \"title\" and \"body\" (Markdown: the finding with file and line, the impact, the fix). The platform opens them; you cannot. Write no such file when the card does not ask for issues."
+            "\n- If the card asks for changes to the repository, also write the change you propose, in Markdown, to the file {PLAN_PATH}, outside the repository: the files to change, what to change in each, and how to check the result. A member reads it and may approve it; another run then carries it out. Write no plan when the card only asks a question or when there is nothing to change.\n- If the card or your instructions call for issues to be opened, write them to the file {ISSUES_PATH}, outside the repository, as a JSON array of objects with \"repository\" (owner/name, the repository you were given), \"title\" and \"body\" (Markdown: the finding with file and line, the impact, the fix). The platform opens them; you cannot. Write no such file when neither asks for issues."
         )
     } else {
         String::new()
