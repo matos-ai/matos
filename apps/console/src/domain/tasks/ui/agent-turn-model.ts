@@ -14,6 +14,8 @@ export type TurnBlock =
 			input: string
 			output: string | null
 			status: ToolStatus
+			/** Ce que le sous-agent lancé par cet appel a fait. */
+			children: TurnBlock[]
 	  }
 	| { type: 'system'; key: number; text: string }
 
@@ -97,7 +99,32 @@ export function foldValue(
 	}
 }
 
+/**
+ * Les événements d'un sous-agent portent l'id de l'appel qui l'a lancé : ils
+ * se rangent sous cet appel, jamais à plat dans le fil de l'agent principal.
+ */
 export function turnBlocks(events: ReadonlyArray<RunStreamEvent>): TurnBlock[] {
+	const launched = new Set<string>()
+	for (const item of events) {
+		if (item.kind === 'tool_use') launched.add(asText(item.payload.id))
+	}
+	const nested = new Map<string, RunStreamEvent[]>()
+	const own: RunStreamEvent[] = []
+	for (const item of events) {
+		const parent = asText(item.payload.parent)
+		if (parent !== '' && launched.has(parent)) {
+			nested.set(parent, [...(nested.get(parent) ?? []), item])
+		} else {
+			own.push(item)
+		}
+	}
+	return blocksOf(own, nested)
+}
+
+function blocksOf(
+	events: ReadonlyArray<RunStreamEvent>,
+	nested: ReadonlyMap<string, RunStreamEvent[]>,
+): TurnBlock[] {
 	const ordered = [...events].sort((a, b) => a.seq - b.seq)
 	const results = new Map<string, RunStreamEvent>()
 	const called = new Set<string>()
@@ -133,6 +160,7 @@ export function turnBlocks(events: ReadonlyArray<RunStreamEvent>): TurnBlock[] {
 						? 'ok'
 						: 'failed'
 					: 'pending',
+				children: blocksOf(nested.get(asText(payload.id)) ?? [], nested),
 			})
 		} else if (item.kind === 'tool_result' && !called.has(asText(payload.id))) {
 			blocks.push({
@@ -143,6 +171,7 @@ export function turnBlocks(events: ReadonlyArray<RunStreamEvent>): TurnBlock[] {
 				input: '',
 				output: formatValue(payload.output),
 				status: payload.succeeded === true ? 'ok' : 'failed',
+				children: [],
 			})
 		}
 	}
@@ -178,6 +207,33 @@ export function commandOf(
 			command: fields.command,
 			description:
 				typeof fields.description === 'string' ? fields.description : '',
+		}
+	} catch {
+		return null
+	}
+}
+
+/** Le nom et la tâche d'un sous-agent, lus dans l'entrée de l'appel `Agent`. */
+export function subAgentOf(
+	block: ToolBlock,
+): { name: string; task: string } | null {
+	if (block.tool !== 'Agent') return null
+	try {
+		const parsed: unknown = JSON.parse(block.input)
+		if (typeof parsed !== 'object' || parsed === null) return null
+		const fields = parsed as Record<string, unknown>
+		const task =
+			typeof fields.description === 'string' && fields.description !== ''
+				? fields.description
+				: typeof fields.prompt === 'string'
+					? fields.prompt
+					: ''
+		return {
+			name:
+				typeof fields.subagent_type === 'string' && fields.subagent_type !== ''
+					? fields.subagent_type
+					: 'Sous-agent',
+			task,
 		}
 	} catch {
 		return null

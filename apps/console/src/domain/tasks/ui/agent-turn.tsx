@@ -20,6 +20,7 @@ import {
 	formatElapsed,
 	groupLabel,
 	groupTools,
+	subAgentOf,
 	type ToolBlock,
 	type ToolStatus,
 	type TurnItem,
@@ -242,6 +243,58 @@ function ToolRow({ block }: { block: ToolBlock }) {
 	)
 }
 
+/** Un sous-agent : une ligne repliée « nom · tâche », ses actions dessous. */
+function SubAgentRow({
+	block,
+	agent,
+}: {
+	block: ToolBlock
+	agent: { name: string; task: string }
+}) {
+	const [open, setOpen] = useState(false)
+	const items = groupTools(block.children)
+	return (
+		<li className="min-w-0">
+			<button
+				type="button"
+				aria-expanded={open}
+				onClick={() => setOpen(!open)}
+				className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+			>
+				<Bot aria-hidden="true" className="size-3.5 shrink-0" />
+				<span className="shrink-0 font-medium text-foreground">
+					{agent.name}
+				</span>
+				<span className="min-w-0 flex-1 truncate">{agent.task}</span>
+				<StatusMark status={block.status} />
+				<ChevronRight
+					aria-hidden="true"
+					className={cn(
+						'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+						open && 'rotate-90',
+					)}
+				/>
+			</button>
+			{open ? (
+				<div className="mt-1 mb-2 ml-6 grid gap-2 border-l pl-3">
+					{items.length > 0 ? (
+						<ul className="m-0 grid list-none gap-1 p-0">
+							{items.map((item) => (
+								<BlockView key={item.key} item={item} active={false} />
+							))}
+						</ul>
+					) : (
+						<span className="text-[12px] text-muted-foreground">
+							Aucune action enregistrée.
+						</span>
+					)}
+					<FoldedValue label="Résultat" value={block.output ?? ''} />
+				</div>
+			) : null}
+		</li>
+	)
+}
+
 function ToolGroup({ tools, active }: { tools: ToolBlock[]; active: boolean }) {
 	const [open, setOpen] = useState(active || tools.length <= 5)
 	return (
@@ -263,9 +316,14 @@ function ToolGroup({ tools, active }: { tools: ToolBlock[]; active: boolean }) {
 			</button>
 			{open ? (
 				<ul className="m-0 mt-1 grid list-none gap-0.5 p-0">
-					{tools.map((tool) => (
-						<ToolRow key={tool.key} block={tool} />
-					))}
+					{tools.map((tool) => {
+						const agent = subAgentOf(tool)
+						return agent ? (
+							<SubAgentRow key={tool.key} block={tool} agent={agent} />
+						) : (
+							<ToolRow key={tool.key} block={tool} />
+						)
+					})}
 				</ul>
 			) : null}
 		</li>

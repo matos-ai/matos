@@ -8,6 +8,7 @@ import {
 	groupTools,
 	isNearBottom,
 	placeRuns,
+	subAgentOf,
 	summarizeInput,
 	turnBlocks,
 } from '#/domain/tasks/ui/agent-turn-model'
@@ -215,5 +216,49 @@ describe('groupTools', () => {
 		})
 		const [read] = turnBlocks([call(2, 'Read', { file_path: 'a' })])
 		expect(read?.type === 'tool' && commandOf(read)).toBeNull()
+	})
+})
+
+describe('sub-agents', () => {
+	const sub = (seq: number, payload: Record<string, unknown>) => ({
+		seq,
+		kind: 'tool_use' as const,
+		payload,
+		createdAt: '2026-11-01T00:00:00Z',
+	})
+
+	it('nests a sub-agent’s events under the call that started it', () => {
+		const blocks = turnBlocks([
+			sub(1, {
+				id: 'a1',
+				tool: 'Agent',
+				input: JSON.stringify({
+					subagent_type: 'general-purpose',
+					description: 'Audit du moteur',
+				}),
+			}),
+			sub(2, { id: 't1', tool: 'Bash', input: '{}', parent: 'a1' }),
+			event(3, 'tool_result', {
+				id: 't1',
+				succeeded: true,
+				output: 'ok',
+				parent: 'a1',
+			}),
+			event(4, 'tool_result', { id: 'a1', succeeded: true, output: 'fini' }),
+		])
+		expect(blocks).toHaveLength(1)
+		const [agent] = blocks
+		expect(agent?.type === 'tool' && agent.children).toHaveLength(1)
+		expect(agent?.type === 'tool' && subAgentOf(agent)).toEqual({
+			name: 'general-purpose',
+			task: 'Audit du moteur',
+		})
+	})
+
+	it('keeps an event whose parent call is unknown at the top level', () => {
+		const blocks = turnBlocks([
+			sub(1, { id: 't1', tool: 'Bash', input: '{}', parent: 'inconnu' }),
+		])
+		expect(blocks).toHaveLength(1)
 	})
 })
