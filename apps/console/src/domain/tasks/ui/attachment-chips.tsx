@@ -16,15 +16,6 @@ import { cn } from '#/lib/utils'
 const TILE =
 	'relative grid place-items-center overflow-hidden rounded-xl border bg-secondary text-muted-foreground'
 
-function PdfTile() {
-	return (
-		<span className="grid place-items-center gap-0.5">
-			<FileText aria-hidden="true" className="size-5" />
-			<span className="text-[10px] leading-none font-semibold">PDF</span>
-		</span>
-	)
-}
-
 function DraftChip({
 	draft,
 	onRemove,
@@ -38,7 +29,7 @@ function DraftChip({
 			<span
 				className={cn(
 					TILE,
-					'size-14',
+					draft.preview ? 'size-14' : 'h-14 max-w-56 justify-start px-3',
 					failed && 'border-signal-danger/60 bg-signal-danger-soft',
 				)}
 			>
@@ -52,7 +43,12 @@ function DraftChip({
 						)}
 					/>
 				) : (
-					<PdfTile />
+					<span className="flex min-w-0 items-center gap-2.5 text-[13px]">
+						<FileText aria-hidden="true" className="size-5 shrink-0" />
+						<span className="truncate font-medium text-foreground">
+							{draft.name}
+						</span>
+					</span>
 				)}
 				{draft.status === 'uploading' ? (
 					<span className="absolute inset-0 grid place-items-center bg-card/50">

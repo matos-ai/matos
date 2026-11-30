@@ -44,7 +44,7 @@ afterEach(() => {
 })
 
 describe('DraftChips', () => {
-	it('shows a thumbnail with a remove button, and a PDF tile', () => {
+	it('shows a thumbnail with a remove button, and a PDF chip with its name', () => {
 		const onRemove = vi.fn()
 		render(
 			<DraftChips
@@ -68,7 +68,7 @@ describe('DraftChips', () => {
 			/>,
 		)
 		expect(screen.getByRole('img', { name: 'photo.png' })).toBeTruthy()
-		expect(screen.getByText('PDF')).toBeTruthy()
+		expect(screen.getByText('rapport.pdf')).toBeTruthy()
 		expect(screen.getByText('Envoi de rapport.pdf…')).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Retirer photo.png' }))
 		expect(onRemove).toHaveBeenCalledWith('a')
