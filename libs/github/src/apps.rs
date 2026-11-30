@@ -8,7 +8,9 @@ use matos_core::{
         agent::SecretToken,
         execution::{
             DraftPullRequest, GithubAppCredentials, PullRequestUrl, RepositoryIssue,
-            RepositoryListing, RepositoryRef, ports::CodeHost,
+            RepositoryListing, RepositoryRef,
+            issue_context::{ISSUES_PERMISSION_MISSING, IssueThreads},
+            ports::CodeHost,
         },
         github_user::{
             GithubUser, PersonalTokenCheck, UserTokens,
@@ -325,6 +327,25 @@ impl CodeHost for GithubApps {
             .map_err(|error| match error {
                 GithubError::MissingPermission("issues") => {
                     CoreError::Invalid("github_app_issues_permission_missing".into())
+                }
+                other => other.into(),
+            })
+    }
+
+    async fn issue_threads(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        limit: usize,
+    ) -> Result<IssueThreads, CoreError> {
+        self.required(organization_id)
+            .await?
+            .list_issue_threads(installation_id, repository, limit)
+            .await
+            .map_err(|error| match error {
+                GithubError::MissingPermission("issues") => {
+                    CoreError::Invalid(ISSUES_PERMISSION_MISSING.into())
                 }
                 other => other.into(),
             })

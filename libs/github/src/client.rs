@@ -6,6 +6,7 @@ use matos_core::domain::{
     execution::{
         DraftPullRequest, GithubAppCredentials, PullRequestUrl, RepositoryIssue, RepositoryListing,
         RepositoryRef,
+        issue_context::{ISSUE_COMMENTS_MAX, IssueComment, IssueThread, IssueThreads},
     },
     github_user::{GithubUser, UserTokens},
 };
@@ -195,6 +196,33 @@ struct IssueEntry {
     #[serde(default)]
     labels: Vec<IssueLabel>,
     pull_request: Option<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct ThreadIssueEntry {
+    number: u64,
+    title: String,
+    body: Option<String>,
+    html_url: String,
+    #[serde(default)]
+    labels: Vec<IssueLabel>,
+    pull_request: Option<serde_json::Value>,
+    updated_at: DateTime<Utc>,
+    #[serde(default)]
+    comments: usize,
+}
+
+#[derive(Deserialize)]
+struct ThreadCommentEntry {
+    issue_url: String,
+    user: Option<ThreadCommentUser>,
+    created_at: DateTime<Utc>,
+    body: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ThreadCommentUser {
+    login: String,
 }
 
 #[derive(Deserialize)]
@@ -818,6 +846,129 @@ impl GithubClient {
         Ok(issues)
     }
 
+    pub async fn list_issue_threads(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        limit: usize,
+    ) -> Result<IssueThreads, GithubError> {
+        let token = self
+            .issues_token(installation_id, repository, "read")
+            .await?;
+        let first = self.url(&format!(
+            "/repos/{}/{}/issues?state=open&sort=updated&direction=desc&per_page=100",
+            repository.owner(),
+            repository.name()
+        ));
+        let (entries, capped): (Vec<ThreadIssueEntry>, bool) =
+            self.read_pages(first, token.token.expose(), true).await?;
+        let mut open = 0;
+        let mut threads = Vec::new();
+        for entry in entries
+            .into_iter()
+            .filter(|entry| entry.pull_request.is_none())
+        {
+            open += 1;
+            if threads.len() < limit {
+                threads.push(IssueThread {
+                    number: entry.number,
+                    title: entry.title,
+                    body: entry.body.unwrap_or_default(),
+                    html_url: entry.html_url,
+                    labels: entry.labels.into_iter().map(|label| label.name).collect(),
+                    updated_at: entry.updated_at,
+                    comment_count: entry.comments,
+                    comments: Vec::new(),
+                });
+            }
+        }
+        if threads.iter().any(|thread| thread.comment_count > 0) {
+            let first = self.url(&format!(
+                "/repos/{}/{}/issues/comments?sort=updated&direction=desc&per_page=100",
+                repository.owner(),
+                repository.name()
+            ));
+            let comments: Vec<ThreadCommentEntry> =
+                match self.read_pages(first, token.token.expose(), false).await {
+                    Ok((comments, _)) => comments,
+                    Err(error) => {
+                        tracing::warn!(%error, "the issue comments were not read");
+                        Vec::new()
+                    }
+                };
+            for comment in comments {
+                let Some(number) = comment
+                    .issue_url
+                    .rsplit('/')
+                    .next()
+                    .and_then(|tail| tail.parse::<u64>().ok())
+                else {
+                    continue;
+                };
+                if let Some(thread) = threads.iter_mut().find(|thread| thread.number == number) {
+                    thread.comments.push(IssueComment {
+                        author: comment
+                            .user
+                            .map_or_else(|| "ghost".to_owned(), |user| user.login),
+                        created_at: comment.created_at,
+                        body: comment.body.unwrap_or_default(),
+                    });
+                }
+            }
+            for thread in &mut threads {
+                thread
+                    .comments
+                    .sort_by_key(|comment| std::cmp::Reverse(comment.created_at));
+                thread.comments.truncate(ISSUE_COMMENTS_MAX);
+                thread.comments.reverse();
+            }
+        }
+        Ok(IssueThreads {
+            threads,
+            open,
+            capped,
+        })
+    }
+
+    async fn read_pages<T: serde::de::DeserializeOwned>(
+        &self,
+        first: String,
+        token: &str,
+        map_permission: bool,
+    ) -> Result<(Vec<T>, bool), GithubError> {
+        let api_base = self.app.api_base.trim_end_matches('/');
+        let mut next = Some(first);
+        let mut items = Vec::new();
+        for _ in 0..ISSUE_PAGES {
+            let Some(url) = next.take() else { break };
+            let response = Self::send(
+                self.request(
+                    self.http
+                        .get(&url)
+                        .header(AUTHORIZATION, format!("Bearer {token}")),
+                ),
+            )
+            .await
+            .map_err(|error| {
+                if map_permission {
+                    missing_issues_permission(error)
+                } else {
+                    error
+                }
+            })?;
+            next = response
+                .headers()
+                .get(LINK)
+                .and_then(|value| value.to_str().ok())
+                .and_then(next_link)
+                .filter(|link| same_origin(link, api_base))
+                .map(str::to_owned);
+            let page: Vec<T> = Self::decode(response).await?;
+            items.extend(page);
+        }
+        Ok((items, next.is_some()))
+    }
+
     /// Opens an issue and returns its URL. Needs the `issues: write`
     /// permission, which an App created without it must be re-approved for.
     pub async fn create_issue(
@@ -1197,6 +1348,11 @@ mod tests {
         grant_status: Option<u16>,
         patched: Vec<(String, String, Value)>,
         patch_status: Option<u16>,
+        thread_issues: Vec<Value>,
+        thread_comments: Vec<Value>,
+        thread_status: Option<u16>,
+        comment_status: Option<u16>,
+        comment_calls: usize,
     }
 
     type Shared = Arc<StdMutex<Recorded>>;
@@ -1303,6 +1459,31 @@ mod tests {
         let mut recorded = shared.lock().unwrap();
         recorded.list_queries.push(query);
         Json(Value::Array(recorded.listed_pulls.clone()))
+    }
+
+    async fn thread_issues(State(shared): State<Shared>) -> impl IntoResponse {
+        let recorded = shared.lock().unwrap();
+        if let Some(status) = recorded.thread_status {
+            return (
+                AxumStatus::from_u16(status).unwrap(),
+                Json(json!({"message": "Forbidden"})),
+            )
+                .into_response();
+        }
+        Json(Value::Array(recorded.thread_issues.clone())).into_response()
+    }
+
+    async fn thread_comments(State(shared): State<Shared>) -> impl IntoResponse {
+        let mut recorded = shared.lock().unwrap();
+        recorded.comment_calls += 1;
+        if let Some(status) = recorded.comment_status {
+            return (
+                AxumStatus::from_u16(status).unwrap(),
+                Json(json!({"message": "Bad gateway"})),
+            )
+                .into_response();
+        }
+        Json(Value::Array(recorded.thread_comments.clone())).into_response()
     }
 
     async fn repo(State(shared): State<Shared>, headers: HeaderMap) -> impl IntoResponse {
@@ -1468,6 +1649,11 @@ mod tests {
             .route("/app/installations/{id}/access_tokens", post(issue_token))
             .route("/installation/repositories", get(repositories))
             .route("/repos/{owner}/{repo}", get(repo))
+            .route("/repos/{owner}/{repo}/issues", get(thread_issues))
+            .route(
+                "/repos/{owner}/{repo}/issues/comments",
+                get(thread_comments),
+            )
             .route(
                 "/applications/{client_id}/grant",
                 axum::routing::delete(revoke_grant),
@@ -2241,5 +2427,115 @@ mod tests {
         client.revoke_user_grant("ghu_secret").await.unwrap();
         shared.lock().unwrap().grant_status = Some(500);
         assert!(client.revoke_user_grant("ghu_secret").await.is_err());
+    }
+
+    fn thread_issue(number: u64, comments: u64, pull: bool) -> Value {
+        let mut issue = json!({
+            "number": number,
+            "title": format!("issue {number}"),
+            "body": null,
+            "html_url": format!("https://github.com/acme/api/issues/{number}"),
+            "labels": [{"name": "bug"}],
+            "updated_at": "2026-11-01T10:00:00Z",
+            "comments": comments,
+        });
+        if pull {
+            issue["pull_request"] = json!({"url": "x"});
+        }
+        issue
+    }
+
+    fn thread_comment(number: u64, minute: u64, user: Option<&str>) -> Value {
+        json!({
+            "issue_url": format!("https://api.github.com/repos/acme/api/issues/{number}"),
+            "user": user.map(|login| json!({"login": login})),
+            "created_at": format!("2026-11-01T10:{minute:02}:00Z"),
+            "body": format!("comment {minute}"),
+        })
+    }
+
+    #[tokio::test]
+    async fn issue_threads_keep_the_limit_skip_pull_requests_and_count_all_open() {
+        let shared = Shared::default();
+        shared.lock().unwrap().thread_issues = vec![
+            thread_issue(5, 0, false),
+            thread_issue(4, 0, true),
+            thread_issue(3, 0, false),
+            thread_issue(2, 0, false),
+        ];
+        let client = serve(Arc::clone(&shared)).await;
+        let threads = client
+            .list_issue_threads(5, &repo_ref("acme/api"), 2)
+            .await
+            .unwrap();
+        assert_eq!(threads.open, 3);
+        let numbers: Vec<u64> = threads.threads.iter().map(|thread| thread.number).collect();
+        assert_eq!(numbers, [5, 3]);
+        assert_eq!(threads.threads[0].body, "");
+        assert_eq!(threads.threads[0].labels, ["bug"]);
+        assert_eq!(threads.threads[0].comment_count, 0);
+        assert_eq!(shared.lock().unwrap().comment_calls, 0);
+    }
+
+    #[tokio::test]
+    async fn comments_attach_to_their_issue_oldest_first_capped_to_the_most_recent() {
+        let shared = Shared::default();
+        {
+            let mut recorded = shared.lock().unwrap();
+            recorded.thread_issues = vec![thread_issue(7, 25, false), thread_issue(8, 1, false)];
+            let mut comments: Vec<Value> = (0..25)
+                .rev()
+                .map(|minute| thread_comment(7, minute, Some("ann")))
+                .collect();
+            comments.push(thread_comment(8, 30, None));
+            comments.push(thread_comment(99, 31, Some("zed")));
+            recorded.thread_comments = comments;
+        }
+        let client = serve(Arc::clone(&shared)).await;
+        let threads = client
+            .list_issue_threads(5, &repo_ref("acme/api"), 10)
+            .await
+            .unwrap();
+        let first = &threads.threads[0];
+        assert_eq!(first.comment_count, 25);
+        assert_eq!(first.comments.len(), ISSUE_COMMENTS_MAX);
+        assert_eq!(first.comments[0].body, "comment 5");
+        assert_eq!(first.comments[ISSUE_COMMENTS_MAX - 1].body, "comment 24");
+        assert_eq!(first.comments[0].author, "ann");
+        let second = &threads.threads[1];
+        assert_eq!(second.comments.len(), 1);
+        assert_eq!(second.comments[0].author, "ghost");
+        assert_eq!(shared.lock().unwrap().comment_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn a_refused_issue_listing_is_the_missing_permission_error() {
+        let shared = Shared::default();
+        shared.lock().unwrap().thread_status = Some(403);
+        let client = serve(Arc::clone(&shared)).await;
+        let error = client
+            .list_issue_threads(5, &repo_ref("acme/api"), 10)
+            .await
+            .unwrap_err();
+        assert!(matches!(error, GithubError::MissingPermission("issues")));
+    }
+
+    #[tokio::test]
+    async fn unreadable_comments_keep_the_issues() {
+        let shared = Shared::default();
+        {
+            let mut recorded = shared.lock().unwrap();
+            recorded.thread_issues = vec![thread_issue(7, 2, false)];
+            recorded.comment_status = Some(502);
+        }
+        let client = serve(Arc::clone(&shared)).await;
+        let threads = client
+            .list_issue_threads(5, &repo_ref("acme/api"), 10)
+            .await
+            .unwrap();
+        assert_eq!(threads.threads.len(), 1);
+        assert_eq!(threads.threads[0].comment_count, 2);
+        assert!(threads.threads[0].comments.is_empty());
+        assert!(!threads.capped);
     }
 }

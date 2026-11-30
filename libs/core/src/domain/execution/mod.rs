@@ -2,10 +2,12 @@ pub mod companion;
 pub mod contribution;
 pub mod guard;
 pub mod harness;
+pub mod issue_context;
 pub mod issues;
 pub mod ports;
 pub mod report;
 pub mod repository_config;
+pub mod triage;
 
 use std::{fmt, time::Duration};
 
@@ -389,6 +391,7 @@ pub struct TaskSpec {
     pub companions: Vec<Companion>,
     pub extra_repositories: Vec<ExtraRepository>,
     pub attachments: Vec<TaskAttachment>,
+    pub issue_context: Option<issue_context::IssueContext>,
 }
 
 /// A card file the pod downloads through the egress proxy. The URL is a
@@ -532,6 +535,15 @@ pub enum TaskMarker {
     },
     /// The issues are complete, as `ReportEnd` for the report.
     IssuesEnd {
+        sha256: String,
+        bytes: u64,
+        #[serde(default)]
+        truncated: bool,
+    },
+    TriageChunk {
+        data: String,
+    },
+    TriageEnd {
         sha256: String,
         bytes: u64,
         #[serde(default)]
