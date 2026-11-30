@@ -29,6 +29,7 @@ import {
 	RunDetails,
 	RunStatusPanel,
 } from '#/domain/tasks/feature/run-status-panel'
+import { TaskIssueTriage } from '#/domain/tasks/feature/task-issue-triage'
 import { useAgentOf } from '#/domain/tasks/feature/use-agent-of'
 import {
 	type AgentRunOutcome,
@@ -572,6 +573,13 @@ export function TaskPage({ pathId }: Props) {
 									</Button>
 								</div>
 							) : null}
+							<TaskIssueTriage
+								cardId={task.id}
+								runId={latestRun?.id ?? null}
+								runSettled={latestRun ? !isActiveRun(latestRun.status) : false}
+								projectId={task.card.project?.id ?? null}
+								cardRepositories={repositories}
+							/>
 							<TaskPlanPanel cardId={task.id} agentName={agent.name} />
 						</div>
 					</div>

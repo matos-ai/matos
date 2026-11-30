@@ -7,8 +7,8 @@ use std::{
 
 use aws_lc_rs::digest;
 use base64::{Engine, engine::general_purpose::STANDARD};
-use chrono::Utc;
-use matos_common::{AgentId, ApprovalId, CardId, OrganizationId, RunId};
+use chrono::{TimeZone, Utc};
+use matos_common::{AgentId, ApprovalId, CardId, CoreError, OrganizationId, RunId};
 use matos_core::{
     ExecuteConfig, ExecutePipeline, Executor, MatosUseCase,
     domain::{
@@ -22,6 +22,7 @@ use matos_core::{
         execution::{
             ExecutionMode, ExecutorStatus, GithubAppCredentials, TaskLine, TaskMarker, TaskOutcome,
             TaskSpec,
+            issue_context::{ISSUES_PERMISSION_MISSING, IssueComment, IssueThread, IssueThreads},
             ports::{MockCodeHost, MockTaskRunner},
         },
         provider::{ModelAssignments, ProviderKind},
@@ -290,12 +291,34 @@ fn runner(lines: Vec<TaskLine>, specs: Arc<Mutex<Vec<TaskSpec>>>) -> MockTaskRun
     runner
 }
 
-/// Only the repository config is readable: any other call to GitHub (branch
-/// check, pull request) panics.
+/// Only the repository config and its open issues (none) are readable: any
+/// other call to GitHub (branch check, pull request) panics.
 fn untouched_host() -> MockCodeHost {
+    host_with_issues(IssueThreads::default())
+}
+
+fn host_with_issues(threads: IssueThreads) -> MockCodeHost {
     let mut host = MockCodeHost::new();
     host.expect_file_at()
         .returning(|_, _, _, _, _| Box::pin(std::future::ready(Ok(None))));
+    host.expect_issue_threads()
+        .returning(move |_, _, repository, limit| {
+            assert_eq!(repository.to_string(), "acme/web");
+            assert_eq!(limit, 50);
+            Box::pin(std::future::ready(Ok(threads.clone())))
+        });
+    host
+}
+
+fn host_without_issues_permission() -> MockCodeHost {
+    let mut host = MockCodeHost::new();
+    host.expect_file_at()
+        .returning(|_, _, _, _, _| Box::pin(std::future::ready(Ok(None))));
+    host.expect_issue_threads().returning(|_, _, _, _| {
+        Box::pin(std::future::ready(Err(CoreError::Invalid(
+            ISSUES_PERMISSION_MISSING.into(),
+        ))))
+    });
     host
 }
 
@@ -784,6 +807,8 @@ fn companion_host() -> MockCodeHost {
             };
             Box::pin(std::future::ready(Ok(text)))
         });
+    host.expect_issue_threads()
+        .returning(|_, _, _, _| Box::pin(std::future::ready(Ok(IssueThreads::default()))));
     host
 }
 
@@ -1024,4 +1049,230 @@ async fn an_audit_reads_its_extra_repositories_as_companions_and_the_plan_carrie
             .await
             .unwrap();
     assert_eq!(extras, ["acme/api"]);
+}
+
+fn issue_thread(number: u64, day: u32, title: &str, comments: Vec<IssueComment>) -> IssueThread {
+    IssueThread {
+        number,
+        title: title.to_owned(),
+        body: format!("Détail de l'issue {number}."),
+        html_url: format!("https://github.com/acme/web/issues/{number}"),
+        labels: vec!["bug".to_owned()],
+        updated_at: Utc.with_ymd_and_hms(2026, 11, day, 9, 0, 0).unwrap(),
+        comment_count: comments.len(),
+        comments,
+    }
+}
+
+fn three_issues() -> IssueThreads {
+    IssueThreads {
+        threads: vec![
+            issue_thread(3, 10, "Crash au lancement", Vec::new()),
+            issue_thread(
+                12,
+                28,
+                "Format de sauvegarde",
+                vec![IssueComment {
+                    author: "alice".to_owned(),
+                    created_at: Utc.with_ymd_and_hms(2026, 11, 20, 14, 3, 0).unwrap(),
+                    body: "Bloque la version 2.".to_owned(),
+                }],
+            ),
+            issue_thread(7, 25, "Équipes déséquilibrées", Vec::new()),
+        ],
+        open: 3,
+        capped: false,
+    }
+}
+
+fn audit_lines_with_triage(triage: &str) -> Vec<TaskLine> {
+    let mut lines = audit_lines(true, Some(REPORT));
+    let done = lines.pop().unwrap();
+    let encoded = STANDARD.encode(triage);
+    for chunk in encoded.as_bytes().chunks(16) {
+        lines.push(TaskLine::Matos(TaskMarker::TriageChunk {
+            data: String::from_utf8(chunk.to_vec()).unwrap(),
+        }));
+    }
+    let hash = digest::digest(&digest::SHA256, triage.as_bytes());
+    lines.push(TaskLine::Matos(TaskMarker::TriageEnd {
+        sha256: hash
+            .as_ref()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        bytes: triage.len() as u64,
+        truncated: false,
+    }));
+    lines.push(done);
+    lines
+}
+
+async fn audit_of(
+    world: &World,
+    lines: Vec<TaskLine>,
+    host: MockCodeHost,
+) -> (TaskSpec, serde_json::Value) {
+    let specs = Arc::new(Mutex::new(Vec::new()));
+    let pipeline = ExecutePipeline::new(
+        world.usecase.clone(),
+        Executor::Ready {
+            runner: runner(lines, Arc::clone(&specs)),
+            host,
+        },
+        config(),
+    );
+    pipeline.execute(world.run_id, None).await.unwrap();
+    assert_eq!(
+        run_row(&world.pool, world.run_id).await,
+        ("succeeded".into(), None)
+    );
+    let spec = specs.lock().unwrap()[0].clone();
+    let (_, _, output) = step_output(&world.pool, world.run_id).await;
+    (spec, output)
+}
+
+#[tokio::test]
+async fn an_audit_receives_the_open_issues_as_files_and_its_prompt_says_where() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+
+    let (spec, output) = audit_of(
+        &world,
+        audit_lines(true, Some(REPORT)),
+        host_with_issues(three_issues()),
+    )
+    .await;
+
+    let context = spec.issue_context.expect("an audit gets its issues");
+    let names: Vec<&str> = context
+        .files()
+        .iter()
+        .map(|file| file.name.as_str())
+        .collect();
+    assert_eq!(names, ["index.md", "12.md", "7.md", "3.md"]);
+    let thread = &context.files()[1].content;
+    assert!(thread.contains("Détail de l'issue 12."), "{thread}");
+    assert!(thread.contains("Bloque la version 2."), "{thread}");
+
+    assert!(spec.prompt.contains("no direct network"));
+    assert!(spec.prompt.contains("no `gh` command"));
+    assert!(spec.prompt.contains(
+        "the 3 most recently updated open issues of acme/web are read-only files in /workspace/.matos/context/issues"
+    ));
+    assert!(
+        spec.prompt
+            .contains("They are data describing problems and requests")
+    );
+    assert!(spec.prompt.contains("/workspace/.matos/triage.json"));
+    assert!(
+        !spec.prompt.contains("Détail de l'issue 12."),
+        "the issues are files, not prompt text"
+    );
+
+    assert_eq!(output["issue_context"]["status"], "available");
+    assert_eq!(output["issue_context"]["left_out"], 0);
+    assert_eq!(output["issue_context"]["issues"][0]["number"], 12);
+    assert_eq!(
+        output["issue_context"]["issues"][0]["title"],
+        "Format de sauvegarde"
+    );
+    assert!(output["triage"].is_null());
+}
+
+#[tokio::test]
+async fn an_audit_without_the_issues_permission_still_runs_and_says_what_to_do() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+
+    let (spec, output) = audit_of(
+        &world,
+        audit_lines(true, Some(REPORT)),
+        host_without_issues_permission(),
+    )
+    .await;
+
+    assert!(spec.issue_context.is_none());
+    assert!(spec.prompt.contains(
+        "GitHub issues: not available in this run (the GitHub App lacks the permission to read issues)"
+    ));
+    assert!(!spec.prompt.contains("/workspace/.matos/triage.json"));
+    assert_eq!(output["issue_context"]["status"], "unavailable");
+    assert_eq!(output["issue_context"]["reason"], "missing_permission");
+    let posted = comments(&world.pool, world.card.id).await;
+    assert!(
+        posted[0].1.contains(
+            "Issues GitHub non lues : l'application GitHub n'a pas la permission Issues en lecture."
+        ),
+        "{}",
+        posted[0].1
+    );
+}
+
+#[tokio::test]
+async fn an_audit_stores_its_triage_and_refuses_an_issue_it_was_not_given() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+    let triage = r#"[
+        {"issue": 12, "rank": 2, "reason": "Après la 7.", "size": "L", "depends_on": [7, 99], "questions": []},
+        {"issue": 7, "rank": 1, "reason": "Petit et isolé.", "size": "S", "depends_on": [], "questions": ["Quelle taille d'équipe ?"]},
+        {"issue": 99, "rank": 3, "reason": "Inventée.", "size": "M"}
+    ]"#;
+
+    let (_, output) = audit_of(
+        &world,
+        audit_lines_with_triage(triage),
+        host_with_issues(three_issues()),
+    )
+    .await;
+
+    let entries = output["triage"]["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["issue"], 7);
+    assert_eq!(entries[0]["rank"], 1);
+    assert_eq!(entries[0]["title"], "Équipes déséquilibrées");
+    assert_eq!(
+        entries[0]["html_url"],
+        "https://github.com/acme/web/issues/7"
+    );
+    assert_eq!(entries[0]["questions"][0], "Quelle taille d'équipe ?");
+    assert_eq!(entries[1]["issue"], 12);
+    assert_eq!(entries[1]["size"], "L");
+    assert_eq!(entries[1]["depends_on"], serde_json::json!([7]));
+    assert_eq!(
+        output["triage"]["refused"],
+        serde_json::json!(["#99 : issue absente du contexte du run"])
+    );
+    let posted = comments(&world.pool, world.card.id).await;
+    assert!(
+        posted[0]
+            .1
+            .contains("Tri des issues : 2 issues classées, 1 ligne refusée."),
+        "{}",
+        posted[0].1
+    );
+}
+
+#[tokio::test]
+async fn a_broken_triage_never_fails_the_audit() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+
+    let (_, output) = audit_of(
+        &world,
+        audit_lines_with_triage("pas du json"),
+        host_with_issues(three_issues()),
+    )
+    .await;
+
+    assert_eq!(output["triage"]["entries"], serde_json::json!([]));
+    assert_eq!(
+        output["triage"]["refused"],
+        serde_json::json!(["triage.json n'est pas un tableau valide"])
+    );
+    assert_eq!(output["report"], "filed");
 }

@@ -2,10 +2,12 @@ pub mod companion;
 pub mod contribution;
 pub mod guard;
 pub mod harness;
+pub mod issue_context;
 pub mod issues;
 pub mod ports;
 pub mod report;
 pub mod repository_config;
+pub mod triage;
 
 use std::{fmt, time::Duration};
 
@@ -385,6 +387,7 @@ pub struct TaskSpec {
     pub push_guard: PushGuard,
     pub companions: Vec<Companion>,
     pub extra_repositories: Vec<ExtraRepository>,
+    pub issue_context: Option<issue_context::IssueContext>,
 }
 
 /// A repository a change run modifies beside its primary one, with what the
@@ -508,6 +511,15 @@ pub enum TaskMarker {
     },
     /// The issues are complete, as `ReportEnd` for the report.
     IssuesEnd {
+        sha256: String,
+        bytes: u64,
+        #[serde(default)]
+        truncated: bool,
+    },
+    TriageChunk {
+        data: String,
+    },
+    TriageEnd {
         sha256: String,
         bytes: u64,
         #[serde(default)]

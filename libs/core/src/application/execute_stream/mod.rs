@@ -138,6 +138,7 @@ pub(super) struct StreamReader {
     report: ReportAssembler,
     plan: ReportAssembler,
     issues: ReportAssembler,
+    triage: ReportAssembler,
     contributions: HashMap<Option<String>, ReportAssembler>,
     blocked: Option<Vec<String>>,
     qualities: HashMap<Option<String>, Quality>,
@@ -183,6 +184,7 @@ impl StreamReader {
             report: ReportAssembler::default(),
             plan: ReportAssembler::default(),
             issues: ReportAssembler::default(),
+            triage: ReportAssembler::default(),
             contributions: HashMap::new(),
             blocked: None,
             qualities: HashMap::new(),
@@ -206,6 +208,7 @@ impl StreamReader {
         self.report = ReportAssembler::default();
         self.plan = ReportAssembler::default();
         self.issues = ReportAssembler::default();
+        self.triage = ReportAssembler::default();
         self.contributions.clear();
         self.blocked = None;
         self.qualities.clear();
@@ -390,6 +393,10 @@ impl StreamReader {
         self.document(&self.issues, "issues")
     }
 
+    pub(super) fn triage(&self) -> Option<String> {
+        self.document(&self.triage, "triage")
+    }
+
     /// The title and body the change run wrote, redacted; `None` without a
     /// complete and intact text.
     pub(super) fn contribution(&self) -> Option<String> {
@@ -452,6 +459,15 @@ impl StreamReader {
                 truncated,
             }) => {
                 self.issues.end(sha256, *bytes, *truncated);
+                self.dirty = true;
+            }
+            TaskLine::Matos(TaskMarker::TriageChunk { data }) => self.triage.chunk(data),
+            TaskLine::Matos(TaskMarker::TriageEnd {
+                sha256,
+                bytes,
+                truncated,
+            }) => {
+                self.triage.end(sha256, *bytes, *truncated);
                 self.dirty = true;
             }
             TaskLine::Matos(TaskMarker::PlanChunk { data }) => self.plan.chunk(data),

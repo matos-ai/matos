@@ -6,7 +6,7 @@ use k8s_openapi::{
         core::v1::{
             Capabilities, Container, EmptyDirVolumeSource, EnvVar, EnvVarSource, HostAlias,
             PodDNSConfig, PodSecurityContext, PodSpec, PodTemplateSpec, SeccompProfile, Secret,
-            SecretKeySelector, SecurityContext, Volume, VolumeMount,
+            SecretKeySelector, SecretVolumeSource, SecurityContext, Volume, VolumeMount,
         },
     },
     apimachinery::pkg::{
@@ -16,8 +16,14 @@ use k8s_openapi::{
 };
 use matos_common::RunId;
 use matos_core::domain::execution::{
-    PLAN_PATH, REPORT_PATH, TaskSpec, companion::companion_lines, contribution::CONTRIBUTION_PATH,
-    extra_repository_lines, harness::Harness, issues::ISSUES_PATH,
+    PLAN_PATH, REPORT_PATH, TaskSpec,
+    companion::companion_lines,
+    contribution::CONTRIBUTION_PATH,
+    extra_repository_lines,
+    harness::Harness,
+    issue_context::{ISSUE_CONTEXT_MOUNT, ISSUE_CONTEXT_PATH},
+    issues::ISSUES_PATH,
+    triage::TRIAGE_PATH,
 };
 
 use crate::{config::KubeRunnerConfig, error::RunnerError};
@@ -25,6 +31,8 @@ use crate::{config::KubeRunnerConfig, error::RunnerError};
 pub const PART_OF_LABEL: &str = "app.kubernetes.io/part-of";
 pub const RUN_ID_LABEL: &str = "matos.dev/run-id";
 pub const TOKEN_KEY: &str = "task-token";
+const CONTEXT_VOLUME: &str = "issue-context";
+const CONTEXT_MODE: i32 = 0o444;
 const EXECUTOR_UID: i64 = 1000;
 const CODEX_HOME: &str = "/home/executor/.codex";
 const VIBE_HOME: &str = "/home/executor/.vibe";
@@ -47,6 +55,10 @@ pub fn job_name(run_id: RunId) -> String {
 
 pub fn run_selector(run_id: RunId) -> String {
     format!("{RUN_ID_LABEL}={}", run_id.0)
+}
+
+pub fn context_secret_name(run_id: RunId) -> String {
+    format!("{}-context", job_name(run_id))
 }
 
 fn labels(run_id: RunId) -> BTreeMap<String, String> {
@@ -107,6 +119,7 @@ fn environment(config: &KubeRunnerConfig, spec: &TaskSpec, secret: &str) -> Vec<
         plain("REPORT_PATH", REPORT_PATH),
         plain("PLAN_PATH", PLAN_PATH),
         plain("ISSUES_PATH", ISSUES_PATH),
+        plain("TRIAGE_PATH", TRIAGE_PATH),
         plain("CONTRIBUTION_PATH", CONTRIBUTION_PATH),
         plain("COMMIT_AUTHOR_NAME", &spec.commit.author.name),
         plain("COMMIT_AUTHOR_EMAIL", &spec.commit.author.email),
@@ -120,6 +133,10 @@ fn environment(config: &KubeRunnerConfig, spec: &TaskSpec, secret: &str) -> Vec<
         plain("PROMPT", &spec.prompt),
         plain("HOME", "/home/executor"),
     ];
+    if spec.issue_context.is_some() {
+        variables.push(plain("ISSUE_CONTEXT_MOUNT", ISSUE_CONTEXT_MOUNT));
+        variables.push(plain("ISSUE_CONTEXT_PATH", ISSUE_CONTEXT_PATH));
+    }
     variables.extend(harness_environment(config, spec, secret));
     variables
 }
@@ -191,6 +208,43 @@ pub fn build_job(
 ) -> Result<Job, RunnerError> {
     let name = job_name(spec.run_id);
     let labels = labels(spec.run_id);
+    let mut mounts: Vec<VolumeMount> = WRITABLE_DIRS
+        .iter()
+        .map(|(volume, path, _)| VolumeMount {
+            name: (*volume).to_owned(),
+            mount_path: (*path).to_owned(),
+            ..Default::default()
+        })
+        .collect();
+    let mut volumes: Vec<Volume> = WRITABLE_DIRS
+        .iter()
+        .map(|(volume, _, limit)| Volume {
+            name: (*volume).to_owned(),
+            empty_dir: Some(EmptyDirVolumeSource {
+                size_limit: Some(Quantity((*limit).to_owned())),
+                ..Default::default()
+            }),
+            ..Default::default()
+        })
+        .collect();
+    if spec.issue_context.is_some() {
+        mounts.push(VolumeMount {
+            name: CONTEXT_VOLUME.to_owned(),
+            mount_path: ISSUE_CONTEXT_MOUNT.to_owned(),
+            read_only: Some(true),
+            ..Default::default()
+        });
+        volumes.push(Volume {
+            name: CONTEXT_VOLUME.to_owned(),
+            secret: Some(SecretVolumeSource {
+                secret_name: Some(context_secret_name(spec.run_id)),
+                default_mode: Some(CONTEXT_MODE),
+                optional: Some(false),
+                ..Default::default()
+            }),
+            ..Default::default()
+        });
+    }
     let container = Container {
         name: "executor".to_owned(),
         image: Some(image(config, spec.model.harness())?.to_owned()),
@@ -208,16 +262,7 @@ pub fn build_job(
             }),
             ..Default::default()
         }),
-        volume_mounts: Some(
-            WRITABLE_DIRS
-                .iter()
-                .map(|(volume, path, _)| VolumeMount {
-                    name: (*volume).to_owned(),
-                    mount_path: (*path).to_owned(),
-                    ..Default::default()
-                })
-                .collect(),
-        ),
+        volume_mounts: Some(mounts),
         ..Default::default()
     };
     Ok(Job {
@@ -264,19 +309,7 @@ pub fn build_job(
                         }]
                     }),
                     containers: vec![container],
-                    volumes: Some(
-                        WRITABLE_DIRS
-                            .iter()
-                            .map(|(volume, _, limit)| Volume {
-                                name: (*volume).to_owned(),
-                                empty_dir: Some(EmptyDirVolumeSource {
-                                    size_limit: Some(Quantity((*limit).to_owned())),
-                                    ..Default::default()
-                                }),
-                                ..Default::default()
-                            })
-                            .collect(),
-                    ),
+                    volumes: Some(volumes),
                     ..Default::default()
                 }),
             },
@@ -304,6 +337,32 @@ pub fn build_secret(config: &KubeRunnerConfig, spec: &TaskSpec, owner: OwnerRefe
     }
 }
 
+pub fn build_context_secret(
+    config: &KubeRunnerConfig,
+    spec: &TaskSpec,
+    owner: OwnerReference,
+) -> Option<Secret> {
+    let context = spec.issue_context.as_ref()?;
+    Some(Secret {
+        metadata: ObjectMeta {
+            name: Some(context_secret_name(spec.run_id)),
+            namespace: Some(config.namespace.clone()),
+            labels: Some(labels(spec.run_id)),
+            owner_references: Some(vec![owner]),
+            ..Default::default()
+        },
+        string_data: Some(
+            context
+                .files()
+                .iter()
+                .map(|file| (file.name.clone(), file.content.clone()))
+                .collect(),
+        ),
+        type_: Some("Opaque".to_owned()),
+        ..Default::default()
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -312,7 +371,7 @@ mod tests {
         agent::SecretToken,
         execution::{
             CommitAuthor, CommitSettings, Companion, ExecutionMode, ExecutorModel, ExtraRepository,
-            PushGuard, RepositoryRef,
+            PushGuard, RepositoryRef, issue_context::IssueContext, issue_context::IssueThreads,
         },
     };
 
@@ -348,6 +407,7 @@ mod tests {
             },
             companions: Vec::new(),
             extra_repositories: Vec::new(),
+            issue_context: None,
         }
     }
 
@@ -935,5 +995,129 @@ mod tests {
         let error = build_job(&config(), &vibe_spec(), Some(&proxy())).unwrap_err();
         assert!(matches!(error, RunnerError::NoHarnessImage("mistral-vibe")));
         assert!(error.to_string().contains("mistral-vibe"));
+    }
+
+    fn owner() -> OwnerReference {
+        OwnerReference {
+            api_version: "batch/v1".into(),
+            kind: "Job".into(),
+            name: "run-x".into(),
+            uid: "uid-1".into(),
+            ..Default::default()
+        }
+    }
+
+    fn with_context() -> TaskSpec {
+        TaskSpec {
+            issue_context: Some(IssueContext::build(
+                &"acme/web".parse().unwrap(),
+                IssueThreads::default(),
+            )),
+            ..spec()
+        }
+    }
+
+    fn has_env(job: &Job, name: &str) -> bool {
+        pod(job).containers[0]
+            .env
+            .as_ref()
+            .unwrap()
+            .iter()
+            .any(|var| var.name == name)
+    }
+
+    #[test]
+    fn without_context_the_job_has_no_context_volume_mount_or_variable() {
+        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        assert!(
+            pod(&job)
+                .volumes
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|volume| volume.name != "issue-context" && volume.secret.is_none())
+        );
+        assert!(
+            pod(&job).containers[0]
+                .volume_mounts
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|mount| mount.mount_path != "/matos-context/issues")
+        );
+        assert!(!has_env(&job, "ISSUE_CONTEXT_MOUNT"));
+        assert!(!has_env(&job, "ISSUE_CONTEXT_PATH"));
+        assert_eq!(build_context_secret(&config(), &spec(), owner()), None);
+    }
+
+    #[test]
+    fn the_triage_path_is_always_set() {
+        for spec in [spec(), with_context()] {
+            let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+            assert_eq!(
+                env(&job, "TRIAGE_PATH").value.as_deref(),
+                Some("/workspace/.matos/triage.json")
+            );
+        }
+    }
+
+    #[test]
+    fn the_context_is_a_read_only_secret_volume_outside_the_workspace() {
+        let spec = with_context();
+        let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+        let volume = pod(&job)
+            .volumes
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|volume| volume.name == "issue-context")
+            .unwrap();
+        let source = volume.secret.as_ref().unwrap();
+        assert_eq!(
+            source.secret_name.as_deref(),
+            Some("run-0a1b2c3d-0000-7000-8000-000000000000-context")
+        );
+        assert_eq!(source.default_mode, Some(0o444));
+        assert_eq!(source.optional, Some(false));
+        let mount = pod(&job).containers[0]
+            .volume_mounts
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|mount| mount.name == "issue-context")
+            .unwrap();
+        assert_eq!(mount.mount_path, "/matos-context/issues");
+        assert_eq!(mount.read_only, Some(true));
+        assert_eq!(
+            env(&job, "ISSUE_CONTEXT_MOUNT").value.as_deref(),
+            Some("/matos-context/issues")
+        );
+        assert_eq!(
+            env(&job, "ISSUE_CONTEXT_PATH").value.as_deref(),
+            Some("/workspace/.matos/context/issues")
+        );
+    }
+
+    #[test]
+    fn the_context_secret_holds_the_files_and_is_owned_by_the_job() {
+        let spec = with_context();
+        let secret = build_context_secret(&config(), &spec, owner()).unwrap();
+        assert_eq!(
+            secret.metadata.name.as_deref(),
+            Some("run-0a1b2c3d-0000-7000-8000-000000000000-context")
+        );
+        assert_eq!(secret.metadata.namespace.as_deref(), Some("matos-tasks"));
+        assert_eq!(secret.metadata.labels, Some(labels(spec.run_id)));
+        assert_eq!(secret.metadata.owner_references, Some(vec![owner()]));
+        let data = secret.string_data.unwrap();
+        let files = spec.issue_context.as_ref().unwrap().files();
+        assert_eq!(data.len(), files.len());
+        for file in files {
+            assert_eq!(data[&file.name], file.content);
+        }
+        assert_eq!(
+            context_secret_name(spec.run_id),
+            "run-0a1b2c3d-0000-7000-8000-000000000000-context"
+        );
     }
 }
