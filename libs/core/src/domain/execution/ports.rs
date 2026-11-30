@@ -5,6 +5,7 @@ use tokio::sync::mpsc;
 use super::{
     DraftPullRequest, GithubAppCredentials, GithubAppSummary, GithubInstallation, PullRequestUrl,
     RepositoryIssue, RepositoryListing, RepositoryRef, TaskGrant, TaskLine, TaskOutcome, TaskSpec,
+    issue_context::IssueThreads,
 };
 use crate::domain::{agent::SecretToken, github_user::UserTokens};
 
@@ -33,6 +34,7 @@ pub trait TaskRunner: Send + Sync {
 
 const NO_DEFAULT_BRANCH: &str = "ce dépôt de code ne donne pas la branche par défaut";
 const NO_PULL_REQUEST_UPDATE: &str = "ce dépôt de code ne met pas à jour les pull requests";
+const NO_ISSUE_THREADS: &str = "ce dépôt de code ne donne pas les issues avec leurs commentaires";
 const NO_MEMBER_IDENTITY: &str = "ce dépôt de code ne gère pas l'identité des membres";
 
 /// The code host the organization connected (GitHub).
@@ -57,6 +59,16 @@ pub trait CodeHost: Send + Sync {
         installation_id: i64,
         repository: &RepositoryRef,
     ) -> impl Future<Output = Result<Vec<RepositoryIssue>, CoreError>> + Send;
+
+    fn issue_threads(
+        &self,
+        _organization_id: OrganizationId,
+        _installation_id: i64,
+        _repository: &RepositoryRef,
+        _limit: usize,
+    ) -> impl Future<Output = Result<IssueThreads, CoreError>> + Send {
+        std::future::ready(Err(CoreError::Invalid(NO_ISSUE_THREADS.into())))
+    }
 
     /// Opens an issue and returns its URL. With `author`, the issue is opened
     /// in that member's name; without, in the App's.

@@ -116,6 +116,22 @@ extra_clone_one() {
   }
 }
 
+# Installs the issue files the pod received as a read-only Secret volume
+# (ISSUE_CONTEXT_MOUNT) at ISSUE_CONTEXT_PATH: copies, not symlinks, and not
+# writable. Nothing to do without a mount; a mount without a file is fine.
+issue_context_install() {
+  [ -n "${ISSUE_CONTEXT_MOUNT:-}" ] && [ -d "$ISSUE_CONTEXT_MOUNT" ] || return 0
+  : "${ISSUE_CONTEXT_PATH:?}"
+  mkdir -p "$ISSUE_CONTEXT_PATH"
+  local file
+  for file in "$ISSUE_CONTEXT_MOUNT"/*.md; do
+    [ -e "$file" ] || continue
+    cp -L "$file" "$ISSUE_CONTEXT_PATH/" || echo "issue context: $file was not copied" >&2
+  done
+  chmod -R a-w "$ISSUE_CONTEXT_PATH"
+  return 0
+}
+
 # Clones the repositories of EXTRA_REPOSITORIES, one per line:
 # owner/name, path, base branch, max files, max lines, allowed paths
 # (comma-separated, may be empty). They are required: a failure is reported

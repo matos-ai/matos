@@ -16,7 +16,7 @@ use crate::{
     config::KubeRunnerConfig,
     error::RunnerError,
     logs::{Line, MAX_LINE_BYTES, parse_line, read_line},
-    manifest::{ProxyHost, build_job, build_secret, job_name, run_selector},
+    manifest::{ProxyHost, build_context_secret, build_job, build_secret, job_name, run_selector},
     status::{has_started, outcome},
 };
 
@@ -89,8 +89,16 @@ impl KubeTaskRunner {
         let owner = job
             .controller_owner_ref(&())
             .ok_or_else(|| RunnerError::NoJobUid(job_name(spec.run_id)))?;
-        let secret = build_secret(&self.config, spec, owner);
-        match self.secrets().create(&PostParams::default(), &secret).await {
+        let secret = build_secret(&self.config, spec, owner.clone());
+        self.create_secret(&secret).await?;
+        match build_context_secret(&self.config, spec, owner) {
+            Some(context) => self.create_secret(&context).await,
+            None => Ok(()),
+        }
+    }
+
+    async fn create_secret(&self, secret: &Secret) -> Result<(), RunnerError> {
+        match self.secrets().create(&PostParams::default(), secret).await {
             Ok(_) => Ok(()),
             Err(error) if is_status(&error, 409) => Ok(()),
             Err(error) => Err(error.into()),

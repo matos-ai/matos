@@ -429,15 +429,33 @@ export namespace Schemas {
     repository: string;
   };
   export type ExecuteCardResponse = { card: CardResponse; run_id: RunId };
+  export type IssueSummaryResponse = { html_url: string; number: number; title: string };
+  export type IssueContextResponse =
+    | { capped?: boolean | undefined; issues: Array<IssueSummaryResponse>; left_out: number; status: "available" }
+    | { reason: string; status: "unavailable" };
+  export type TriageSizeResponse = "S" | "M" | "L";
+  export type TriageEntryResponse = {
+    depends_on: Array<number>;
+    html_url: string;
+    issue: number;
+    questions: Array<string>;
+    rank: number;
+    reason: string;
+    size: TriageSizeResponse;
+    title: string;
+  };
+  export type TriageResponse = { entries: Array<TriageEntryResponse>; refused: Array<string> };
   export type ExecutionResponse = Partial<{
     branch: string | null;
     dropped_tool_calls: number;
     error: string | null;
+    issue_context: null | IssueContextResponse;
     no_changes: boolean;
     pull_request: string | null;
     pull_requests: Record<string, string>;
     sha: string | null;
     summary: string | null;
+    triage: null | TriageResponse;
   }>;
   export type GithubAppResponse = {
     created_at: string;
