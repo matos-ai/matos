@@ -212,14 +212,19 @@ function PdfAttachment({
 
 export function MessageAttachments({
 	attachments,
+	end = false,
 }: {
 	attachments: ReadonlyArray<Schemas.AttachmentResponse> | undefined
+	end?: boolean
 }) {
 	if (!attachments || attachments.length === 0) return null
 	return (
 		<ul
 			aria-label="Pièces jointes"
-			className="m-0 mt-2 flex list-none flex-wrap gap-2 p-0"
+			className={cn(
+				'm-0 mt-1 mb-1 flex list-none flex-wrap gap-2 p-0',
+				end && 'justify-end',
+			)}
 		>
 			{attachments.map((attachment) =>
 				isImage(attachment.media_type) ? (

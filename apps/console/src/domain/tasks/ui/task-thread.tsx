@@ -254,6 +254,9 @@ export function ThreadMessage({
 					) : null}
 				</p>
 				{activity}
+				{delivery ? null : (
+					<MessageAttachments attachments={attachments} end={mine} />
+				)}
 				<div
 					className={cn(
 						'mt-1 text-[14.5px] leading-relaxed',
@@ -263,7 +266,6 @@ export function ThreadMessage({
 				>
 					{agent ? content : <Foldable>{content}</Foldable>}
 					<PullRequestChips body={body} />
-					{delivery ? null : <MessageAttachments attachments={attachments} />}
 				</div>
 				<DeliveryState
 					delivery={delivery}
