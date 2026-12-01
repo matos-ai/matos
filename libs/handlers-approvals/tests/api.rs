@@ -3,12 +3,12 @@
 use axum::{Extension, Router};
 use chrono::Utc;
 use matos_auth::{AcceptedClients, Actor, FerrisKeyVerifier, Identity};
-use matos_common::{AgentId, ApprovalId, CardId, OrganizationId, RunId};
+use matos_common::{AgentId, ApprovalId, CardId, CoreError, OrganizationId, RunId};
 use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
         agent::SecretToken,
-        approval::{Approval, ApprovalKind, ApprovalStatus},
+        approval::{Approval, ApprovalKind, ApprovalStatus, Verdict},
         authorization::Subject,
         card::service::CreateCard,
     },
@@ -294,6 +294,58 @@ async fn invalid_decisions_are_refused_and_change_nothing() {
     let (_, detail) = fixture.get(&format!("/api/v1/approvals/{id}")).await;
     assert_eq!(detail["status"], "pending");
     assert_eq!(fixture.announced(id, "approval.decided").await, 0);
+}
+
+#[tokio::test]
+async fn only_the_member_who_started_the_run_or_an_admin_decides() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let member = |id: &str, is_admin: bool| Subject {
+        id: id.into(),
+        organization_id: fixture.organization.id,
+        actor: None,
+        is_admin,
+    };
+    let mut asked = Vec::new();
+    for _ in 0..2 {
+        let (approval, card) = fixture.request_tool_call().await;
+        let run = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO runs (id, organization_id, card_id, initiated_by, status, pipeline, created_at) \
+             VALUES ($1, $2, $3, 'user-2', 'succeeded', '{agent_task}', now())",
+        )
+        .bind(run)
+        .bind(fixture.organization.id.0)
+        .bind(card.0)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+        sqlx::query("UPDATE approvals SET run_id = $1 WHERE id = $2")
+            .bind(run)
+            .bind(approval.0)
+            .execute(&fixture.pool)
+            .await
+            .unwrap();
+        asked.push(approval);
+    }
+
+    let by_another = fixture
+        .usecase
+        .decide_approval(member("user-1", false), asked[0], Verdict::Reject, None)
+        .await;
+    let by_an_admin = fixture
+        .usecase
+        .decide_approval(member("user-1", true), asked[0], Verdict::Reject, None)
+        .await;
+    let by_the_initiator = fixture
+        .usecase
+        .decide_approval(member("user-2", false), asked[1], Verdict::Reject, None)
+        .await;
+
+    assert!(matches!(by_another, Err(CoreError::Forbidden { .. })));
+    assert!(by_an_admin.is_ok());
+    assert!(by_the_initiator.is_ok());
 }
 
 #[tokio::test]

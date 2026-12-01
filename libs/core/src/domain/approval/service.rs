@@ -65,10 +65,12 @@ where
         id: ApprovalId,
         verdict: Verdict,
         note: Option<String>,
+        run_initiator: Option<&str>,
     ) -> Result<Approval, CoreError> {
         let organization_id = subject.organization_id;
         let by = subject.id.clone();
-        self.require(subject, Action::ApprovalDecide, Some(id))
+        let owned = run_initiator.is_none_or(|initiator| initiator == by);
+        self.require(subject, Action::ApprovalDecide { owned }, Some(id))
             .await?;
         let mut approval = self
             .approvals
@@ -318,6 +320,7 @@ mod tests {
                 approval.id,
                 Verdict::Approve,
                 Some("ok".into()),
+                None,
             )
             .await
             .unwrap();
@@ -325,6 +328,40 @@ mod tests {
         assert_eq!(decided.status, ApprovalStatus::Approved);
         assert_eq!(decided.decision_note.as_deref(), Some("ok"));
         assert_eq!(*emitter.0.lock().unwrap(), ["approval.decided"]);
+    }
+
+    #[tokio::test]
+    async fn the_decision_asks_whether_the_decider_started_the_run() {
+        for (run_initiator, owned) in [
+            (Some("user-1"), true),
+            (Some("user-2"), false),
+            (None, true),
+        ] {
+            let organization_id = OrganizationId::new();
+            let approval = pending(organization_id);
+            let mut repository = holding(approval.clone());
+            repository
+                .expect_save_decision()
+                .returning(|_| Box::pin(async { Ok(true) }));
+            let mut authorizer = MockAuthorizer::new();
+            authorizer
+                .expect_evaluate()
+                .times(1)
+                .withf(move |request| request.action == Action::ApprovalDecide { owned })
+                .returning(|_| Box::pin(async { Ok(Decision::Allow) }));
+            let emitter = RecordingEmitter::default();
+
+            ApprovalService::new(repository, &emitter, &authorizer)
+                .decide(
+                    human(organization_id),
+                    approval.id,
+                    Verdict::Approve,
+                    None,
+                    run_initiator,
+                )
+                .await
+                .unwrap();
+        }
     }
 
     #[tokio::test]
@@ -338,7 +375,13 @@ mod tests {
         let emitter = RecordingEmitter::default();
         let authorizer = allow();
         let error = ApprovalService::new(repository, &emitter, &authorizer)
-            .decide(human(organization_id), approval.id, Verdict::Reject, None)
+            .decide(
+                human(organization_id),
+                approval.id,
+                Verdict::Reject,
+                None,
+                None,
+            )
             .await
             .unwrap_err();
         assert!(matches!(error, CoreError::Conflict(_)));
@@ -507,6 +550,7 @@ mod tests {
                 human(OrganizationId::new()),
                 ApprovalId::new(),
                 Verdict::Approve,
+                None,
                 None,
             )
             .await
