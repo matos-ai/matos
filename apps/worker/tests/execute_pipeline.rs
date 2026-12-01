@@ -3422,7 +3422,10 @@ async fn ready_for_relaunch(world: &World) {
     let agent = world
         .usecase
         .create_crew_agent(
-            human(world.organization_id),
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
             CreateAgent {
                 slug: "relanceuse".into(),
                 name: "Relanceuse".into(),

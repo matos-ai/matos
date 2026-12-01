@@ -54,6 +54,10 @@ async fn organization(pool: &PgPool) -> Organization {
 }
 
 async fn fixture(actor: Option<&str>) -> Option<Fixture> {
+    fixture_with_roles(actor, &["matos-admin"]).await
+}
+
+async fn fixture_with_roles(actor: Option<&str>, roles: &[&str]) -> Option<Fixture> {
     let Some(url) = database_url() else {
         eprintln!("skipped: DATABASE_URL is unset");
         return None;
@@ -79,7 +83,7 @@ async fn fixture(actor: Option<&str>) -> Option<Fixture> {
                 client_id: Some(client_id.to_owned()),
                 act: None,
             }),
-            roles: vec![],
+            roles: roles.iter().map(|role| (*role).to_owned()).collect(),
         },
         organization: organization.clone(),
         token: SecretToken::new("user-token"),
@@ -129,6 +133,22 @@ fn slugs(list: &Value) -> Vec<&str> {
         .iter()
         .map(|item| item["slug"].as_str().unwrap())
         .collect()
+}
+
+#[tokio::test]
+async fn a_member_who_is_not_an_admin_reads_agents_and_cannot_create_one() {
+    let Some(fixture) = fixture_with_roles(None, &[]).await else {
+        return;
+    };
+
+    let (created, _) = fixture
+        .post("/api/v1/team/agents", json!({"slug": "dev", "name": "Dev"}))
+        .await;
+    let (listed, list) = fixture.get("/api/v1/team/agents").await;
+
+    assert_eq!(created, StatusCode::FORBIDDEN);
+    assert_eq!(listed, StatusCode::OK);
+    assert!(slugs(&list).is_empty());
 }
 
 #[tokio::test]

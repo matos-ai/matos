@@ -1437,7 +1437,7 @@ impl Fixture {
             .create_crew_agent(
                 Subject {
                     organization_id,
-                    ..self.subject(false)
+                    ..self.subject(true)
                 },
                 CreateAgent {
                     slug: slug.into(),
@@ -1551,7 +1551,10 @@ async fn an_unknown_foreign_or_archived_relation_is_a_422_and_creates_nothing() 
     let archived = mine.agent_in(mine.organization.id, "old").await;
     mine.usecase
         .update_crew_agent(
-            mine.subject(false),
+            Subject {
+                is_admin: true,
+                ..mine.subject(false)
+            },
             archived.id,
             UpdateAgent {
                 archived: Some(true),

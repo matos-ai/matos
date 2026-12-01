@@ -287,7 +287,10 @@ impl Fixture {
         let agent = self
             .usecase
             .create_crew_agent(
-                self.subject(),
+                Subject {
+                    is_admin: true,
+                    ..self.subject()
+                },
                 CreateAgent {
                     slug: slug.into(),
                     name: slug.into(),
@@ -538,7 +541,10 @@ async fn an_archived_agent_is_a_422() {
     fixture
         .usecase
         .update_crew_agent(
-            fixture.subject(),
+            Subject {
+                is_admin: true,
+                ..fixture.subject()
+            },
             agent.id,
             UpdateAgent {
                 archived: Some(true),
@@ -700,7 +706,10 @@ impl Fixture {
         let agent = self
             .usecase
             .create_crew_agent(
-                self.subject(),
+                Subject {
+                    is_admin: true,
+                    ..self.subject()
+                },
                 CreateAgent {
                     slug: slug.into(),
                     name: slug.into(),

@@ -368,7 +368,7 @@ describe('agent detail page', () => {
 			await user.type(screen.getByLabelText('Instructions'), 'x')
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			expect(
-				await screen.findByText("Tu n'as pas le droit de modifier les agents."),
+				await screen.findByText("Seuls les administrateurs peuvent modifier les agents."),
 			).toBeTruthy()
 			expect(screen.getByText('Modifications non enregistrées')).toBeTruthy()
 		})
