@@ -218,6 +218,11 @@ export function describeRunError(error: unknown): RunErrorInfo {
 				"L'identité FerrisKey de l'agent n'est pas encore prête : réessaie dans une minute.",
 			)
 		}
+		if (is('budget_spent')) {
+			return info(
+				"Le budget mensuel de l'organisation ou de cet agent est épuisé : un administrateur peut le relever dans l'audit.",
+			)
+		}
 		if (is('execution_already_active')) {
 			return info('Une exécution est déjà en cours pour cette tâche.')
 		}

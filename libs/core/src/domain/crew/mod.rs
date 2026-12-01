@@ -48,21 +48,19 @@ impl CrewAgent {
     }
 
     pub fn delegation_depth(&self) -> usize {
-        self.config_count("dDepth")
+        self.config_count(DELEGATION_DEPTH_KEY)
             .unwrap_or(Self::DEFAULT_DELEGATION_DEPTH)
+            .clamp(1, MAX_DELEGATION_DEPTH)
     }
 
     pub fn delegation_parallel(&self) -> usize {
-        self.config_count("dPar")
+        self.config_count(DELEGATION_PARALLEL_KEY)
             .unwrap_or(Self::DEFAULT_DELEGATION_PARALLEL)
+            .clamp(1, MAX_DELEGATION_PARALLEL)
     }
 
     fn config_count(&self, key: &str) -> Option<usize> {
-        match self.config.as_map().get(key)? {
-            Value::String(text) => text.trim().parse().ok(),
-            Value::Number(number) => number.as_u64().and_then(|n| usize::try_from(n).ok()),
-            _ => None,
-        }
+        self.config.as_map().get(key).and_then(count_of)
     }
 }
 
@@ -237,6 +235,23 @@ impl TryFrom<Vec<String>> for RepositoryGrants {
     }
 }
 
+pub const MAX_DELEGATION_DEPTH: usize = 3;
+pub const MAX_DELEGATION_PARALLEL: usize = 10;
+const DELEGATION_DEPTH_KEY: &str = "dDepth";
+const DELEGATION_PARALLEL_KEY: &str = "dPar";
+const BOUNDED_COUNTS: [(&str, usize); 2] = [
+    (DELEGATION_DEPTH_KEY, MAX_DELEGATION_DEPTH),
+    (DELEGATION_PARALLEL_KEY, MAX_DELEGATION_PARALLEL),
+];
+
+fn count_of(value: &Value) -> Option<usize> {
+    match value {
+        Value::String(text) => text.trim().parse().ok(),
+        Value::Number(number) => number.as_u64().and_then(|n| usize::try_from(n).ok()),
+        _ => None,
+    }
+}
+
 /// The free-form settings of an agent, edited by the console: a JSON object.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AgentConfig(Map<String, Value>);
@@ -270,6 +285,16 @@ impl TryFrom<Value> for AgentConfig {
                 "the config exceeds {} bytes",
                 Self::MAX_BYTES
             )));
+        }
+        for (key, max) in BOUNDED_COUNTS {
+            let within = map.get(key).is_none_or(|value| {
+                count_of(value).is_some_and(|count| (1..=max).contains(&count))
+            });
+            if !within {
+                return Err(CoreError::Invalid(format!(
+                    "{key} is a whole number between 1 and {max}"
+                )));
+            }
         }
         Ok(Self(map))
     }
@@ -468,6 +493,44 @@ pub(crate) mod tests {
         value.as_object_mut().unwrap().remove("repository_grants");
         let back: AgentSnapshot = serde_json::from_value(value).unwrap();
         assert!(back.repository_grants.is_empty());
+    }
+
+    #[test]
+    fn delegation_counts_are_whole_numbers_within_their_bounds() {
+        for accepted in [
+            serde_json::json!({}),
+            serde_json::json!({"dDepth": "1", "dPar": 10}),
+            serde_json::json!({"dDepth": 3, "dPar": " 5 "}),
+        ] {
+            assert!(
+                AgentConfig::try_from(accepted.clone()).is_ok(),
+                "{accepted}"
+            );
+        }
+        for refused in [
+            serde_json::json!({"dDepth": "4"}),
+            serde_json::json!({"dDepth": 0}),
+            serde_json::json!({"dDepth": "deep"}),
+            serde_json::json!({"dDepth": null}),
+            serde_json::json!({"dPar": 11}),
+            serde_json::json!({"dPar": -1}),
+            serde_json::json!({"dPar": 1.5}),
+        ] {
+            assert!(AgentConfig::try_from(refused.clone()).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn a_stored_count_above_its_bound_is_read_as_the_bound() {
+        let mut lead = agent(OrganizationId::new(), "lead");
+        let stored = serde_json::json!({"dDepth": 9, "dPar": "500"});
+        let Value::Object(map) = stored else {
+            unreachable!()
+        };
+        lead.config = AgentConfig(map);
+
+        assert_eq!(lead.delegation_depth(), MAX_DELEGATION_DEPTH);
+        assert_eq!(lead.delegation_parallel(), MAX_DELEGATION_PARALLEL);
     }
 
     #[test]
