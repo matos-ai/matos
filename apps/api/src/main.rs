@@ -6,8 +6,8 @@ use anyhow::Context;
 use clap::Parser;
 use matos_analytics::{AnalyticsArgs, DataFusionAnalytics, Dataset};
 use matos_args::{
-    AttachmentArgs, AuthArgs, AuthzArgs, DatabaseArgs, DelegationArgs, GithubArgs,
-    IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs, ServerArgs,
+    AttachmentArgs, AuthArgs, AuthzArgs, DatabaseArgs, DelegationArgs, EventBus, EventBusArgs,
+    GithubArgs, IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs, ServerArgs,
 };
 use matos_auth::{AcceptedClients, ExchangeArgs, FerrisKeyTokenExchange, FerrisKeyVerifier};
 use matos_bus_iggy::IggyArgs;
@@ -63,6 +63,8 @@ struct Args {
     /// Unset, they follow the request's X-Forwarded-* or Host headers.
     #[arg(id = "public_api_url", long = "public-api-url", env = "PUBLIC_API_URL")]
     public_api_url: Option<String>,
+    #[command(flatten)]
+    event_bus: EventBusArgs,
     #[command(flatten)]
     iggy: IggyArgs,
     #[command(flatten)]
@@ -162,8 +164,19 @@ async fn main() -> anyhow::Result<()> {
         let _ = stop.send(true);
     });
     let hub = Hub::new(REALTIME_BACKLOG);
-    let realtime_consumer =
-        consumer::spawn_until(args.iggy, hub.clone(), stopped_signal(stopped.clone()));
+    let realtime_consumer = match args.event_bus.bus {
+        EventBus::Iggy => Some(consumer::spawn_until(
+            args.iggy,
+            hub.clone(),
+            stopped_signal(stopped.clone()),
+        )),
+        EventBus::Disabled => {
+            tracing::warn!(
+                "EVENT_BUS=none: the console gets no live card or run updates from the other services; an agent's text still streams"
+            );
+            None
+        }
+    };
     let stream = StreamHub::new(RUN_STREAM_BACKLOG);
     let run_stream_listener =
         run_stream::spawn_until(pool, stream.clone(), stopped_signal(stopped.clone()));
@@ -207,7 +220,9 @@ async fn main() -> anyhow::Result<()> {
     axum::serve(listener, app)
         .with_graceful_shutdown(stopped_signal(stopped))
         .await?;
-    if let Err(error) = realtime_consumer.await {
+    if let Some(consumer) = realtime_consumer
+        && let Err(error) = consumer.await
+    {
         tracing::error!(%error, "the realtime consumer did not stop cleanly");
     }
     if let Err(error) = run_stream_listener.await {

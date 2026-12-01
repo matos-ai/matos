@@ -66,6 +66,30 @@ pub struct AuthArgs {
     pub audience: String,
 }
 
+/// What carries events between the services.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum EventBus {
+    /// Apache Iggy, fed by the Postgres outbox.
+    Iggy,
+    /// No bus: the service runs alone and gets no events from the others.
+    #[value(name = "none")]
+    Disabled,
+}
+
+#[derive(Debug, Clone, Args)]
+pub struct EventBusArgs {
+    /// `iggy` carries events between the services; `none` runs a service alone,
+    /// without the events of the others.
+    #[arg(
+        id = "event_bus",
+        long = "event-bus",
+        env = "EVENT_BUS",
+        value_enum,
+        default_value_t = EventBus::Iggy
+    )]
+    pub bus: EventBus,
+}
+
 /// How a service decides whether a request is allowed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum AuthzEngine {
@@ -606,6 +630,27 @@ mod tests {
     fn allow_all_needs_no_decision_point_client() {
         let cli = AuthzCli::parse_from(["bin", "--authz-engine", "allow-all"]);
         assert_eq!(cli.authz.policies(), Ok(Policies::AllowAll));
+    }
+
+    #[derive(Parser)]
+    struct EventBusCli {
+        #[command(flatten)]
+        event_bus: EventBusArgs,
+    }
+
+    #[test]
+    fn iggy_is_the_default_event_bus_and_none_turns_it_off() {
+        assert_eq!(
+            EventBusCli::parse_from(["bin"]).event_bus.bus,
+            EventBus::Iggy
+        );
+        assert_eq!(
+            EventBusCli::parse_from(["bin", "--event-bus", "none"])
+                .event_bus
+                .bus,
+            EventBus::Disabled
+        );
+        assert!(EventBusCli::try_parse_from(["bin", "--event-bus", "kafka"]).is_err());
     }
 
     #[test]
