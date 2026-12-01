@@ -83,7 +83,10 @@ impl World {
     ) -> CrewAgent {
         self.usecase
             .create_crew_agent(
-                self.person(),
+                Subject {
+                    is_admin: true,
+                    ..self.person()
+                },
                 CreateAgent {
                     slug: slug.into(),
                     name: slug.into(),
@@ -105,7 +108,10 @@ impl World {
         let lead = self.agent("lead", grants, None).await;
         self.usecase
             .update_crew_agent(
-                self.person(),
+                Subject {
+                    is_admin: true,
+                    ..self.person()
+                },
                 lead.id,
                 UpdateAgent {
                     config: Some(config),

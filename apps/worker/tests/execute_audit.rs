@@ -147,7 +147,10 @@ async fn world(allow_writes: bool) -> Option<World> {
         .unwrap();
     let agent = usecase
         .create_crew_agent(
-            human(organization_id, false),
+            Subject {
+                is_admin: true,
+                ..human(organization_id, false)
+            },
             CreateAgent {
                 slug: "auditrice".into(),
                 name: "Auditrice".into(),
@@ -165,7 +168,10 @@ async fn world(allow_writes: bool) -> Option<World> {
         .unwrap();
     usecase
         .update_crew_agent(
-            human(organization_id, false),
+            Subject {
+                is_admin: true,
+                ..human(organization_id, false)
+            },
             agent.id,
             matos_core::domain::crew::service::UpdateAgent {
                 skills: Some(vec!["owasp".into()]),
@@ -796,7 +802,10 @@ async fn a_granted_companion_is_cloned_at_its_ref_file_commit_and_the_others_are
     world
         .usecase
         .update_crew_agent(
-            human(world.organization_id, false),
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id, false)
+            },
             AgentId(world.agent_id),
             matos_core::domain::crew::service::UpdateAgent {
                 repository_grants: Some(vec![
@@ -873,7 +882,10 @@ async fn a_change_run_of_an_agent_gets_its_granted_companions_too() {
     world
         .usecase
         .update_crew_agent(
-            human(world.organization_id, false),
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id, false)
+            },
             AgentId(world.agent_id),
             matos_core::domain::crew::service::UpdateAgent {
                 repository_grants: Some(vec!["acme/web".into(), "acme/sdk".into()]),
@@ -958,7 +970,10 @@ async fn an_audit_reads_its_extra_repositories_as_companions_and_the_plan_carrie
     world
         .usecase
         .update_crew_agent(
-            human(world.organization_id, false),
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id, false)
+            },
             AgentId(world.agent_id),
             matos_core::domain::crew::service::UpdateAgent {
                 repository_grants: Some(vec!["acme/web".into(), "acme/api".into()]),

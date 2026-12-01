@@ -254,7 +254,10 @@ impl Fixture {
         let agent = self
             .usecase
             .create_crew_agent(
-                self.subject(false),
+                Subject {
+                    is_admin: true,
+                    ..self.subject(false)
+                },
                 CreateAgent {
                     slug: slug.into(),
                     name: slug.into(),
@@ -665,7 +668,10 @@ impl Fixture {
         let agent = self.agent(slug, repositories).await;
         self.usecase
             .update_crew_agent(
-                self.subject(false),
+                Subject {
+                    is_admin: true,
+                    ..self.subject(false)
+                },
                 agent.id,
                 UpdateAgent {
                     config: Some(json!({ "canDeleg": may })),
