@@ -83,6 +83,11 @@ fn context_of(request: &AccessRequest) -> Value {
         Action::RunCancel { initiated } => {
             context.insert("initiated".into(), json!(initiated));
         }
+        Action::ApprovalDecide { owned }
+        | Action::SourceManage { owned }
+        | Action::RoutineManage { owned } => {
+            context.insert("owned".into(), json!(owned));
+        }
         Action::TranscriptCreate
         | Action::TranscriptionCreate
         | Action::DocumentRead
@@ -115,11 +120,8 @@ fn context_of(request: &AccessRequest) -> Value {
         | Action::SkillRead
         | Action::SkillManage
         | Action::ApprovalRead
-        | Action::ApprovalDecide
         | Action::SourceRead
-        | Action::SourceManage
         | Action::RoutineRead
-        | Action::RoutineManage
         | Action::AuditRead
         | Action::BudgetManage
         | Action::InboxRead
