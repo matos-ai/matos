@@ -123,6 +123,26 @@ impl BudgetStatus {
     }
 }
 
+impl BudgetStatus {
+    pub fn is_spent(&self) -> bool {
+        self.percent >= 100
+    }
+}
+
+/// The budget that leaves nothing to start a run of `agent` with: the
+/// organization's first, then the agent's own.
+pub fn spent_budget(budgets: Vec<Budget>, spend: &Spend, agent: AgentId) -> Option<BudgetStatus> {
+    let mut concerned: Vec<Budget> = budgets
+        .into_iter()
+        .filter(|budget| budget.agent_id.is_none_or(|id| id == agent))
+        .collect();
+    concerned.sort_by_key(|budget| budget.agent_id.is_some());
+    concerned
+        .into_iter()
+        .map(|budget| BudgetStatus::of(budget, spend))
+        .find(BudgetStatus::is_spent)
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BudgetOverview {
     pub month_start: DateTime<Utc>,
@@ -204,6 +224,34 @@ mod tests {
         let idle = BudgetStatus::of(budget(Some(AgentId::new()), 400, 80), &spend);
         assert_eq!(idle.spent_micros, 0);
         assert_eq!(idle.percent, 0);
+    }
+
+    #[test]
+    fn a_budget_is_spent_once_the_limit_is_reached() {
+        let agent = AgentId::new();
+        let other = AgentId::new();
+        let spend = Spend {
+            total_micros: 3_000_000,
+            by_agent: HashMap::from([(agent, 2_000_000)]),
+        };
+        let budgets = |organization: i64, own: i64| {
+            vec![
+                budget(Some(agent), own, 80),
+                budget(None, organization, 80),
+                budget(Some(other), 1, 80),
+            ]
+        };
+
+        assert_eq!(spent_budget(budgets(301, 201), &spend, agent), None);
+        assert_eq!(
+            spent_budget(budgets(301, 200), &spend, agent).map(|status| status.budget.agent_id),
+            Some(Some(agent))
+        );
+        assert_eq!(
+            spent_budget(budgets(300, 200), &spend, agent).map(|status| status.budget.agent_id),
+            Some(None)
+        );
+        assert_eq!(spent_budget(vec![], &spend, agent), None);
     }
 
     #[test]

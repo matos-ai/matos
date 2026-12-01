@@ -25,6 +25,8 @@ pub enum SubtaskRefusal {
     TooDeep(usize),
     #[error("at most {0} subtasks may be open at once")]
     TooManyOpen(usize),
+    #[error("the monthly budget of {0} is spent")]
+    BudgetSpent(String),
 }
 
 pub struct SubtaskRequest<'a> {
@@ -64,8 +66,12 @@ pub fn vet_subtask(request: &SubtaskRequest<'_>) -> Result<(), SubtaskRefusal> {
     if target.reports_to != Some(delegator.id) {
         return Err(SubtaskRefusal::NotInTeam((*target_slug).to_owned()));
     }
-    if parent_depth + 1 > delegator.delegation_depth() {
-        return Err(SubtaskRefusal::TooDeep(delegator.delegation_depth()));
+    let depth = parents_of_parent
+        .iter()
+        .map(|above| above.agent.delegation_depth())
+        .fold(delegator.delegation_depth(), usize::min);
+    if parent_depth + 1 > depth {
+        return Err(SubtaskRefusal::TooDeep(depth));
     }
     if *open_subtasks >= delegator.delegation_parallel() {
         return Err(SubtaskRefusal::TooManyOpen(delegator.delegation_parallel()));
@@ -236,11 +242,42 @@ mod tests {
             Err(SubtaskRefusal::TooManyOpen(3))
         );
         boss.config =
-            AgentConfig::try_from(json!({"canDeleg": true, "dDepth": "4", "dPar": "5"})).unwrap();
-        assert_eq!(vet(&boss, &task, Some(&helper), &[], 3, 4), Ok(()));
+            AgentConfig::try_from(json!({"canDeleg": true, "dDepth": "3", "dPar": "5"})).unwrap();
+        assert_eq!(vet(&boss, &task, Some(&helper), &[], 2, 4), Ok(()));
         assert_eq!(
-            vet(&boss, &task, Some(&helper), &[], 4, 0),
-            Err(SubtaskRefusal::TooDeep(4))
+            vet(&boss, &task, Some(&helper), &[], 3, 0),
+            Err(SubtaskRefusal::TooDeep(3))
+        );
+    }
+
+    #[test]
+    fn a_report_goes_no_deeper_than_the_agents_above_it_allow() {
+        let mut root = lead(&[], true);
+        root.config = AgentConfig::try_from(json!({"canDeleg": true, "dDepth": 1})).unwrap();
+        let root_task = task_of(&root, &[]);
+        let mut boss = helper(&root);
+        boss.config = AgentConfig::try_from(json!({"canDeleg": true, "dDepth": 3})).unwrap();
+        let task = task_of(&boss, &[]);
+        let helper = helper(&boss);
+        let above = [Delegator {
+            card: &root_task,
+            agent: &root,
+        }];
+        let request = |parents_of_parent| SubtaskRequest {
+            parent: &task,
+            delegator: &boss,
+            target: Some(&helper),
+            target_slug: "helper",
+            repositories: &[],
+            parents_of_parent,
+            parent_depth: 1,
+            open_subtasks: 0,
+        };
+
+        assert_eq!(vet_subtask(&request(&[])), Ok(()));
+        assert_eq!(
+            vet_subtask(&request(&above)),
+            Err(SubtaskRefusal::TooDeep(1))
         );
     }
 }
