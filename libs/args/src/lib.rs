@@ -66,8 +66,51 @@ pub struct AuthArgs {
     pub audience: String,
 }
 
+/// How a service decides whether a request is allowed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
+pub enum AuthzEngine {
+    /// Ask the AuthZEN decision point of the organization's FerrisKey realm.
+    Authzen,
+    /// Allow every request without any policy. For a single-user local setup only.
+    AllowAll,
+}
+
+/// The decision point a service is built with, once its settings are checked.
+#[derive(PartialEq, Eq)]
+pub enum Policies<'a> {
+    Authzen {
+        client_id: &'a str,
+        client_secret: &'a str,
+    },
+    AllowAll,
+}
+
+impl fmt::Debug for Policies<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Authzen { client_id, .. } => f
+                .debug_struct("Authzen")
+                .field("client_id", client_id)
+                .field("client_secret", &"***")
+                .finish(),
+            Self::AllowAll => f.write_str("AllowAll"),
+        }
+    }
+}
+
 #[derive(Clone, Args)]
 pub struct AuthzArgs {
+    /// `authzen` asks the organization's FerrisKey decision point; `allow-all`
+    /// allows every request, for a single-user local setup only.
+    #[arg(
+        id = "authz_engine",
+        long = "authz-engine",
+        env = "AUTHZ_ENGINE",
+        value_enum,
+        default_value_t = AuthzEngine::Authzen
+    )]
+    pub engine: AuthzEngine,
+
     /// The client the decision point is asked as: the matos-api client.
     #[arg(
         id = "authz_client_id",
@@ -88,6 +131,7 @@ pub struct AuthzArgs {
 impl fmt::Debug for AuthzArgs {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AuthzArgs")
+            .field("engine", &self.engine)
             .field("client_id", &self.client_id)
             .field("client_secret", &masked(&self.client_secret))
             .finish()
@@ -95,10 +139,24 @@ impl fmt::Debug for AuthzArgs {
 }
 
 impl AuthzArgs {
+    /// The decision point to build: the FerrisKey one needs its client, `allow-all` needs nothing.
+    pub fn policies(&self) -> Result<Policies<'_>, String> {
+        match self.engine {
+            AuthzEngine::Authzen => {
+                self.pdp_client()
+                    .map(|(client_id, client_secret)| Policies::Authzen {
+                        client_id,
+                        client_secret,
+                    })
+            }
+            AuthzEngine::AllowAll => Ok(Policies::AllowAll),
+        }
+    }
+
     pub fn pdp_client(&self) -> Result<(&str, &str), String> {
         match (&self.client_id, &self.client_secret) {
             (Some(id), Some(secret)) => Ok((id, secret)),
-            _ => Err("EXCHANGE_CLIENT_ID and EXCHANGE_CLIENT_SECRET are required: the policy decision point is asked as the matos-api client".to_owned()),
+            _ => Err("EXCHANGE_CLIENT_ID and EXCHANGE_CLIENT_SECRET are required: the policy decision point is asked as the matos-api client (or set AUTHZ_ENGINE=allow-all for a single-user local setup)".to_owned()),
         }
     }
 }
@@ -514,6 +572,54 @@ mod tests {
     fn a_missing_client_id_is_refused() {
         let cli = AuthzCli::parse_from(["bin", "--authz-client-secret", "s"]);
         assert!(cli.authz.pdp_client().is_err());
+    }
+
+    #[test]
+    fn the_ferriskey_decision_point_is_the_default_and_needs_its_client() {
+        let unset = AuthzCli::parse_from(["bin"]);
+        assert_eq!(unset.authz.engine, AuthzEngine::Authzen);
+        assert!(
+            unset
+                .authz
+                .policies()
+                .unwrap_err()
+                .contains("AUTHZ_ENGINE=allow-all")
+        );
+
+        let set = AuthzCli::parse_from([
+            "bin",
+            "--authz-client-id",
+            "matos-api",
+            "--authz-client-secret",
+            "s",
+        ]);
+        assert_eq!(
+            set.authz.policies(),
+            Ok(Policies::Authzen {
+                client_id: "matos-api",
+                client_secret: "s",
+            })
+        );
+    }
+
+    #[test]
+    fn allow_all_needs_no_decision_point_client() {
+        let cli = AuthzCli::parse_from(["bin", "--authz-engine", "allow-all"]);
+        assert_eq!(cli.authz.policies(), Ok(Policies::AllowAll));
+    }
+
+    #[test]
+    fn an_unknown_engine_is_refused() {
+        assert!(AuthzCli::try_parse_from(["bin", "--authz-engine", "cedar"]).is_err());
+    }
+
+    #[test]
+    fn the_decision_point_secret_is_masked_in_the_policies() {
+        let policies = Policies::Authzen {
+            client_id: "matos-api",
+            client_secret: "secret-leak",
+        };
+        assert!(!format!("{policies:?}").contains("secret-leak"));
     }
 
     #[derive(Parser)]

@@ -145,6 +145,15 @@ impl MatosUseCase {
         )
     }
 
+    /// Allows every request with no policy, each decision still audited: for a
+    /// single-user local setup only, never for an organization with members.
+    pub fn allowing_everything(pool: PgPool) -> Self {
+        tracing::warn!(
+            "authorization allows every request: no policy decides, decisions are only audited; use it for a single-user local setup only"
+        );
+        Self::with_engine(pool, PolicyEngine::AllowAll)
+    }
+
     pub fn without_policies(pool: PgPool) -> Self {
         Self::with_engine(pool, PolicyEngine::DenyAll)
     }

@@ -7,7 +7,7 @@ use clap::Parser;
 use matos_analytics::{AnalyticsArgs, DataFusionAnalytics, Dataset};
 use matos_args::{
     AttachmentArgs, AuthArgs, AuthzArgs, DatabaseArgs, DelegationArgs, GithubArgs,
-    IntegrationsArgs, LogArgs, ObservabilityArgs, SecretsArgs, ServerArgs,
+    IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs, ServerArgs,
 };
 use matos_auth::{AcceptedClients, ExchangeArgs, FerrisKeyTokenExchange, FerrisKeyVerifier};
 use matos_bus_iggy::IggyArgs;
@@ -82,8 +82,13 @@ async fn main() -> anyhow::Result<()> {
     let pool = postgres::connect(&args.database.url, args.database.max_connections)
         .await
         .context("connecting to postgres")?;
-    let (client_id, client_secret) = args.authz.pdp_client().map_err(anyhow::Error::msg)?;
-    let mut usecase = MatosUseCase::with_policies(pool.clone(), client_id, client_secret);
+    let mut usecase = match args.authz.policies().map_err(anyhow::Error::msg)? {
+        Policies::Authzen {
+            client_id,
+            client_secret,
+        } => MatosUseCase::with_policies(pool.clone(), client_id, client_secret),
+        Policies::AllowAll => MatosUseCase::allowing_everything(pool.clone()),
+    };
     match &args.secrets.key {
         Some(key) => {
             usecase = usecase.with_secrets_cipher(
