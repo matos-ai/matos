@@ -7,7 +7,10 @@ use matos_common::{AgentId, CardId, OrganizationId};
 use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
-        agent::SecretToken, authorization::Subject, card::service::CreateCard,
+        agent::SecretToken,
+        agent_task::{AgentRunError, AgentRunRefusal, StartAgentRun},
+        authorization::Subject,
+        card::service::CreateCard,
         crew::service::CreateAgent,
     },
     infrastructure::postgres,
@@ -388,6 +391,67 @@ async fn an_agent_reads_no_log_and_no_budget() {
         .await
         .unwrap();
     assert_eq!(count, 0);
+}
+
+#[tokio::test]
+async fn a_spent_monthly_budget_refuses_a_new_run_of_the_agent() {
+    let Some(fixture) = fixture(Who::Admin).await else {
+        return;
+    };
+    let story = fixture.story(3_000_000).await;
+    let version: i32 = sqlx::query_scalar(
+        "UPDATE cards SET assignee_agent_id = $1 WHERE id = $2 RETURNING version",
+    )
+    .bind(story.agent_id.0)
+    .bind(story.card_id.0)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    let refusal_under = async |budgets: Value| {
+        let (status, saved) = fixture.put("/api/v1/budgets", budgets).await;
+        assert_eq!(status, StatusCode::OK, "{saved}");
+        let started = fixture
+            .usecase
+            .start_agent_run(
+                fixture.human(),
+                story.card_id,
+                StartAgentRun {
+                    expected_version: version,
+                    allow_writes: false,
+                },
+            )
+            .await;
+        match started {
+            Err(AgentRunError::Refused(refusal)) => refusal,
+            other => panic!("the run was not refused: {other:?}"),
+        }
+    };
+
+    let by_the_agent = refusal_under(json!({
+        "organization": null,
+        "agents": [{"agent_id": story.agent_id.0, "monthly_limit_cents": 250}],
+    }))
+    .await;
+    let by_the_organization = refusal_under(json!({
+        "organization": {"monthly_limit_cents": 300},
+        "agents": [],
+    }))
+    .await;
+    let with_room = refusal_under(json!({
+        "organization": {"monthly_limit_cents": 301},
+        "agents": [{"agent_id": story.agent_id.0, "monthly_limit_cents": 301}],
+    }))
+    .await;
+
+    assert_eq!(
+        by_the_agent,
+        AgentRunRefusal::BudgetSpent("l'agent Iris".into())
+    );
+    assert_eq!(
+        by_the_organization,
+        AgentRunRefusal::BudgetSpent("l'organisation".into())
+    );
+    assert!(!matches!(with_room, AgentRunRefusal::BudgetSpent(_)));
 }
 
 #[tokio::test]

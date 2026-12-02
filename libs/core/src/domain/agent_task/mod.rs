@@ -142,6 +142,8 @@ pub enum AgentRunRefusal {
     TooManyRepositories,
     #[error("l'identité FerrisKey de l'agent n'est pas encore active : réessayez dans une minute")]
     IdentityNotActive,
+    #[error("le budget mensuel de {0} est épuisé")]
+    BudgetSpent(String),
 }
 
 impl AgentRunRefusal {
@@ -157,6 +159,7 @@ impl AgentRunRefusal {
             Self::ExecutorDisabled(_) => "executor_disabled",
             Self::TooManyRepositories => "too_many_repositories",
             Self::IdentityNotActive => "agent_identity_not_active",
+            Self::BudgetSpent(_) => "budget_spent",
         }
     }
 }

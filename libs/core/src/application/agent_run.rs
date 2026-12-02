@@ -20,6 +20,7 @@ use crate::{
             ports::ApprovalRepository, service::ApprovalService,
         },
         authorization::{AccessRequest, Action, Decision, ResourceKind, Subject, require},
+        budget::{BudgetStatus, month_of, ports::BudgetRepository, spent_budget},
         card::{
             Author, Card, CardComment, Column,
             ports::{CardCommentRepository, CardRepository},
@@ -51,6 +52,7 @@ use crate::{
     infrastructure::{
         agent_identity::postgres::PgAgentIdentityRepository,
         agent_task::postgres::PgAgentTaskRepository,
+        audit::budget::PgBudgetRepository,
         card::postgres::PgCardRepository,
         crew::postgres::PgCrewRepository,
         delegation::PgDelegationVault,
@@ -159,7 +161,27 @@ pub(super) async fn delegating_parents(
     Ok(parents)
 }
 
+fn holder_of(spent: &BudgetStatus, agent: &CrewAgent) -> String {
+    match spent.budget.agent_id {
+        None => "l'organisation".to_owned(),
+        Some(_) => format!("l'agent {}", agent.name),
+    }
+}
+
 impl MatosUseCase {
+    /// The monthly budget that forbids starting a run of `agent` now, if any.
+    pub(super) async fn spent_budget_of(
+        &self,
+        tx: &SharedTx<'_>,
+        agent: &CrewAgent,
+    ) -> Result<Option<BudgetStatus>, CoreError> {
+        let mut budgets = PgBudgetRepository::new(tx);
+        let (from, to) = month_of(Utc::now());
+        let spend = budgets.spend(agent.organization_id, from, to).await?;
+        let listed = budgets.list(agent.organization_id).await?;
+        Ok(spent_budget(listed, &spend, agent.id))
+    }
+
     pub async fn start_agent_run(
         &self,
         subject: Subject,
@@ -330,6 +352,9 @@ impl MatosUseCase {
         }
         if agent.paused {
             return Ok(Err(AgentRunRefusal::AgentPaused));
+        }
+        if let Some(spent) = self.spent_budget_of(&tx, &agent).await? {
+            return Ok(Err(AgentRunRefusal::BudgetSpent(holder_of(&spent, &agent))));
         }
         let active = PgAgentIdentityRepository::new(&tx, None)
             .summary(organization_id, agent.id)
@@ -655,6 +680,9 @@ impl MatosUseCase {
         }
         if agent.paused {
             return Ok(Err(AgentRunRefusal::AgentPaused));
+        }
+        if let Some(spent) = self.spent_budget_of(tx, &agent).await? {
+            return Ok(Err(AgentRunRefusal::BudgetSpent(holder_of(&spent, &agent))));
         }
         let mut parents: Option<Vec<(Card, CrewAgent)>> = None;
         for repository in
