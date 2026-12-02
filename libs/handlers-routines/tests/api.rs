@@ -3,7 +3,7 @@
 use axum::{Extension, Router};
 use chrono::{DateTime, Utc};
 use matos_auth::{AcceptedClients, Actor, FerrisKeyVerifier, Identity};
-use matos_common::OrganizationId;
+use matos_common::{CoreError, OrganizationId, RoutineId};
 use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
@@ -542,6 +542,47 @@ async fn invalid_input_and_a_duplicate_slug_are_refused() {
             .await
             .unwrap();
     assert_eq!(stored, 1);
+}
+
+#[tokio::test]
+async fn only_the_creator_or_an_admin_changes_or_launches_a_routine() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let agent = fixture.agent("archibald").await;
+    let created = fixture
+        .create(json!({
+            "name": "Revue",
+            "prompt": "Liste les partages externes.",
+            "agent_id": agent.id,
+            "schedule": weekly(),
+        }))
+        .await;
+    let id = RoutineId(created["id"].as_str().unwrap().parse().unwrap());
+    let other = Subject {
+        id: "user-2".into(),
+        ..fixture.subject()
+    };
+    let admin = Subject {
+        is_admin: true,
+        ..other.clone()
+    };
+
+    let archived = fixture.usecase.archive_routine(other.clone(), id).await;
+    let launched = fixture.usecase.launch_routine(other.clone(), id).await;
+    let read = fixture.usecase.get_routine(other, id).await;
+
+    assert!(matches!(archived, Err(CoreError::Forbidden { .. })));
+    assert!(matches!(launched, Err(CoreError::Forbidden { .. })));
+    assert!(read.is_ok());
+    assert!(fixture.usecase.archive_routine(admin, id).await.is_ok());
+    assert!(
+        fixture
+            .usecase
+            .archive_routine(fixture.subject(), id)
+            .await
+            .is_ok()
+    );
 }
 
 #[tokio::test]

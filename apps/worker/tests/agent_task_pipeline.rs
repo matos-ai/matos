@@ -1461,6 +1461,7 @@ async fn an_agent_comment_on_a_card_someone_else_created_reaches_its_creator() {
 fn decider(organization_id: OrganizationId) -> Subject {
     Subject {
         id: "user-2".into(),
+        is_admin: true,
         ..human(organization_id)
     }
 }

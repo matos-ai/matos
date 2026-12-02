@@ -60,7 +60,12 @@ impl MatosUseCase {
         verdict: Verdict,
         note: Option<String>,
     ) -> Result<DecidedApproval, CoreError> {
-        let mut approval = self.record_decision(subject, id, verdict, note).await?;
+        let run_initiator = self
+            .approval_run_initiator(subject.organization_id, id)
+            .await?;
+        let mut approval = self
+            .record_decision(subject, id, verdict, note, run_initiator)
+            .await?;
         let mut resume_error = None;
         if let Some(card_id) = approval.card_id {
             let started = match (approval.kind, approval.status) {
@@ -98,9 +103,10 @@ impl MatosUseCase {
         id: ApprovalId,
         verdict: Verdict,
         note: Option<String>,
+        run_initiator: Option<String>,
     ) -> Result<Approval, CoreError> {
         ApprovalService::new(approval_repository, emitter, authz)
-            .decide(subject, id, verdict, note)
+            .decide(subject, id, verdict, note, run_initiator.as_deref())
             .await
     }
 
@@ -188,6 +194,24 @@ impl MatosUseCase {
                 Err(failure(&error))
             }
         }
+    }
+
+    async fn approval_run_initiator(
+        &self,
+        organization_id: OrganizationId,
+        id: ApprovalId,
+    ) -> Result<Option<String>, CoreError> {
+        sqlx::query_scalar::<_, String>(
+            "SELECT runs.initiated_by FROM approvals \
+             JOIN runs ON runs.id = approvals.run_id \
+             AND runs.organization_id = approvals.organization_id \
+             WHERE approvals.organization_id = $1 AND approvals.id = $2",
+        )
+        .bind(organization_id.0)
+        .bind(id.0)
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| CoreError::Database(error.to_string()))
     }
 
     async fn run_initiator(
