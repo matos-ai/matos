@@ -67,6 +67,7 @@ pub use execute_pipeline::{ExecuteConfig, ExecutePipeline, ExecutionContext, Exe
 pub use execution::StartedExecution;
 pub use intervene_pipeline::{InterventionConfig, InterventionPipeline};
 pub use intervention::StartedIntervention;
+pub use organization::LOCAL_ISSUER;
 pub use pipeline::{MeetingPipeline, PipelineConfig, RunContext};
 pub use provider::{ModelListing, ProviderFailure};
 pub use run::{AgentDelegation, RunTimeline, SubmittedTranscript};
