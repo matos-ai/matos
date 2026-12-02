@@ -163,7 +163,10 @@ impl Fixture {
     async fn agent(&self, slug: &str, name: &str) -> AgentId {
         self.usecase
             .create_crew_agent(
-                self.human(),
+                Subject {
+                    is_admin: true,
+                    ..self.human()
+                },
                 CreateAgent {
                     slug: slug.into(),
                     name: name.into(),

@@ -22,7 +22,6 @@ permit (
     Matos::Action::"card.intervene",
     Matos::Action::"integration.revert",
     Matos::Action::"agent.read",
-    Matos::Action::"agent.manage",
     Matos::Action::"mcp_connector.manage",
     Matos::Action::"mcp_connector.connect",
     Matos::Action::"agent.run",
