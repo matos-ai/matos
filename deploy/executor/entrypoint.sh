@@ -47,6 +47,7 @@ git config --global user.email "${COMMIT_AUTHOR_EMAIL:-executor@localhost}"
 git clone --depth 50 --branch "$BASE_BRANCH" "$GIT_REMOTE" repo >&2
 marker cloned
 extras_clone || exit 1
+issue_context_install
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$COMPANION_WORKSPACE/.matos/target}"
@@ -180,8 +181,9 @@ agent_status=0
 
 if [ "$mode" = audit ]; then
   : "${REPORT_PATH:?}" "${PLAN_PATH:?}" "${ISSUES_PATH:?}"
-  mkdir -p "$(dirname "$REPORT_PATH")" "$(dirname "$PLAN_PATH")" "$(dirname "$ISSUES_PATH")"
-  rm -f "$REPORT_PATH" "$PLAN_PATH" "$ISSUES_PATH"
+  TRIAGE_PATH="${TRIAGE_PATH:-/workspace/.matos/triage.json}"
+  mkdir -p "$(dirname "$REPORT_PATH")" "$(dirname "$PLAN_PATH")" "$(dirname "$ISSUES_PATH")" "$(dirname "$TRIAGE_PATH")"
+  rm -f "$REPORT_PATH" "$PLAN_PATH" "$ISSUES_PATH" "$TRIAGE_PATH"
   # Read-only: no Edit, and nothing is ever committed or pushed (the proxy
   # refuses a push of this run anyway). Write is kept for the report only.
   run_agent audit || agent_status=$?
@@ -191,6 +193,7 @@ if [ "$mode" = audit ]; then
   emit_report "$PLAN_PATH" plan || true
   # Issues are optional too: the agent writes them only when the card asks.
   emit_report "$ISSUES_PATH" issues || true
+  emit_report "$TRIAGE_PATH" triage || true
   # The worker judges the audit from the report and the summary it read;
   # a stop of Claude Code is in its stream.
   marker audit_done

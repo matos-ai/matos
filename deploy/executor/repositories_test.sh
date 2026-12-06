@@ -213,6 +213,39 @@ echo x >"$COMPANION_WORKSPACE/repo/deploy/a.yaml"
 publish
 check "without extras a block reason is not prefixed" 1 "$(count '"reasons":\["chemin sensible : deploy/a.yaml"\]')"
 
+unset ISSUE_CONTEXT_MOUNT
+export ISSUE_CONTEXT_PATH="$work/ctx/issues"
+status=0
+issue_context_install || status=$?
+check "without a mount the install is a no-op" "0 absent" "$status $([ -e "$ISSUE_CONTEXT_PATH" ] || echo absent)"
+mount="$work/mount"
+mkdir -p "$mount/..2026_data"
+echo index >"$mount/..2026_data/index.md"
+echo twelve >"$mount/..2026_data/12.md"
+echo hidden >"$mount/..2026_data/..hidden.md"
+ln -s ..2026_data "$mount/..data"
+ln -s ..data/index.md "$mount/index.md"
+ln -s ..data/12.md "$mount/12.md"
+echo plain >"$mount/7.md"
+echo other >"$mount/notes.txt"
+export ISSUE_CONTEXT_MOUNT="$mount"
+status=0
+issue_context_install || status=$?
+check "the install succeeds" 0 "$status"
+check "the md files are installed" "12.md 7.md index.md" "$(ls "$ISSUE_CONTEXT_PATH" | tr '\n' ' ' | sed 's/ $//')"
+check "the hidden entries are not copied" 0 "$(ls -A "$ISSUE_CONTEXT_PATH" | grep -c '^\.')"
+check "a symlinked file is copied as a regular file" regular "$([ -f "$ISSUE_CONTEXT_PATH/index.md" ] && [ ! -L "$ISSUE_CONTEXT_PATH/index.md" ] && echo regular)"
+check "the content is kept" twelve "$(cat "$ISSUE_CONTEXT_PATH/12.md")"
+check "the copies are not writable" "no no" "$([ -w "$ISSUE_CONTEXT_PATH/index.md" ] && echo yes || echo no) $([ -w "$ISSUE_CONTEXT_PATH" ] && echo yes || echo no)"
+chmod -R u+w "$work/ctx"
+rm -rf "$work/ctx" "$mount"
+mkdir -p "$mount"
+status=0
+issue_context_install || status=$?
+check "an empty mount does not fail" 0 "$status"
+chmod -R u+w "$work/ctx"
+unset ISSUE_CONTEXT_MOUNT
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
   exit 1

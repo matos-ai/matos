@@ -48,6 +48,7 @@ fn spec(deadline: Duration) -> TaskSpec {
         companions: Vec::new(),
         extra_repositories: Vec::new(),
         attachments: Vec::new(),
+        issue_context: None,
     }
 }
 
