@@ -17,7 +17,7 @@ use serde_json::{Value, json};
 
 const CORPUS: &str = include_str!("fixtures/authz_parity.jsonl");
 const ACTION_NAMES: usize = 49;
-const POLICY_COUNT: usize = 22;
+const POLICY_COUNT: usize = 23;
 
 struct Case {
     evaluation: Value,
@@ -369,6 +369,38 @@ fn spoofed_actor_kinds_and_columns_are_denied() {
             );
             denied(&with_context(&movement, "from", json!(bogus)));
             denied(&with_context(&movement, "to", json!(bogus)));
+        }
+    }
+}
+
+#[test]
+fn managing_and_deciding_follow_the_owner_and_admin_flags() {
+    let engine = CedarPolicyEngine::new();
+    let actions = |owned: bool| {
+        [
+            (Action::RoutineManage { owned }, ResourceKind::Routine),
+            (Action::SourceManage { owned }, ResourceKind::Source),
+            (Action::ApprovalDecide { owned }, ResourceKind::Approval),
+        ]
+    };
+
+    for actor in actors() {
+        for owned in [false, true] {
+            for is_admin in [false, true] {
+                for same_organization in [true, false] {
+                    for (action, kind) in actions(owned) {
+                        let request =
+                            request_of(action, kind, actor.as_ref(), is_admin, same_organization);
+                        let expected = actor.is_none() && same_organization && (owned || is_admin);
+
+                        assert_eq!(
+                            engine.allows(&evaluation_of(&request)),
+                            Ok(expected),
+                            "{action:?} actor={actor:?} admin={is_admin} same={same_organization}"
+                        );
+                    }
+                }
+            }
         }
     }
 }

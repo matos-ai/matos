@@ -93,7 +93,8 @@ export function describeDecideError(error: unknown): string {
 	const status = (error as { status?: number } | null)?.status
 	if (status === 409)
 		return "Cette demande n'est plus en attente : elle a déjà été traitée ou a expiré. La liste est à jour."
-	if (status === 403) return "Tu n'as pas le droit de décider de cette demande."
+	if (status === 403)
+		return "Seuls le membre qui a lancé l'exécution et les administrateurs peuvent décider de cette demande."
 	if (status === 404) return "Cette demande n'existe plus."
 	return 'La décision a échoué. Réessaie.'
 }

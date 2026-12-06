@@ -332,7 +332,8 @@ export function describeRoutineError(error: unknown): string {
 	if (status === 409) return 'Une routine porte déjà ce slug.'
 	if (status === 422)
 		return `Routine refusée${message ? ` : ${message}` : '.'} Vérifie le slug, le fuseau, le planning, l'agent et le projet.`
-	if (status === 403) return "Tu n'as pas le droit de modifier cette routine."
+	if (status === 403)
+		return 'Seuls le créateur de la routine et les administrateurs peuvent la modifier ou la lancer.'
 	if (status === 404) return "Cette routine n'existe plus."
 	return "L'opération a échoué. Réessaie."
 }

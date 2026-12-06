@@ -136,7 +136,8 @@ export function describeSourceError(error: unknown): string {
 	if (status === 409) return 'Une source porte déjà ce slug.'
 	if (status === 422)
 		return 'Source refusée : slug en kebab-case (60 caractères max), nom requis, agent et projet existants.'
-	if (status === 403) return "Tu n'as pas le droit de modifier les sources."
+	if (status === 403)
+		return 'Seuls le créateur de la source et les administrateurs peuvent la modifier.'
 	if (status === 404) return "Cette source n'existe plus."
 	return "L'opération a échoué. Réessaie."
 }

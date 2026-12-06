@@ -162,7 +162,7 @@ where
         require_routine(
             self.authorizer,
             subject.clone(),
-            Action::RoutineManage,
+            Action::RoutineManage { owned: true },
             None,
         )
         .await?;
@@ -230,7 +230,7 @@ where
         P: ProjectRepository,
     {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         let RoutineListing {
             mut routine,
             triggers,
@@ -306,7 +306,7 @@ where
         now: DateTime<Utc>,
     ) -> Result<RoutineListing, CoreError> {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         let RoutineListing {
             mut routine,
             triggers,
@@ -332,7 +332,7 @@ where
         now: DateTime<Utc>,
     ) -> Result<IssuedTrigger, CoreError> {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         let routine = self.found(organization_id, id).await?.routine;
         let (kind, token) = match (command.kind.as_str(), command.schedule) {
             ("planning", Some(spec)) => (TriggerKind::Planning(Schedule::try_from(spec)?), None),
@@ -389,7 +389,7 @@ where
         now: DateTime<Utc>,
     ) -> Result<RoutineListing, CoreError> {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         let listing = self.found(organization_id, id).await?;
         let mut trigger = trigger_of(&listing, trigger_id)?;
         if command.enabled.is_none() && command.schedule.is_none() {
@@ -424,7 +424,7 @@ where
         trigger_id: RoutineTriggerId,
     ) -> Result<RoutineListing, CoreError> {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         self.found(organization_id, id).await?;
         if !self
             .routines
@@ -444,7 +444,7 @@ where
         trigger_id: RoutineTriggerId,
     ) -> Result<IssuedTrigger, CoreError> {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         let listing = self.found(organization_id, id).await?;
         let mut trigger = trigger_of(&listing, trigger_id)?;
         if !matches!(trigger.kind, TriggerKind::Webhook { .. }) {
@@ -472,7 +472,7 @@ where
         id: RoutineId,
     ) -> Result<Routine, CoreError> {
         let organization_id = subject.organization_id;
-        require_routine(self.authorizer, subject, Action::RoutineManage, Some(id)).await?;
+        self.require_manage(subject, id).await?;
         let routine = self.found(organization_id, id).await?.routine;
         if routine.archived {
             return Err(CoreError::Invalid("the routine is archived".into()));
@@ -491,6 +491,18 @@ where
             .await?
             .filter(|(routine, trigger)| routine.is_active() && trigger.enabled)
             .ok_or(CoreError::NotFound)
+    }
+
+    async fn require_manage(&mut self, subject: Subject, id: RoutineId) -> Result<(), CoreError> {
+        let routine = self.found(subject.organization_id, id).await?.routine;
+        let owned = routine.created_by == subject.id;
+        require_routine(
+            self.authorizer,
+            subject,
+            Action::RoutineManage { owned },
+            Some(id),
+        )
+        .await
     }
 
     async fn found(
