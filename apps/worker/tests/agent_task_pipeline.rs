@@ -341,7 +341,10 @@ async fn world(options: Options, oauth: &OAuth) -> Option<World> {
         .unwrap();
     let agent = usecase
         .create_crew_agent(
-            human(organization_id),
+            Subject {
+                is_admin: true,
+                ..human(organization_id)
+            },
             matos_core::domain::crew::service::CreateAgent {
                 slug: "darnold".into(),
                 name: "Darnold".into(),
@@ -748,7 +751,10 @@ async fn the_agents_active_skills_join_its_system_prompt_in_its_order() {
     world
         .usecase
         .update_crew_agent(
-            subject,
+            Subject {
+                is_admin: true,
+                ..subject
+            },
             world.card.attributes.assignee_agent_id.unwrap(),
             UpdateAgent {
                 skills: Some(vec![
@@ -1697,7 +1703,10 @@ async fn an_approval_that_cannot_resume_still_stands_and_says_why() {
     world
         .usecase
         .update_crew_agent(
-            human(world.organization_id),
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
             world.card.attributes.assignee_agent_id.unwrap(),
             UpdateAgent {
                 paused: Some(true),
@@ -1746,7 +1755,10 @@ async fn a_paused_agent_is_not_started() {
     world
         .usecase
         .update_crew_agent(
-            human(world.organization_id),
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
             agent_id,
             UpdateAgent {
                 paused: Some(true),
@@ -2075,7 +2087,10 @@ async fn delegating_world(oauth: &OAuth, grants: &[&str], repositories: &[&str])
     world
         .usecase
         .update_crew_agent(
-            human(organization_id),
+            Subject {
+                is_admin: true,
+                ..human(organization_id)
+            },
             darnold,
             UpdateAgent {
                 config: Some(json!({"canDeleg": true})),
@@ -2088,7 +2103,10 @@ async fn delegating_world(oauth: &OAuth, grants: &[&str], repositories: &[&str])
     let helper = world
         .usecase
         .create_crew_agent(
-            human(organization_id),
+            Subject {
+                is_admin: true,
+                ..human(organization_id)
+            },
             CreateAgent {
                 slug: "helper".into(),
                 name: "Helper".into(),

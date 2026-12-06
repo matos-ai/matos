@@ -161,7 +161,10 @@ impl Fixture {
     async fn agent(&self, slug: &str) -> CrewAgent {
         self.usecase
             .create_crew_agent(
-                self.subject(),
+                Subject {
+                    is_admin: true,
+                    ..self.subject()
+                },
                 CreateAgent {
                     slug: slug.into(),
                     name: slug.into(),
@@ -491,7 +494,10 @@ async fn invalid_input_and_a_duplicate_slug_are_refused() {
     fixture
         .usecase
         .update_crew_agent(
-            fixture.subject(),
+            Subject {
+                is_admin: true,
+                ..fixture.subject()
+            },
             archived.id,
             UpdateAgent {
                 archived: Some(true),
