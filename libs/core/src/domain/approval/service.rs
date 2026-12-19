@@ -99,7 +99,7 @@ where
     ) -> Result<Approval, CoreError> {
         let organization_id = subject.organization_id;
         let by = subject.id.clone();
-        let owned = run_initiator.is_none_or(|initiator| initiator == by);
+        let owned = run_initiator.is_some_and(|initiator| initiator == by);
         self.require(subject, Action::ApprovalDecide { owned }, Some(id))
             .await?;
         let mut approval = self
@@ -514,7 +514,7 @@ mod tests {
         for (run_initiator, owned) in [
             (Some("user-1"), true),
             (Some("user-2"), false),
-            (None, true),
+            (None, false),
         ] {
             let organization_id = OrganizationId::new();
             let approval = pending(organization_id);
