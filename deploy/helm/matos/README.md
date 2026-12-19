@@ -47,7 +47,7 @@ Les clés listées dans `secrets.optionalKeys` sont marquées `optional`. La lis
 | `exporter.{flushEvents,flushSecs}`, `analytics.*` | `ANALYTICS_FLUSH_EVENTS`, `ANALYTICS_FLUSH_SECS`, `ANALYTICS_URI`, volume du dataset Parquet |
 | `console.config.*` | `API_URL`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_RESOURCE`, `TRACES_URL` |
 | `gateway.*` | HTTPRoutes Gateway API (`/api`, `/mcp` + `/.well-known/oauth-protected-resource`, `/`) |
-| `networkPolicy.*` | NetworkPolicy par composant, dépendances externes dans `networkPolicy.external` |
+| `networkPolicy.*` | NetworkPolicy par composant, dépendances externes dans `networkPolicy.external`. Obligatoire avec `executor.enabled` : sans elle, le rendu est refusé, car tout pod du cluster joindrait le proxy de sortie |
 
 `ALLOWED_ORIGINS`, `AUTH_AUDIENCE`, `MCP_PUBLIC_URL` et les URI de redirection OIDC suivent l'hôte : les changer ensemble.
 
