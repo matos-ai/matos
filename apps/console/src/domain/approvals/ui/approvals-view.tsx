@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { Shield } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
@@ -12,6 +13,7 @@ import {
 	type DecisionOutcome,
 } from '#/domain/approvals/model'
 import { ApprovalCard } from '#/domain/approvals/ui/approval-card'
+import type { Authorization } from '#/domain/approvals/ui/authorize-dialog'
 import { Panel, PanelEmpty } from '#/domain/audit/ui/rows'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { cn } from '#/lib/utils'
@@ -29,6 +31,12 @@ interface Props {
 	onStatusChange: (status: ApprovalStatus) => void
 	onRetry: () => void
 	onDecide: (id: string, decision: Decision, note: string) => void
+	onApproveAndAuthorize: (
+		approval: Approval,
+		note: string,
+		authorization: Authorization,
+	) => void
+	envelopes: ReactNode
 }
 
 const EMPTY: Record<ApprovalStatus, string> = {
@@ -51,6 +59,8 @@ export function ApprovalsView({
 	onStatusChange,
 	onRetry,
 	onDecide,
+	onApproveAndAuthorize,
+	envelopes,
 }: Props) {
 	return (
 		<Page>
@@ -137,10 +147,12 @@ export function ApprovalsView({
 							requester={requesterName(a.requested_by_agent_id)}
 							busy={busyId === a.id}
 							onDecide={onDecide}
+							onApproveAndAuthorize={onApproveAndAuthorize}
 						/>
 					))}
 				</div>
 			)}
+			{envelopes}
 		</Page>
 	)
 }

@@ -19,6 +19,7 @@ export interface AgentForm {
 	instr: string
 	gh: string
 	trust: string
+	autonomy: string
 	pCreate: boolean
 	pSkills: boolean
 	pAssign: boolean
@@ -58,6 +59,7 @@ export const FIELD_LABELS: Readonly<Record<keyof AgentForm, string>> = {
 	instr: 'instructions',
 	gh: 'identité GitHub',
 	trust: 'profil de confiance',
+	autonomy: 'autonomie',
 	pCreate: 'droit de créer des agents',
 	pSkills: "droit d'importer des skills",
 	pAssign: "droit d'assigner",
@@ -71,6 +73,28 @@ export const FIELD_LABELS: Readonly<Record<keyof AgentForm, string>> = {
 }
 
 const FORM_KEYS = Object.keys(FIELD_LABELS) as ReadonlyArray<keyof AgentForm>
+
+export const AUTONOMY_LEVELS: ReadonlyArray<{
+	value: string
+	label: string
+	hint: string
+}> = [
+	{
+		value: 'read_only',
+		label: 'Lecture seule',
+		hint: "L'agent lit et rapporte : aucune écriture, même validée.",
+	},
+	{
+		value: 'ask',
+		label: 'Sur validation',
+		hint: "Chaque écriture attend l'approbation d'un humain.",
+	},
+	{
+		value: 'auto',
+		label: 'Autonome',
+		hint: "L'agent écrit sans demander quand la tâche l'autorise.",
+	},
+]
 
 export function diffForm(
 	base: AgentForm,
@@ -101,6 +125,7 @@ export function buildDefaultConfig(
 		interval: '1 h',
 		gh: 'person',
 		trust: 'Collaboration normale',
+		autonomy: 'auto',
 		pCreate: false,
 		pSkills: false,
 		pAssign: true,

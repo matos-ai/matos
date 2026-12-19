@@ -38,3 +38,42 @@ export function useDecideApproval() {
 		onSettled: () => invalidateApprovals(client),
 	})
 }
+
+export function invalidateEnvelopes(client: QueryClient) {
+	return client.invalidateQueries({
+		predicate: (query) => {
+			const [key] = query.queryKey as [{ _id?: string }?]
+			return key?._id?.startsWith('/api/v1/approval-envelopes') ?? false
+		},
+	})
+}
+
+export function useEnvelopes(includeInactive: boolean) {
+	const accessToken = useAccessToken()
+	return useQuery({
+		...tanstackApi.get('/api/v1/approval-envelopes', {
+			query: { include_inactive: includeInactive },
+		}).queryOptions,
+		enabled: Boolean(accessToken),
+	})
+}
+
+export function useCreateEnvelope() {
+	const client = useQueryClient()
+	return useMutation({
+		...tanstackApi.mutation('post', '/api/v1/approval-envelopes')
+			.mutationOptions,
+		onSettled: () => invalidateEnvelopes(client),
+	})
+}
+
+export function useRevokeEnvelope() {
+	const client = useQueryClient()
+	return useMutation({
+		...tanstackApi.mutation(
+			'delete',
+			'/api/v1/approval-envelopes/{envelope_id}',
+		).mutationOptions,
+		onSettled: () => invalidateEnvelopes(client),
+	})
+}

@@ -27,6 +27,7 @@ async function open(routes: Routes = {}) {
 	const fetchMock = mockApi({
 		'GET /api/v1/approvals': { items: [SEND], pending: 1 },
 		'GET /api/v1/team/agents': { items: TEAM },
+		'GET /api/v1/approval-envelopes': { items: [] },
 		...routes,
 	})
 	await renderAtPath(withQueryClient(<ApprovalsPage />), '/approvals', EXTRA)
@@ -245,5 +246,218 @@ describe('ApprovalsPage', () => {
 			'compta/',
 		)
 		expect(within(card).queryByRole('button')).toBeNull()
+	})
+})
+
+const ENVELOPE = {
+	id: 'env-1',
+	agent_id: DEV.id,
+	member_id: 'm-1',
+	tools: ['gmail.send'],
+	max_calls: 5,
+	used_calls: 2,
+	status: 'active',
+	expires_at: '2099-01-01T10:00:00Z',
+	created_by: 'm-1',
+	created_at: '2026-11-18T09:00:00Z',
+	revoked_at: null,
+	revoked_by: null,
+}
+
+describe('ApprovalsPage effect and expiry', () => {
+	it('shows what approving does and when the request expires', async () => {
+		await open({
+			'GET /api/v1/approval-envelopes': { items: [] },
+			'GET /api/v1/approvals': {
+				items: [
+					approval('ap-1', { title: 'Relancer', on_approve: 'resume_run' }),
+					approval('ap-2', { title: 'Plan', on_approve: 'apply_plan' }),
+					approval('ap-3', { title: 'Note', on_approve: 'record_only' }),
+				],
+				pending: 3,
+			},
+		})
+		const resume = await screen.findByRole('article', { name: 'Relancer' })
+		expect(within(resume).getByText(/Approuver relancera le run/)).toBeTruthy()
+		expect(within(resume).getByText(/Expire le/)).toBeTruthy()
+		expect(
+			within(screen.getByRole('article', { name: 'Plan' })).getByText(
+				/Approuver appliquera le plan/,
+			),
+		).toBeTruthy()
+		expect(
+			within(screen.getByRole('article', { name: 'Note' })).getByText(
+				/Approuver sera seulement enregistré/,
+			),
+		).toBeTruthy()
+	})
+
+	it('shows an expired approval without decision buttons', async () => {
+		await open({
+			'GET /api/v1/approvals': {
+				items: [
+					approval('ap-1', {
+						title: 'Trop tard',
+						expires_at: '2020-01-01T00:00:00Z',
+					}),
+				],
+				pending: 1,
+			},
+		})
+		const card = await screen.findByRole('article', { name: 'Trop tard' })
+		expect(within(card).getAllByText(/Expirée/).length).toBeGreaterThan(0)
+		expect(within(card).queryByRole('button')).toBeNull()
+		expect(within(card).queryByText(/Expire le/)).toBeNull()
+	})
+
+	it('explains a 409 on decide', async () => {
+		const user = userEvent.setup()
+		await open({
+			'POST /api/v1/approvals/ap-1/decide': {
+				status: 409,
+				body: { code: 'conflict', message: 'expired', status: 409 },
+			},
+		})
+		await user.click(
+			await screen.findByRole('button', {
+				name: 'Approuver : Envoyer le devis',
+			}),
+		)
+		expect(
+			await screen.findByText(/elle a expiré ou a déjà été traitée/),
+		).toBeTruthy()
+	})
+})
+
+describe('ApprovalsPage approve and authorize', () => {
+	it('approves then creates an envelope for the agent and tool', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			'GET /api/v1/approval-envelopes': { items: [] },
+			'POST /api/v1/approvals/ap-1/decide': {
+				...SEND,
+				status: 'approved',
+				resumed_run_id: 'run-2',
+				resume_error: null,
+			},
+			'POST /api/v1/approval-envelopes': { status: 201, body: ENVELOPE },
+		})
+		await screen.findByRole('article')
+		await user.type(screen.getByLabelText('Note (optionnelle)'), 'ok')
+		await user.click(
+			screen.getByRole('button', {
+				name: 'Approuver et autoriser les prochains appels : Envoyer le devis',
+			}),
+		)
+		const dialog = await screen.findByRole('dialog')
+		expect(
+			(within(dialog).getByLabelText(/Nombre d'appels/) as HTMLInputElement)
+				.value,
+		).toBe('5')
+		await user.clear(within(dialog).getByLabelText(/Nombre d'appels/))
+		await user.type(within(dialog).getByLabelText(/Nombre d'appels/), '10')
+		await user.click(within(dialog).getByRole('button', { name: '24 h' }))
+		await user.click(
+			within(dialog).getByRole('button', { name: 'Approuver et autoriser' }),
+		)
+		expect(await screen.findByText(/Pré-approbation créée/)).toBeTruthy()
+		const posts = calls(fetchMock, 'POST')
+		expect(posts.map((c) => c.url.pathname)).toEqual([
+			'/api/v1/approvals/ap-1/decide',
+			'/api/v1/approval-envelopes',
+		])
+		expect(posts[0]?.body).toEqual({ decision: 'approve', note: 'ok' })
+		expect(posts[1]?.body).toEqual({
+			agent_id: DEV.id,
+			tools: ['gmail.send'],
+			max_calls: 10,
+			expires_in_minutes: 1440,
+		})
+	})
+
+	it('hides the action when the agent is unknown', async () => {
+		await open({
+			'GET /api/v1/approvals': {
+				items: [approval('ap-1', { title: 'Sans agent' })],
+				pending: 1,
+			},
+		})
+		await screen.findByRole('article', { name: 'Sans agent' })
+		expect(
+			screen.queryByRole('button', { name: /Approuver et autoriser/ }),
+		).toBeNull()
+	})
+
+	it('refuses a number of calls above 100', async () => {
+		const user = userEvent.setup()
+		await open()
+		await user.click(
+			await screen.findByRole('button', {
+				name: /Approuver et autoriser les prochains appels/,
+			}),
+		)
+		const dialog = await screen.findByRole('dialog')
+		await user.clear(within(dialog).getByLabelText(/Nombre d'appels/))
+		await user.type(within(dialog).getByLabelText(/Nombre d'appels/), '101')
+		expect(
+			(
+				within(dialog).getByRole('button', {
+					name: 'Approuver et autoriser',
+				}) as HTMLButtonElement
+			).disabled,
+		).toBe(true)
+	})
+})
+
+describe('ApprovalsPage pre-approvals', () => {
+	it('lists active envelopes and revokes one after confirmation', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			'GET /api/v1/approval-envelopes': { items: [ENVELOPE] },
+			'DELETE /api/v1/approval-envelopes/env-1': { status: 204, body: null },
+		})
+		const section = await screen.findByRole('region', {
+			name: 'Pré-approbations',
+		})
+		expect(await within(section).findByText(/gmail\.send/)).toBeTruthy()
+		expect(within(section).getByText(/2\/5 appels/)).toBeTruthy()
+		await user.click(
+			within(section).getByRole('button', {
+				name: /Révoquer la pré-approbation/,
+			}),
+		)
+		const dialog = await screen.findByRole('alertdialog')
+		expect(calls(fetchMock, 'DELETE')).toHaveLength(0)
+		await user.click(within(dialog).getByRole('button', { name: 'Révoquer' }))
+		await waitFor(() => expect(calls(fetchMock, 'DELETE')).toHaveLength(1))
+		expect(calls(fetchMock, 'DELETE')[0]?.url.pathname).toBe(
+			'/api/v1/approval-envelopes/env-1',
+		)
+	})
+
+	it('asks for inactive envelopes through the toggle', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			'GET /api/v1/approval-envelopes': {
+				items: [{ ...ENVELOPE, status: 'expired' }],
+			},
+		})
+		const section = await screen.findByRole('region', {
+			name: 'Pré-approbations',
+		})
+		await user.click(within(section).getByLabelText('Afficher les inactives'))
+		await waitFor(() =>
+			expect(
+				calls(fetchMock, 'GET').some(
+					(c) =>
+						c.url.pathname === '/api/v1/approval-envelopes' &&
+						c.url.searchParams.get('include_inactive') === 'true',
+				),
+			).toBe(true),
+		)
+		expect(await within(section).findByText('Expirée')).toBeTruthy()
+		expect(
+			within(section).queryByRole('button', { name: /Révoquer/ }),
+		).toBeNull()
 	})
 })

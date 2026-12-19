@@ -71,6 +71,15 @@ afterEach(() => {
 	clearAuth()
 })
 
+async function fill(
+	user: ReturnType<typeof userEvent.setup>,
+	field: HTMLElement,
+	text: string,
+) {
+	await user.click(field)
+	await user.paste(text)
+}
+
 describe('RoutinesPage', () => {
 	async function open(routes: Routes = {}) {
 		const fetchMock = mockApi({
@@ -122,13 +131,15 @@ describe('RoutinesPage', () => {
 	it('filters with the search box', async () => {
 		const user = userEvent.setup()
 		await open()
-		await user.type(
+		await fill(
+			user,
 			screen.getByRole('searchbox', { name: 'Rechercher une routine' }),
 			'news',
 		)
 		expect(screen.queryByText('Analyse board (hebdomadaire)')).toBeNull()
 		expect(screen.getByText('Newsletter produit')).toBeTruthy()
-		await user.type(
+		await fill(
+			user,
 			screen.getByRole('searchbox', { name: 'Rechercher une routine' }),
 			'zzz',
 		)
@@ -391,7 +402,7 @@ describe('RoutineDetailPage', () => {
 		const fetchMock = await open('declencheurs')
 		await user.click(screen.getByRole('button', { name: 'Modifier' }))
 		await pickOption(screen.getByLabelText('Fréquence'), 'cron')
-		await user.type(screen.getByLabelText('Expression cron'), '* *')
+		await fill(user, screen.getByLabelText('Expression cron'), '* *')
 		await user.click(
 			screen.getByRole('button', { name: 'Enregistrer le planning' }),
 		)
@@ -523,7 +534,7 @@ describe('RoutineDetailPage', () => {
 		await user.clear(name)
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 		expect(screen.getByText('Donne un nom à la routine.')).toBeTruthy()
-		await user.type(name, 'Bilan')
+		await fill(user, name, 'Bilan')
 		await pickOption(
 			screen.getByLabelText('Si la tâche précédente est encore ouverte'),
 			'queue',
@@ -543,7 +554,7 @@ describe('RoutineDetailPage', () => {
 		const user = userEvent.setup()
 		await open('reglages')
 		const name = screen.getByLabelText('Nom')
-		await user.type(name, ' x')
+		await fill(user, name, ' x')
 		await user.click(screen.getByRole('button', { name: 'Annuler' }))
 		expect((screen.getByLabelText('Nom') as HTMLInputElement).value).toBe(
 			'Analyse board (hebdomadaire)',
@@ -575,15 +586,6 @@ describe('RoutineDetailPage', () => {
 		expect(await screen.findByText('Routine introuvable')).toBeTruthy()
 	})
 })
-
-async function fill(
-	user: ReturnType<typeof userEvent.setup>,
-	field: HTMLElement,
-	text: string,
-) {
-	await user.click(field)
-	await user.paste(text)
-}
 
 describe('RoutineNewPage', () => {
 	async function open(routes: Routes = {}) {

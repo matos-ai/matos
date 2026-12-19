@@ -5,6 +5,95 @@ export type Approval = Schemas.ApprovalResponse
 export type ApprovalStatus = Schemas.ApprovalStatusDto
 export type DecidedApproval = Schemas.DecideApprovalResponse
 export type Decision = 'approve' | 'reject'
+export type OnApprove = Schemas.OnApproveDto
+export type Envelope = Schemas.EnvelopeResponse
+export type EnvelopeStatus = Schemas.EnvelopeStatusDto
+
+export const ON_APPROVE_LABEL: Record<OnApprove, string> = {
+	resume_run: 'Approuver relancera le run',
+	apply_plan: 'Approuver appliquera le plan',
+	record_only: 'Approuver sera seulement enregistré',
+}
+
+export function isExpiredApproval(
+	approval: Pick<Approval, 'status' | 'expires_at'>,
+	now: number = Date.now(),
+): boolean {
+	if (approval.status === 'expired') return true
+	if (approval.status !== 'pending') return false
+	const at = Date.parse(approval.expires_at)
+	return !Number.isNaN(at) && at <= now
+}
+
+export interface AuthorizeTarget {
+	agentId: string
+	tool: string
+}
+
+/** L'agent et l'outil d'un appel d'outil en attente ; `null` si l'un manque. */
+export function authorizeTarget(
+	approval: Approval,
+	now: number = Date.now(),
+): AuthorizeTarget | null {
+	if (approval.status !== 'pending' || isExpiredApproval(approval, now))
+		return null
+	const call = toolCallOf(approval)
+	const agentId = approval.requested_by_agent_id
+	if (!call || !agentId || call.tool.trim() === '') return null
+	return { agentId, tool: call.tool }
+}
+
+export const DEFAULT_ENVELOPE_CALLS = 5
+export const MAX_ENVELOPE_CALLS = 100
+
+export const ENVELOPE_DURATIONS: ReadonlyArray<{
+	minutes: number
+	label: string
+}> = [
+	{ minutes: 60, label: '1 h' },
+	{ minutes: 240, label: '4 h' },
+	{ minutes: 1440, label: '24 h' },
+]
+
+export const DEFAULT_ENVELOPE_MINUTES = 240
+
+/** Le nombre d'appels saisi s'il est entier entre 1 et 100, sinon `null`. */
+export function parseEnvelopeCalls(text: string): number | null {
+	if (!/^\d+$/.test(text.trim())) return null
+	const value = Number(text)
+	return value >= 1 && value <= MAX_ENVELOPE_CALLS ? value : null
+}
+
+export const ENVELOPE_STATUS_LABEL: Record<EnvelopeStatus, string> = {
+	active: 'Active',
+	exhausted: 'Épuisée',
+	expired: 'Expirée',
+	revoked: 'Révoquée',
+}
+
+export const ENVELOPE_STATUS_TONE: Record<EnvelopeStatus, SevTone> = {
+	active: 'ok',
+	exhausted: 'info',
+	expired: 'info',
+	revoked: 'crit',
+}
+
+export function describeEnvelopeError(error: unknown): string {
+	const status = (error as { status?: number } | null)?.status
+	if (status === 403)
+		return 'Tu ne peux gérer que tes propres pré-approbations, sauf si tu es administrateur.'
+	if (status === 404) return "Cet agent n'existe plus."
+	if (status === 422)
+		return 'Pré-approbation refusée : un outil est un nom exact ou un préfixe terminé par « * » (jamais « * » seul), de 1 à 20 outils, de 1 à 100 appels.'
+	return 'La pré-approbation a échoué. Réessaie.'
+}
+
+export function describeRevokeError(error: unknown): string {
+	const status = (error as { status?: number } | null)?.status
+	if (status === 403)
+		return 'Seul le membre concerné ou un administrateur peut révoquer cette pré-approbation.'
+	return 'La révocation a échoué. Réessaie.'
+}
 
 export const APPROVAL_TABS: ReadonlyArray<{
 	status: ApprovalStatus
@@ -92,7 +181,7 @@ export function formatWhen(iso: string): string {
 export function describeDecideError(error: unknown): string {
 	const status = (error as { status?: number } | null)?.status
 	if (status === 409)
-		return "Cette demande n'est plus en attente : elle a déjà été traitée ou a expiré. La liste est à jour."
+		return "Cette demande n'est plus en attente : elle a expiré ou a déjà été traitée. La liste est à jour."
 	if (status === 403)
 		return "Seuls le membre qui a lancé l'exécution et les administrateurs peuvent décider de cette demande."
 	if (status === 404) return "Cette demande n'existe plus."

@@ -186,7 +186,13 @@ function reasonOf(message: string | undefined): string | undefined {
 	return reason.trim() || undefined
 }
 
-export function describeRunError(error: unknown): RunErrorInfo {
+export const WRITES_REFUSED =
+	"Cet agent n'a pas le droit d'écrire sans validation : son autonomie est « Sur validation » ou « Lecture seule ». Relance sans les écritures, ou demande à un administrateur de passer l'agent en « Autonome » (onglet Permissions de l'agent)."
+
+export function describeRunError(
+	error: unknown,
+	options: { allowWrites?: boolean } = {},
+): RunErrorInfo {
 	const { status, code, message } = fieldOf(error)
 	const is = (key: string) => keyed(code, message, key)
 	const info = (
@@ -278,6 +284,7 @@ export function describeRunError(error: unknown): RunErrorInfo {
 				'github',
 			)
 		}
+		if (options.allowWrites) return info(WRITES_REFUSED)
 		return info("Tu n'as pas le droit d'exécuter cet agent.")
 	}
 	return info("Le lancement de l'agent a échoué. Réessaie.")

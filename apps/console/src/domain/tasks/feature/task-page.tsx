@@ -368,7 +368,9 @@ export function TaskPage({ pathId }: Props) {
 			{
 				onSuccess: (started) => adopt({ run_id: started.run_id }),
 				onError: (error) => {
-					const info = describeRunError(error)
+					const info = describeRunError(error, {
+						allowWrites: request.allow_writes === true,
+					})
 					notify(info.message)
 					if (info.stale) refresh()
 				},
