@@ -144,6 +144,8 @@ pub enum AgentRunRefusal {
     IdentityNotActive,
     #[error("le budget mensuel de {0} est épuisé")]
     BudgetSpent(String),
+    #[error("l'agent est plafonné à la lecture seule : aucune écriture, même approuvée")]
+    AgentReadOnly,
 }
 
 impl AgentRunRefusal {
@@ -160,6 +162,7 @@ impl AgentRunRefusal {
             Self::TooManyRepositories => "too_many_repositories",
             Self::IdentityNotActive => "agent_identity_not_active",
             Self::BudgetSpent(_) => "budget_spent",
+            Self::AgentReadOnly => "agent_read_only",
         }
     }
 }

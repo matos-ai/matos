@@ -92,8 +92,10 @@ export namespace Schemas {
   export type AgentRunStatusDto = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
   export type ApiErrorResponse = { code: string; message: string; status: number };
   export type ApprovalDecisionDto = "approve" | "reject";
+  export type ApprovalEnvelopeId = string;
   export type ApprovalId = string;
   export type ApprovalKindDto = "tool_call" | "agent_action" | "repository_change";
+  export type OnApproveDto = "resume_run" | "apply_plan" | "record_only";
   export type ApprovalStatusDto = "pending" | "approved" | "rejected" | "expired";
   export type ApprovalResponse = {
     card_id?: (null | CardId) | undefined;
@@ -102,8 +104,10 @@ export namespace Schemas {
     decided_by?: (string | null) | undefined;
     decision_note?: (string | null) | undefined;
     detail: Record<string, unknown>;
+    expires_at: string;
     id: ApprovalId;
     kind: ApprovalKindDto;
+    on_approve: OnApproveDto;
     requested_by_agent_id?: (null | AgentId) | undefined;
     resumed_run_id?: (null | RunId) | undefined;
     run_id?: (null | RunId) | undefined;
@@ -375,6 +379,13 @@ export namespace Schemas {
     notes?: (string | null) | undefined;
   };
   export type CreateConversationRequest = { message: string };
+  export type CreateEnvelopeRequest = {
+    agent_id: AgentId;
+    expires_in_minutes: number;
+    max_calls: number;
+    member_id?: (string | null) | undefined;
+    tools: Array<string>;
+  };
   export type CreateGithubAppRequest = { code: string; state: string };
   export type CreateIntegrationInstanceRequest = {
     base_url: string;
@@ -465,6 +476,22 @@ export namespace Schemas {
   };
   export type DefaultAgentResponse = Partial<{ agent_id: null | AgentId }>;
   export type DocumentTextResponse = { model: string; pages: number; text: string };
+  export type EnvelopeStatusDto = "active" | "exhausted" | "expired" | "revoked";
+  export type EnvelopeResponse = {
+    agent_id: AgentId;
+    created_at: string;
+    created_by: string;
+    expires_at: string;
+    id: ApprovalEnvelopeId;
+    max_calls: number;
+    member_id: string;
+    revoked_at?: (string | null) | undefined;
+    revoked_by?: (string | null) | undefined;
+    status: EnvelopeStatusDto;
+    tools: Array<string>;
+    used_calls: number;
+  };
+  export type EnvelopeListResponse = { items: Array<EnvelopeResponse> };
   export type ExecuteCardRequest = {
     expected_version: number;
     extra_repositories?: Array<string> | undefined;
@@ -1167,6 +1194,44 @@ export namespace Endpoints {
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type get_ListApprovalEnvelopes = {
+    method: "GET";
+    path: "/api/v1/approval-envelopes";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ include_inactive: boolean }>;
+    };
+    responses: { 200: Schemas.EnvelopeListResponse; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
+  };
+  export type post_CreateApprovalEnvelope = {
+    method: "POST";
+    path: "/api/v1/approval-envelopes";
+    requestFormat: "json";
+    parameters: {
+      body: Schemas.CreateEnvelopeRequest;
+    };
+    responses: {
+      201: Schemas.EnvelopeResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type delete_RevokeApprovalEnvelope = {
+    method: "DELETE";
+    path: "/api/v1/approval-envelopes/{envelope_id}";
+    requestFormat: "json";
+    parameters: {
+      path: { envelope_id: string };
+    };
+    responses: {
+      204: unknown;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
     };
   };
   export type get_ListApprovals = {
@@ -3106,6 +3171,7 @@ export type EndpointByMethod = {
     "/api/v1/analytics/costs/projects": Endpoints.get_ListProjectCosts;
     "/api/v1/analytics/costs/tasks": Endpoints.get_ListTaskCosts;
     "/api/v1/analytics/costs/users": Endpoints.get_ListUserCosts;
+    "/api/v1/approval-envelopes": Endpoints.get_ListApprovalEnvelopes;
     "/api/v1/approvals": Endpoints.get_ListApprovals;
     "/api/v1/approvals/{approval_id}": Endpoints.get_GetApproval;
     "/api/v1/artifacts": Endpoints.get_ListArtifacts;
@@ -3166,6 +3232,7 @@ export type EndpointByMethod = {
     "/health/ready": Endpoints.get_GetReadiness;
   };
   post: {
+    "/api/v1/approval-envelopes": Endpoints.post_CreateApprovalEnvelope;
     "/api/v1/approvals/{approval_id}/decide": Endpoints.post_DecideApproval;
     "/api/v1/attachments": Endpoints.post_UploadAttachment;
     "/api/v1/budgets/{budget_id}/overrides": Endpoints.post_GrantBudgetOverride;
@@ -3218,6 +3285,7 @@ export type EndpointByMethod = {
     "/hooks/sources/{token}": Endpoints.post_ReceiveSourceEvent;
   };
   delete: {
+    "/api/v1/approval-envelopes/{envelope_id}": Endpoints.delete_RevokeApprovalEnvelope;
     "/api/v1/attachments/{attachment_id}": Endpoints.delete_DeleteAttachment;
     "/api/v1/cards/{card_id}": Endpoints.delete_DeleteCard;
     "/api/v1/integration-instances/{id}": Endpoints.delete_ArchiveIntegrationInstance;

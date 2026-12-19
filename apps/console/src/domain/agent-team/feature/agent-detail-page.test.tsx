@@ -5,10 +5,11 @@ import type { Schemas } from '#/api/api.client'
 import { renderAtPath } from '#/components/layout/test-router'
 import { AGENT_TABS } from '#/domain/agent-team/agent-tabs'
 import { AgentDetailPage } from '#/domain/agent-team/feature/agent-detail-page'
+import { ADMIN_ROLE } from '#/domain/identity/roles'
 import { skill } from '#/domain/skills/test-fixtures'
 import { source } from '#/domain/sources/test-fixtures'
 import { card } from '#/domain/tasks/test-fixtures'
-import { clearAuth } from '#/store/auth.store'
+import { clearAuth, setAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
 import { HARNESS_LIST } from '#/test-utils/harnesses'
 import { fieldValue, optionLabels, pickOption } from '#/test-utils/select'
@@ -575,6 +576,59 @@ describe('agent detail page', () => {
 					.getByRole('switch', { name: 'Activer Chrome' })
 					.getAttribute('aria-checked'),
 			).toBe('false')
+		})
+	})
+
+	describe('autonomy', () => {
+		const adminToken = () => {
+			const b64 = (text: string) =>
+				btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+			return `${b64('{"alg":"none"}')}.${b64(
+				JSON.stringify({ realm_access: { roles: [ADMIN_ROLE] } }),
+			)}.sig`
+		}
+
+		it('saves the autonomy into config.autonomy for an admin', async () => {
+			const fetchMock = await open({ agentId: 'a-dev', tab: 'perms' })
+			setAuth({ accessToken: adminToken(), isAuthenticated: true })
+			expect(await screen.findByLabelText('Autonomie')).toBeTruthy()
+			expect(fieldValue(screen.getByLabelText('Autonomie'))).toBe('auto')
+			expect(await optionLabels(screen.getByLabelText('Autonomie'))).toEqual([
+				'Lecture seule',
+				'Sur validation',
+				'Autonome',
+			])
+			await pickOption(screen.getByLabelText('Autonomie'), 'Sur validation')
+			expect(screen.getByText(/attend l'approbation d'un humain/)).toBeTruthy()
+			await userEvent
+				.setup()
+				.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body).toMatchObject({
+				config: { autonomy: 'ask' },
+				change_summary: 'autonomie',
+			})
+		})
+
+		it('reads the autonomy from the agent config', async () => {
+			setAuth({ accessToken: adminToken(), isAuthenticated: true })
+			await open(
+				{ agentId: 'a-dev', tab: 'perms' },
+				{},
+				{ ...DEV, config: { autonomy: 'read_only' } },
+			)
+			setAuth({ accessToken: adminToken(), isAuthenticated: true })
+			expect(fieldValue(await screen.findByLabelText('Autonomie'))).toBe(
+				'read_only',
+			)
+		})
+
+		it('is hidden for a non-admin', async () => {
+			await open({ agentId: 'a-dev', tab: 'perms' })
+			expect(
+				screen.getByRole('switch', { name: 'Créer des agents' }),
+			).toBeTruthy()
+			expect(screen.queryByLabelText('Autonomie')).toBeNull()
 		})
 	})
 

@@ -26,7 +26,7 @@ use crate::{
             ports::{CardCommentRepository, CardRepository},
             service::CardService,
         },
-        crew::{CrewAgent, ports::CrewRepository},
+        crew::{Autonomy, CrewAgent, ports::CrewRepository},
         delegation::{
             DelegatedToken,
             ports::{DelegationVault, TokenExchanger},
@@ -125,15 +125,39 @@ enum RunAuthority {
 struct Vetting {
     check_version: bool,
     authority: RunAuthority,
+    approved: bool,
 }
 
 impl RunAuthority {
-    fn start_action(self) -> Action {
+    fn start_action(self, autonomy: Autonomy, allow_writes: bool) -> Action {
         match self {
-            Self::Member => Action::AgentRun,
+            Self::Member => Action::AgentRun {
+                autonomy,
+                allow_writes,
+            },
             Self::DelegatingAgent => Action::CardDelegate,
         }
     }
+}
+
+/// The ceiling of the card's agent, read before the policy is asked; `Auto`
+/// when no agent is assigned, the run is refused later for that.
+async fn assignee_autonomy(
+    tx: &SharedTx<'_>,
+    organization_id: OrganizationId,
+    card_id: CardId,
+) -> Result<Autonomy, CoreError> {
+    let Some(agent_id) = PgCardRepository::new(tx)
+        .find(organization_id, card_id)
+        .await?
+        .and_then(|card| card.attributes.assignee_agent_id)
+    else {
+        return Ok(Autonomy::Auto);
+    };
+    Ok(PgCrewRepository::new(tx)
+        .find(organization_id, agent_id)
+        .await?
+        .map_or(Autonomy::Auto, |agent| agent.autonomy()))
 }
 
 pub(super) async fn delegating_parents(
@@ -319,11 +343,12 @@ impl MatosUseCase {
         let mut crew_agent_repository = crew_agent_repository;
         let mut mcp_connector_repository = mcp_connector_repository;
         let organization_id = subject.organization_id;
+        let ceiling = assignee_autonomy(&tx, organization_id, card_id).await?;
         require(
             authz,
             AccessRequest::new(
                 subject.clone(),
-                authority.start_action(),
+                authority.start_action(ceiling, command.allow_writes),
                 ResourceKind::Card,
                 Some(card_id.0),
             ),
@@ -350,6 +375,9 @@ impl MatosUseCase {
         }
         if agent.paused {
             return Ok(Err(AgentRunRefusal::AgentPaused));
+        }
+        if resume.is_some() && !agent.autonomy().permits_approved_writes() {
+            return Ok(Err(AgentRunRefusal::AgentReadOnly));
         }
         if let Some(spent) = self.spent_budget_of(&tx, &agent).await? {
             return Ok(Err(AgentRunRefusal::BudgetSpent(holder_of(&spent, &agent))));
@@ -471,6 +499,7 @@ impl MatosUseCase {
                 Vetting {
                     check_version: true,
                     authority: RunAuthority::Member,
+                    approved: false,
                 },
             )
             .await?
@@ -572,6 +601,7 @@ impl MatosUseCase {
                 Vetting {
                     check_version: applied.is_none(),
                     authority,
+                    approved: applied.is_some(),
                 },
             )
             .await?
@@ -636,13 +666,16 @@ impl MatosUseCase {
         let Vetting {
             check_version,
             authority,
+            approved,
         } = vetting;
         let organization_id = subject.organization_id;
+        let ceiling = assignee_autonomy(tx, organization_id, card_id).await?;
+        let unapproved_writes = command.allow_writes && !approved;
         require(
             &self.authz,
             AccessRequest::new(
                 subject.clone(),
-                authority.start_action(),
+                authority.start_action(ceiling, unapproved_writes),
                 ResourceKind::Card,
                 Some(card_id.0),
             ),
@@ -653,7 +686,10 @@ impl MatosUseCase {
                 &self.authz,
                 AccessRequest::new(
                     subject.clone(),
-                    Action::CardExecute,
+                    Action::CardExecute {
+                        autonomy: ceiling,
+                        allow_writes: unapproved_writes,
+                    },
                     ResourceKind::Card,
                     Some(card_id.0),
                 ),
@@ -681,6 +717,9 @@ impl MatosUseCase {
         }
         if agent.paused {
             return Ok(Err(AgentRunRefusal::AgentPaused));
+        }
+        if approved && !agent.autonomy().permits_approved_writes() {
+            return Ok(Err(AgentRunRefusal::AgentReadOnly));
         }
         if let Some(spent) = self.spent_budget_of(tx, &agent).await? {
             return Ok(Err(AgentRunRefusal::BudgetSpent(holder_of(&spent, &agent))));

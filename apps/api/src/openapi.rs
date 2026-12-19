@@ -7,9 +7,10 @@ use matos_handlers_analytics::{
 use matos_handlers_approvals::{
     self as approvals,
     decide_approval::{ApprovalDecisionDto, DecideApprovalRequest},
+    envelopes::{CreateEnvelopeRequest, EnvelopeListResponse, EnvelopeResponse, EnvelopeStatusDto},
     response::{
         ApprovalKindDto, ApprovalListResponse, ApprovalResponse, ApprovalStatusDto,
-        DecideApprovalResponse,
+        DecideApprovalResponse, OnApproveDto,
     },
 };
 use matos_handlers_artifacts as artifacts;
@@ -219,6 +220,9 @@ use utoipa::{
         approvals::list_approvals::handler,
         approvals::get_approval::handler,
         approvals::decide_approval::handler,
+        approvals::envelopes::list_handler,
+        approvals::envelopes::create_handler,
+        approvals::envelopes::revoke_handler,
         audit::events::handler,
         audit::budgets::get_handler,
         audit::budgets::put_handler,
@@ -425,6 +429,11 @@ use utoipa::{
         ApprovalStatusDto,
         ApprovalDecisionDto,
         DecideApprovalRequest,
+        OnApproveDto,
+        EnvelopeResponse,
+        EnvelopeListResponse,
+        EnvelopeStatusDto,
+        CreateEnvelopeRequest,
         SourceResponse,
         SourceListResponse,
         SourceKindDto,
@@ -741,11 +750,16 @@ mod tests {
         assert!(paths["/api/v1/approvals"]["get"].is_object());
         assert!(paths["/api/v1/approvals/{approval_id}"]["get"].is_object());
         assert!(paths["/api/v1/approvals/{approval_id}/decide"]["post"].is_object());
+        assert!(paths["/api/v1/approval-envelopes"]["get"].is_object());
+        assert!(paths["/api/v1/approval-envelopes"]["post"].is_object());
+        assert!(paths["/api/v1/approval-envelopes/{envelope_id}"]["delete"].is_object());
         let schemas = &spec["components"]["schemas"];
         assert!(schemas["SkillResponse"]["properties"]["used_by"].is_object());
         assert!(schemas["ApprovalListResponse"]["properties"]["pending"].is_object());
         assert!(schemas["DecideApprovalRequest"]["properties"]["decision"].is_object());
         assert!(schemas["ApprovalResponse"]["properties"]["resumed_run_id"].is_object());
+        assert!(schemas["ApprovalResponse"]["properties"]["on_approve"].is_object());
+        assert!(schemas["ApprovalResponse"]["properties"]["expires_at"].is_object());
         assert!(schemas["DecideApprovalResponse"].is_object());
     }
 

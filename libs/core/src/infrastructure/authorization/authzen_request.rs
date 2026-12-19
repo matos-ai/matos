@@ -83,7 +83,19 @@ fn context_of(request: &AccessRequest) -> Value {
         Action::RunCancel { initiated } => {
             context.insert("initiated".into(), json!(initiated));
         }
+        Action::CardExecute {
+            autonomy,
+            allow_writes,
+        }
+        | Action::AgentRun {
+            autonomy,
+            allow_writes,
+        } => {
+            context.insert("agent_autonomy".into(), json!(autonomy.as_str()));
+            context.insert("allow_writes".into(), json!(allow_writes));
+        }
         Action::ApprovalDecide { owned }
+        | Action::ApprovalEnvelopeManage { owned }
         | Action::SourceManage { owned }
         | Action::RoutineManage { owned } => {
             context.insert("owned".into(), json!(owned));
@@ -99,7 +111,6 @@ fn context_of(request: &AccessRequest) -> Value {
         | Action::ProviderManage
         | Action::UserProviderManage
         | Action::ModelsAssign
-        | Action::CardExecute
         | Action::CardDelegate
         | Action::GithubManage
         | Action::ClientRead
@@ -116,10 +127,10 @@ fn context_of(request: &AccessRequest) -> Value {
         | Action::AgentManage
         | Action::McpConnectorManage
         | Action::McpConnect
-        | Action::AgentRun
         | Action::SkillRead
         | Action::SkillManage
         | Action::ApprovalRead
+        | Action::ApprovalEnvelopeRead
         | Action::SourceRead
         | Action::RoutineRead
         | Action::AuditRead

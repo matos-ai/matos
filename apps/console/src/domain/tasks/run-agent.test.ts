@@ -261,3 +261,19 @@ describe('runIconStatus', () => {
 		)
 	})
 })
+
+describe('describeRunError autonomy', () => {
+	it('explains a refused write run for an ask or read_only agent', () => {
+		const info = describeRunError(new ApiRequestError(403, 'forbidden', 'x'), {
+			allowWrites: true,
+		})
+		expect(info.message).toMatch(/autonomie/)
+		expect(info.message).toMatch(/Sur validation/)
+	})
+
+	it('keeps the generic message for a read run', () => {
+		expect(
+			describeRunError(new ApiRequestError(403, 'forbidden', 'x')).message,
+		).toBe("Tu n'as pas le droit d'exécuter cet agent.")
+	})
+})

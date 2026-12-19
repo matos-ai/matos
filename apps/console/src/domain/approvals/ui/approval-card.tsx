@@ -13,15 +13,22 @@ import {
 } from '#/components/ui/dialog'
 import {
 	type Approval,
+	authorizeTarget,
 	type Decision,
 	formatWhen,
+	isExpiredApproval,
 	KIND_LABEL,
+	ON_APPROVE_LABEL,
 	planOf,
 	prettyJson,
 	STATUS_LABEL,
 	STATUS_TONE,
 	toolCallOf,
 } from '#/domain/approvals/model'
+import {
+	type Authorization,
+	AuthorizeDialog,
+} from '#/domain/approvals/ui/authorize-dialog'
 import { Sev } from '#/domain/audit/ui/sev'
 import { shortTaskId, taskPathId } from '#/domain/tasks/task-ids'
 
@@ -32,6 +39,11 @@ interface Props {
 	requester: string | null
 	busy: boolean
 	onDecide: (id: string, decision: Decision, note: string) => void
+	onApproveAndAuthorize?: (
+		approval: Approval,
+		note: string,
+		authorization: Authorization,
+	) => void
 }
 
 const PRE =
@@ -42,13 +54,17 @@ export function ApprovalCard({
 	requester,
 	busy,
 	onDecide,
+	onApproveAndAuthorize,
 }: Props) {
 	const [note, setNote] = useState('')
 	const noteId = useId()
 	const call = toolCallOf(a)
 	const plan = planOf(a)
 	const hasDetail = Object.keys(a.detail).length > 0
-	const pending = a.status === 'pending'
+	const expired = isExpiredApproval(a)
+	const pending = a.status === 'pending' && !expired
+	const target = authorizeTarget(a)
+	const status = expired ? 'expired' : a.status
 
 	return (
 		<article
@@ -78,7 +94,7 @@ export function ApprovalCard({
 						) : null}
 					</p>
 				</div>
-				<Sev tone={STATUS_TONE[a.status]}>{STATUS_LABEL[a.status]}</Sev>
+				<Sev tone={STATUS_TONE[status]}>{STATUS_LABEL[status]}</Sev>
 			</header>
 			{plan ? (
 				<div className="grid gap-1.5">
@@ -150,6 +166,10 @@ export function ApprovalCard({
 			) : null}
 			{pending ? (
 				<div className="grid gap-2">
+					<p className="m-0 text-xs text-muted-foreground">
+						{ON_APPROVE_LABEL[a.on_approve]}
+						{` · Expire le ${formatWhen(a.expires_at)}`}
+					</p>
 					<label
 						htmlFor={noteId}
 						className="grid gap-1 text-xs text-muted-foreground"
@@ -163,7 +183,7 @@ export function ApprovalCard({
 							className="rounded-[6px] border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary"
 						/>
 					</label>
-					<div className="flex justify-end gap-2">
+					<div className="flex flex-wrap justify-end gap-2">
 						<Button
 							type="button"
 							size="sm"
@@ -183,11 +203,24 @@ export function ApprovalCard({
 						>
 							{plan ? 'Appliquer' : 'Approuver'}
 						</Button>
+						{target && onApproveAndAuthorize ? (
+							<AuthorizeDialog
+								title={a.title}
+								target={target}
+								busy={busy}
+								onConfirm={(authorization) =>
+									onApproveAndAuthorize(a, note, authorization)
+								}
+							/>
+						) : null}
 					</div>
 				</div>
 			) : (
 				<p className="m-0 text-xs text-muted-foreground">
-					{STATUS_LABEL[a.status]}
+					{STATUS_LABEL[status]}
+					{expired && a.status === 'pending'
+						? ` le ${formatWhen(a.expires_at)} : plus aucune décision possible`
+						: ''}
 					{a.decided_by ? ` par ${a.decided_by}` : ''}
 					{a.decided_at ? ` le ${formatWhen(a.decided_at)}` : ''}
 					{a.decision_note ? (

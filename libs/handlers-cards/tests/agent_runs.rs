@@ -1091,3 +1091,96 @@ async fn activate_identity(pool: &PgPool, secrets: &SecretCipher, agent: &CrewAg
     .await
     .unwrap();
 }
+
+async fn limit_autonomy(fixture: &Fixture, agent: &CrewAgent, autonomy: &str) {
+    fixture
+        .usecase
+        .update_crew_agent(
+            Subject {
+                is_admin: true,
+                ..fixture.subject()
+            },
+            agent.id,
+            matos_core::domain::crew::service::UpdateAgent {
+                config: Some(json!({"autonomy": autonomy})),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_env_7_an_agent_capped_to_ask_never_receives_allow_writes() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connector("mestier", true).await;
+    let agent = fixture.agent("darnold", &["mestier"]).await;
+    limit_autonomy(&fixture, &agent, "ask").await;
+    let card = fixture.card(Some(&agent)).await;
+
+    let refused = fixture
+        .run(
+            card.id,
+            json!({"expected_version": card.version, "allow_writes": true}),
+        )
+        .await;
+    assert_eq!(refused.status(), 403);
+    assert_eq!(fixture.runs(card.id).await, 0);
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM authorization_decisions WHERE organization_id = $1 \
+         AND action = 'agent.run' AND NOT allowed",
+    )
+    .bind(fixture.organization.id.0)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+
+    let started = fixture.run(card.id, body(&card)).await;
+    assert_eq!(started.status(), 202);
+    assert_eq!(fixture.runs(card.id).await, 1);
+}
+
+#[tokio::test]
+async fn an_agent_capped_to_read_only_starts_read_only_runs_and_refuses_writes() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connector("mestier", true).await;
+    let agent = fixture.agent("darnold", &["mestier"]).await;
+    limit_autonomy(&fixture, &agent, "read_only").await;
+    let card = fixture.card(Some(&agent)).await;
+
+    let refused = fixture
+        .run(
+            card.id,
+            json!({"expected_version": card.version, "allow_writes": true}),
+        )
+        .await;
+    let started = fixture.run(card.id, body(&card)).await;
+
+    assert_eq!(refused.status(), 403);
+    assert_eq!(started.status(), 202);
+}
+
+#[tokio::test]
+async fn an_agent_left_at_auto_still_receives_allow_writes() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connector("mestier", true).await;
+    let agent = fixture.agent("darnold", &["mestier"]).await;
+    limit_autonomy(&fixture, &agent, "auto").await;
+    let card = fixture.card(Some(&agent)).await;
+
+    let started = fixture
+        .run(
+            card.id,
+            json!({"expected_version": card.version, "allow_writes": true}),
+        )
+        .await;
+
+    assert_eq!(started.status(), 202);
+}

@@ -26,14 +26,14 @@ use crate::domain::{
         ports::TaskRuntime,
         tools::{ExposedTool, expose, redacted_arguments},
     },
-    approval::{Approval, ApprovedCall},
+    approval::{Approval, ApprovedCall, service::EnvelopedCall},
     artifact::{Artifact, ReportOrigin},
     attachment::Attachment,
     authorization::{Decision, Subject},
     budget::prices::PriceBook,
     card::{Card, CardComment},
     conversation::{ToolRecord, turn::ToolSpec},
-    crew::CrewAgent,
+    crew::{Autonomy, CrewAgent},
     event::ports::EventEmitter,
     execution::ports::CodeHost,
     integration::intervention::{
@@ -68,6 +68,7 @@ const UNKNOWN_REASON: &str = "raison inconnue";
 const MODEL_ERROR: &str = "model error";
 const INTERNAL_ANSWER: &str = "internal error, the call was not completed";
 const WRITE_REFUSED: &str = "Refused: this tool changes data and the person who started this run did not allow writes. Do not retry it; say in your answer what you would have changed.";
+const READ_ONLY_REFUSED: &str = "Refused: this tool changes data and an administrator limited this agent to reading. Do not retry it; say in your answer what you would have changed.";
 const APPROVAL_REQUESTED: &str = "Refused for now: this tool changes data and the person who started this run did not allow writes. An approval request with this call was sent to the team; do not retry it, say in your answer what you would have changed and that it awaits approval.";
 
 const GUARDRAILS: &str = "\
@@ -1064,8 +1065,15 @@ impl<O: McpOAuth, G: McpGateway, H: CodeHost> McpTools<'_, O, G, H> {
                 return failed(INTERNAL_ANSWER, format!("{name}: internal error"));
             }
         }
+        if tool.write && self.source.agent.autonomy() == Autonomy::ReadOnly {
+            return failed(
+                READ_ONLY_REFUSED,
+                format!("{name}: write refused, agent is read-only"),
+            );
+        }
         if tool.write && !self.task().allow_writes {
-            if self.spend_grant(name, arguments).await {
+            if self.spend_grant(name, arguments).await || self.spend_envelope(name, arguments).await
+            {
                 return self.call_connector(connector, tool, arguments).await;
             }
             return self.request_approval(name, arguments).await;
@@ -1090,6 +1098,28 @@ impl<O: McpOAuth, G: McpGateway, H: CodeHost> McpTools<'_, O, G, H> {
             Ok(spent) => spent,
             Err(error) => {
                 tracing::warn!(run_id = %self.run.id, tool = name, %error, "the approved call could not be spent");
+                false
+            }
+        }
+    }
+
+    /// True when a pre-approval of the member who started the run covers this
+    /// call; one of its calls is spent before the call is made.
+    async fn spend_envelope(&self, name: &str, arguments: &Value) -> bool {
+        let agent = &self.source.agent;
+        let call = EnvelopedCall {
+            organization_id: self.run.organization_id,
+            agent: (agent.id, agent.name.as_str()),
+            member: &self.run.initiated_by,
+            card_id: self.task().card_id,
+            run_id: self.run.id,
+            tool: name,
+            arguments,
+        };
+        match self.usecase.cover_with_envelope(call).await {
+            Ok(covered) => covered.is_some(),
+            Err(error) => {
+                tracing::warn!(run_id = %self.run.id, tool = name, %error, "the pre-approvals could not be spent");
                 false
             }
         }

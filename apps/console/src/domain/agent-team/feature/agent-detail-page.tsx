@@ -60,6 +60,7 @@ import { SaveBar } from '#/domain/agent-team/ui/save-bar'
 import { SkillsTab } from '#/domain/agent-team/ui/skills-tab'
 import { SourcesTab } from '#/domain/agent-team/ui/sources-tab'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
+import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
 import { useSkillCatalog } from '#/domain/skills/hooks/use-skills'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
@@ -95,6 +96,7 @@ const byRecent = (a: Task, b: Task) =>
 	Date.parse(b.card.updated_at) - Date.parse(a.card.updated_at)
 
 function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
+	const isAdmin = useIsAdmin()
 	const update = useUpdateTeamAgent()
 	const restore = useRestoreTeamAgentRevision()
 	const revisions = useTeamAgentRevisions(agent.id, tab === 'rev')
@@ -425,7 +427,9 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 						onChange={patch}
 					/>
 				) : null}
-				{tab === 'perms' ? <PermsTab form={form} onChange={patch} /> : null}
+				{tab === 'perms' ? (
+					<PermsTab form={form} onChange={patch} canSetAutonomy={isAdmin} />
+				) : null}
 				{tab === 'rev' ? (
 					<RevisionsTab
 						current={agent.revision}
