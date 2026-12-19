@@ -15,7 +15,7 @@ use matos_core::{
     },
     infrastructure::postgres,
 };
-use matos_handlers::{AppState, Caller};
+use matos_handlers::{AppState, Caller, auth::ADMIN_ROLE};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use sqlx::PgPool;
@@ -63,6 +63,10 @@ async fn organization(pool: &PgPool) -> Organization {
 
 async fn fixture(actor: Option<&str>) -> Option<Fixture> {
     fixture_as(actor, "user-1", &[], None).await
+}
+
+async fn admin_fixture() -> Option<Fixture> {
+    fixture_as(None, "user-1", &[ADMIN_ROLE], None).await
 }
 
 async fn fixture_as(
@@ -225,7 +229,7 @@ fn titles(list: &Value) -> Vec<&str> {
 
 #[tokio::test]
 async fn a_pending_approval_is_listed_decided_once_and_announced() {
-    let Some(fixture) = fixture(None).await else {
+    let Some(fixture) = admin_fixture().await else {
         return;
     };
     let first = fixture.request("Dépassement de budget").await;
@@ -289,7 +293,7 @@ async fn a_pending_approval_is_listed_decided_once_and_announced() {
 
 #[tokio::test]
 async fn invalid_decisions_are_refused_and_change_nothing() {
-    let Some(fixture) = fixture(None).await else {
+    let Some(fixture) = admin_fixture().await else {
         return;
     };
     let id = fixture.request("Merge de la PR").await;
@@ -363,8 +367,34 @@ async fn only_the_member_who_started_the_run_or_an_admin_decides() {
 }
 
 #[tokio::test]
+async fn an_approval_with_no_run_is_decided_by_an_admin_only() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let member = |is_admin: bool| Subject {
+        id: "user-1".into(),
+        organization_id: fixture.organization.id,
+        actor: None,
+        is_admin,
+    };
+    let approval = fixture.request("Sans exécution").await;
+
+    let by_a_member = fixture
+        .usecase
+        .decide_approval(member(false), approval, Verdict::Approve, None)
+        .await;
+    let by_an_admin = fixture
+        .usecase
+        .decide_approval(member(true), approval, Verdict::Approve, None)
+        .await;
+
+    assert!(matches!(by_a_member, Err(CoreError::Forbidden { .. })));
+    assert!(by_an_admin.is_ok());
+}
+
+#[tokio::test]
 async fn an_approval_of_another_organization_is_a_404() {
-    let Some(mine) = fixture(None).await else {
+    let Some(mine) = admin_fixture().await else {
         return;
     };
     let Some(theirs) = fixture(None).await else {
@@ -410,7 +440,7 @@ async fn an_agent_caller_cannot_read_or_decide() {
 
 #[tokio::test]
 async fn deciding_a_tool_call_says_whether_a_run_resumed_it() {
-    let Some(fixture) = fixture(None).await else {
+    let Some(fixture) = admin_fixture().await else {
         return;
     };
     let (approved, _) = fixture.request_tool_call().await;
@@ -639,7 +669,7 @@ async fn the_api_refuses_a_malformed_pre_approval_and_an_agent_caller() {
 
 #[tokio::test]
 async fn spec_env_6_a_decision_on_an_expired_approval_answers_409() {
-    let Some(fixture) = fixture(None).await else {
+    let Some(fixture) = admin_fixture().await else {
         return;
     };
     let agent_id = agent(&fixture).await;
