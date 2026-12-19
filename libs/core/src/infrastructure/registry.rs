@@ -27,6 +27,7 @@ pub mod domain {
     pub struct ModelAssignment;
     pub struct Organization;
     pub struct Project;
+    pub struct Receipt;
     pub struct Routine;
     pub struct RoutineRun;
     pub struct Run;

@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 
-use axum::{Extension, Router};
+use axum::{Extension, Router, middleware};
 use chrono::{Duration, Utc};
 use matos_auth::{AcceptedClients, FerrisKeyVerifier, Identity};
 use matos_common::{OrganizationId, RunId};
@@ -9,7 +9,7 @@ use matos_core::{
     domain::{agent::SecretToken, authorization::Subject, run::service::SubmitTranscript},
     infrastructure::postgres,
 };
-use matos_handlers::{AppState, Caller};
+use matos_handlers::{AppState, Caller, idempotency::idempotency};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
@@ -82,6 +82,7 @@ async fn fixture() -> Option<Fixture> {
         token: SecretToken::new("user-token"),
     };
     let app: Router = matos_handlers_runs::router()
+        .route_layer(middleware::from_fn_with_state(state.clone(), idempotency))
         .layer(Extension(caller))
         .with_state(state);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -699,4 +700,36 @@ async fn a_non_admin_who_did_not_start_the_run_gets_a_403() {
 
     assert_eq!(status, 403);
     assert_eq!(f.status_of(run).await, "running");
+}
+
+#[tokio::test]
+async fn a_repeated_idempotency_key_creates_a_single_run_and_replays_its_response() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let key = format!("transcript-{}", Uuid::now_v7().simple());
+    let send = || {
+        reqwest::Client::new()
+            .post(format!("{}/api/v1/transcripts", fixture.base))
+            .header("idempotency-key", &key)
+            .json(&json!({"title": "Point hebdo", "body": "Alice : on livre vendredi."}))
+            .send()
+    };
+
+    let first = send().await.unwrap();
+    let second = send().await.unwrap();
+
+    assert_eq!(first.status(), 202);
+    assert!(first.headers().get("idempotent-replayed").is_none());
+    assert_eq!(second.status(), 202);
+    assert_eq!(second.headers()["idempotent-replayed"], "true");
+    let first: Value = first.json().await.unwrap();
+    let second: Value = second.json().await.unwrap();
+    assert_eq!(first, second);
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE organization_id = $1")
+        .bind(fixture.organization.id.0)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+    assert_eq!(runs, 1);
 }

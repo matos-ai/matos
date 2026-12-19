@@ -10,6 +10,7 @@ use matos_handlers::{
     AppState,
     auth::{LocalUser, authenticate, authenticate_locally},
     health,
+    idempotency::idempotency,
 };
 use matos_handlers_conversations::ConversationsState;
 use matos_handlers_integrations::GithubIntegration;
@@ -144,6 +145,8 @@ pub fn router<
         local_user,
         realtime,
     } = sign_in;
+    let protected =
+        protected.route_layer(middleware::from_fn_with_state(state.clone(), idempotency));
     let protected = match local_user {
         Some(user) => {
             protected.route_layer(middleware::from_fn_with_state(user, authenticate_locally))
