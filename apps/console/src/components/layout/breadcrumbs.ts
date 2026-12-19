@@ -80,6 +80,9 @@ export function breadcrumbs(
 	if (pathname.startsWith('/settings/integrations/github')) {
 		return [{ label: 'GitHub' }]
 	}
+	if (pathname.startsWith('/settings/providers')) {
+		return [{ label: 'Clés LLM' }]
+	}
 	if (pathname.startsWith('/settings/organization')) {
 		return [{ label: 'Réglages' }]
 	}

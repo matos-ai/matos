@@ -1,4 +1,5 @@
 import type { Schemas } from '#/api/api.client'
+import type { ProviderGroup } from '#/domain/providers/model'
 
 export type Harness = Schemas.HarnessResponse
 export type ProviderKind = Schemas.ProviderKindDto
@@ -82,12 +83,14 @@ export type KeySource =
 
 export function keySourceOf(
 	kind: ProviderKind,
-	mine: ReadonlyArray<Schemas.UserProviderResponse> | undefined,
-	org: ReadonlyArray<Schemas.ProviderResponse> | 'forbidden' | undefined,
+	mine: ReadonlyArray<ProviderGroup> | undefined,
+	org: ReadonlyArray<ProviderGroup> | 'forbidden' | undefined,
 ): KeySource {
 	if (mine === undefined || org === undefined) return { kind: 'loading' }
 	const personal = mine.find((p) => p.kind === kind)
-	if (personal) return { kind: 'personal', preview: personal.preview }
+	if (personal) {
+		return { kind: 'personal', preview: personal.keys[0]?.preview ?? '' }
+	}
 	if (org === 'forbidden') return { kind: 'organization-unknown' }
 	return org.some((p) => p.kind === kind)
 		? { kind: 'organization' }

@@ -117,6 +117,7 @@ describe('AppRail', () => {
 			'Approbations',
 			'Audit',
 			'Métriques',
+			'Clés LLM',
 			'Réglages',
 			'Fournisseurs LLM',
 		]) {
@@ -194,6 +195,7 @@ describe('AppRail', () => {
 			'Approbations',
 			'Audit',
 			'Métriques',
+			'Clés LLM',
 			'Réglages',
 			'Fournisseurs LLM',
 		]) {
