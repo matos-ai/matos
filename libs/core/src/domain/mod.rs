@@ -25,6 +25,7 @@ pub mod member;
 pub mod organization;
 pub mod project;
 pub mod provider;
+pub mod receipt;
 pub mod routine;
 pub mod run;
 pub mod similarity;

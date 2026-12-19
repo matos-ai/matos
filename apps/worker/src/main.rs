@@ -4,6 +4,7 @@ mod identities;
 mod inbox;
 mod indexer;
 mod orchestrator;
+mod receipts;
 mod scheduler;
 
 use std::{sync::Arc, time::Duration};
@@ -45,7 +46,7 @@ use tokio::sync::watch;
 use crate::{
     attachments::AttachmentSweeper, dispatch::Dispatcher, identities::IdentitySweeper,
     inbox::InboxProjector, indexer::CardIndexer, orchestrator::Orchestrator,
-    scheduler::RoutineScheduler,
+    receipts::ReceiptSweeper, scheduler::RoutineScheduler,
 };
 
 #[derive(Debug, Parser)]
@@ -276,6 +277,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
     let inbox = InboxProjector::new(usecase.clone());
+    let receipts = ReceiptSweeper::new(usecase.clone());
     let attachment_sweep = usecase
         .attachments_enabled()
         .then(|| AttachmentSweeper::new(usecase.clone()));
@@ -313,7 +315,7 @@ async fn main() -> anyhow::Result<()> {
     let relay = OutboxRelay::new(pool, bus, OutboxRelayConfig::default());
     let mut relay_stop = stopped.clone();
     let identities_stopped = stopped.clone();
-    let (relayed, orchestrated, (), (), (), (), (), ()) = tokio::join!(
+    let (relayed, orchestrated, (), (), (), (), (), (), ()) = tokio::join!(
         relay.run(async move {
             let _ = relay_stop.wait_for(|stop| *stop).await;
         }),
@@ -326,6 +328,7 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         inbox.run(stopped.clone()),
+        receipts.run(stopped.clone()),
         async move {
             if let Some(sweeper) = attachment_sweep {
                 sweeper.run(stopped).await;

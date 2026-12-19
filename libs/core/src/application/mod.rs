@@ -26,6 +26,7 @@ mod mcp;
 mod organization;
 mod pipeline;
 mod provider;
+mod receipt;
 mod routine;
 mod run;
 mod run_cancel;
