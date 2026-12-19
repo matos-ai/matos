@@ -1,14 +1,15 @@
 use axum_extra::routing::TypedPath;
 use chrono::{DateTime, Utc};
-use matos_common::CoreError;
+use matos_common::{CoreError, ProviderKeyId};
 use matos_core::{
     application::ModelListing,
     domain::execution::ExecutorModel,
     domain::execution::harness::Harness,
     domain::provider::{
-        ModelAssignments, ModelRef, ProviderKind, ProviderSummary, ports::CatalogModel,
+        KeySummary, ModelAssignments, ModelRef, ProviderKind, RoutingStrategy, keys::ProviderGroup,
+        ports::CatalogModel,
     },
-    domain::user_provider::UserProviderSummary,
+    domain::user_provider::{UserProviderGroup, UserProviderPreference},
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -58,81 +59,239 @@ impl std::fmt::Display for ProviderKindDto {
 }
 
 #[derive(TypedPath, Deserialize)]
-#[typed_path("/api/v1/providers/{kind}")]
-pub struct ProviderPath {
+#[typed_path("/api/v1/providers/{kind}/keys")]
+pub struct ProviderKeysPath {
     pub kind: ProviderKindDto,
 }
 
 #[derive(TypedPath, Deserialize)]
-#[typed_path("/api/v1/providers/{kind}/test")]
-pub struct TestProviderPath {
+#[typed_path("/api/v1/providers/keys/{key_id}")]
+pub struct ProviderKeyPath {
+    pub key_id: ProviderKeyId,
+}
+
+#[derive(TypedPath, Deserialize)]
+#[typed_path("/api/v1/providers/keys/{key_id}/test")]
+pub struct TestProviderKeyPath {
+    pub key_id: ProviderKeyId,
+}
+
+#[derive(TypedPath, Deserialize)]
+#[typed_path("/api/v1/providers/{kind}/routing")]
+pub struct ProviderRoutingPath {
     pub kind: ProviderKindDto,
 }
 
 #[derive(TypedPath, Deserialize)]
-#[typed_path("/api/v1/me/providers/{kind}")]
-pub struct UserProviderPath {
+#[typed_path("/api/v1/me/providers/{kind}/keys")]
+pub struct UserProviderKeysPath {
     pub kind: ProviderKindDto,
 }
 
 #[derive(TypedPath, Deserialize)]
-#[typed_path("/api/v1/me/providers/{kind}/test")]
-pub struct TestUserProviderPath {
+#[typed_path("/api/v1/me/providers/keys/{key_id}")]
+pub struct UserProviderKeyPath {
+    pub key_id: ProviderKeyId,
+}
+
+#[derive(TypedPath, Deserialize)]
+#[typed_path("/api/v1/me/providers/keys/{key_id}/test")]
+pub struct TestUserProviderKeyPath {
+    pub key_id: ProviderKeyId,
+}
+
+#[derive(TypedPath, Deserialize)]
+#[typed_path("/api/v1/me/providers/{kind}/routing")]
+pub struct UserProviderRoutingPath {
     pub kind: ProviderKindDto,
 }
 
-/// A provider the caller connected with their own key. The key itself is
-/// never part of any response.
-#[derive(Debug, Serialize, ToSchema)]
-pub struct UserProviderResponse {
+#[derive(TypedPath, Deserialize)]
+#[typed_path("/api/v1/me/providers/{kind}/preferences")]
+pub struct UserProviderPreferencesPath {
     pub kind: ProviderKindDto,
-    pub base_url: Option<String>,
-    pub default_model: String,
-    /// The last four characters of the key.
-    pub preview: String,
-    pub is_default: bool,
-    pub updated_at: DateTime<Utc>,
 }
 
-impl From<UserProviderSummary> for UserProviderResponse {
-    fn from(summary: UserProviderSummary) -> Self {
-        Self {
-            kind: summary.kind.into(),
-            base_url: summary.base_url,
-            default_model: summary.default_model,
-            preview: summary.preview,
-            is_default: summary.is_default,
-            updated_at: summary.updated_at,
+/// How keys of equal priority are picked: `priority` keeps the order of the
+/// ids, `round_robin` takes the least recently used first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RoutingStrategyDto {
+    Priority,
+    RoundRobin,
+}
+
+impl From<RoutingStrategy> for RoutingStrategyDto {
+    fn from(strategy: RoutingStrategy) -> Self {
+        match strategy {
+            RoutingStrategy::Priority => Self::Priority,
+            RoutingStrategy::RoundRobin => Self::RoundRobin,
         }
     }
 }
 
-/// A configured provider. The key itself is never part of any response.
+impl From<RoutingStrategyDto> for RoutingStrategy {
+    fn from(strategy: RoutingStrategyDto) -> Self {
+        match strategy {
+            RoutingStrategyDto::Priority => Self::Priority,
+            RoutingStrategyDto::RoundRobin => Self::RoundRobin,
+        }
+    }
+}
+
+/// A provider key. The secret itself is never part of any response.
 #[derive(Debug, Serialize, ToSchema)]
-pub struct ProviderResponse {
+pub struct KeyResponse {
+    pub id: ProviderKeyId,
     pub kind: ProviderKindDto,
+    pub label: String,
     pub base_url: Option<String>,
     /// The last four characters of the key.
     pub preview: String,
+    /// From 0 (tried first) to 100.
+    pub priority: u8,
+    pub enabled: bool,
+    /// The key is not chosen before this instant.
+    pub cooldown_until: Option<DateTime<Utc>>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub created_by: String,
     pub updated_at: DateTime<Utc>,
 }
 
-impl From<ProviderSummary> for ProviderResponse {
-    fn from(summary: ProviderSummary) -> Self {
+impl From<KeySummary> for KeyResponse {
+    fn from(key: KeySummary) -> Self {
         Self {
-            kind: summary.kind.into(),
-            base_url: summary.base_url,
-            preview: summary.preview,
-            created_by: summary.created_by,
-            updated_at: summary.updated_at,
+            id: key.id,
+            kind: key.kind.into(),
+            label: key.label,
+            base_url: key.base_url,
+            preview: key.preview,
+            priority: key.priority.get(),
+            enabled: key.enabled,
+            cooldown_until: key.cooldown_until,
+            last_used_at: key.last_used_at,
+            created_by: key.created_by,
+            updated_at: key.updated_at,
+        }
+    }
+}
+
+/// The organization's keys of one provider.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ProviderGroupResponse {
+    pub kind: ProviderKindDto,
+    pub strategy: RoutingStrategyDto,
+    pub keys: Vec<KeyResponse>,
+}
+
+impl From<ProviderGroup> for ProviderGroupResponse {
+    fn from(group: ProviderGroup) -> Self {
+        Self {
+            kind: group.kind.into(),
+            strategy: group.strategy.into(),
+            keys: group.keys.into_iter().map(KeyResponse::from).collect(),
         }
     }
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProviderListResponse {
-    pub providers: Vec<ProviderResponse>,
+    pub providers: Vec<ProviderGroupResponse>,
+}
+
+/// A member's own keys of one provider and what they chose for it.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UserProviderGroupResponse {
+    pub kind: ProviderKindDto,
+    pub strategy: RoutingStrategyDto,
+    pub keys: Vec<KeyResponse>,
+    /// The model the caller's agent runs use when the agent names none; `null`
+    /// until set with the preferences route.
+    pub default_model: Option<String>,
+    pub is_default: bool,
+}
+
+impl From<UserProviderGroup> for UserProviderGroupResponse {
+    fn from(entry: UserProviderGroup) -> Self {
+        let group = ProviderGroupResponse::from(entry.group);
+        Self {
+            kind: group.kind,
+            strategy: group.strategy,
+            keys: group.keys,
+            is_default: entry
+                .preference
+                .as_ref()
+                .is_some_and(|preference| preference.is_default),
+            default_model: entry.preference.map(|preference| preference.default_model),
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct UserProviderListResponse {
+    pub providers: Vec<UserProviderGroupResponse>,
+}
+
+/// Neither `Debug` nor `Serialize`: the key must not end up in a log line.
+#[derive(Deserialize, ToSchema)]
+pub struct AddKeyRequest {
+    /// Shown next to the key, at most 100 characters.
+    #[serde(default)]
+    pub label: String,
+    /// Empty or absent only for an `openai_compatible` endpoint without a key.
+    #[serde(default)]
+    pub api_key: String,
+    /// Required for `openai_compatible`, ignored otherwise.
+    pub base_url: Option<String>,
+    /// From 0 (tried first, the default) to 100.
+    #[serde(default)]
+    pub priority: i64,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateKeyRequest {
+    pub label: Option<String>,
+    /// From 0 (tried first) to 100.
+    pub priority: Option<i64>,
+    pub enabled: Option<bool>,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct RoutingRequest {
+    pub strategy: RoutingStrategyDto,
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct PreferencesRequest {
+    pub default_model: String,
+    /// Makes this provider the caller's default. The first one is the default
+    /// whatever is sent.
+    pub is_default: Option<bool>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct PreferencesResponse {
+    pub kind: ProviderKindDto,
+    pub default_model: String,
+    pub is_default: bool,
+}
+
+impl From<UserProviderPreference> for PreferencesResponse {
+    fn from(preference: UserProviderPreference) -> Self {
+        Self {
+            kind: preference.kind.into(),
+            default_model: preference.default_model,
+            is_default: preference.is_default,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TestKeyResponse {
+    pub ok: bool,
+    /// What the provider answered when it could not be reached, without the key.
+    pub error: Option<String>,
+    pub models: Vec<ModelResponse>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]

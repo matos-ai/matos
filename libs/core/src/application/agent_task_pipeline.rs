@@ -42,14 +42,14 @@ use crate::domain::{
         McpConnector,
         ports::{McpGateway, McpOAuth},
     },
-    provider::{AgentRole, ModelAssignments, ModelTarget, ProviderAccess, ProviderKind},
+    provider::{AgentRole, ModelAssignments, ModelTarget, ProviderKind},
     run::{
         Run, RunStatus, RunSubject, StepKind,
         ports::{RunRepository, StepRepository},
         step::{Step, StepStatus},
     },
     skill::{PROMPT_SKILLS_MAX_CHARS, skills_prompt},
-    user_provider::{NO_PROVIDER_MESSAGE, UserProviderSummary, choose_model},
+    user_provider::{NO_PROVIDER_MESSAGE, choose_model},
 };
 
 const AGENT_TASK_SEQ: i32 = 0;
@@ -609,26 +609,33 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             .await?;
         let mut organization = Vec::new();
         for kind in ProviderKind::ALL {
-            if let Some(access) = self
+            if self
                 .usecase
                 .provider_access(run.organization_id, kind)
                 .await?
+                .is_some()
             {
-                organization.push(access);
+                organization.push(kind);
             }
         }
         let model = match &source.task.model {
             Some(frozen) => frozen.clone(),
             None => {
-                let summaries: Vec<UserProviderSummary> =
-                    credentials.iter().map(UserProviderSummary::from).collect();
-                let kinds: Vec<ProviderKind> =
-                    organization.iter().map(|access| access.kind).collect();
+                let preferences = self
+                    .usecase
+                    .user_preferences_of(run.organization_id, &run.initiated_by)
+                    .await?;
+                let connected: Vec<ProviderKind> = credentials
+                    .iter()
+                    .filter(|credential| credential.enabled)
+                    .map(|credential| credential.kind)
+                    .collect();
                 let assignments = run.models.as_ref().unwrap_or(&self.config.default_models);
                 let chosen = choose_model(
                     &source.agent.model,
-                    &summaries,
-                    &kinds,
+                    &connected,
+                    &preferences,
+                    &organization,
                     assignments.require_role(AgentRole::Integrator)?,
                 )
                 .ok_or_else(|| CoreError::Invalid(NO_PROVIDER_MESSAGE.into()))?;
@@ -637,20 +644,14 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
                     .await?
             }
         };
-        let access = credentials
-            .into_iter()
-            .find(|credential| credential.kind == model.provider)
-            .map(ProviderAccess::from)
-            .or_else(|| {
-                organization
-                    .into_iter()
-                    .find(|access| access.kind == model.provider)
-            })
-            .ok_or_else(|| CoreError::Invalid(NO_PROVIDER_MESSAGE.into()))?;
-        Ok(ModelTarget {
-            model,
-            access: Some(access),
-        })
+        let target = self
+            .usecase
+            .model_target(run.organization_id, Some(&run.initiated_by), model)
+            .await?;
+        if target.access.is_none() {
+            return Err(CoreError::Invalid(NO_PROVIDER_MESSAGE.into()));
+        }
+        Ok(target)
     }
 
     async fn conclude(

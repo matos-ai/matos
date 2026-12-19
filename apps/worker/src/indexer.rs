@@ -252,6 +252,7 @@ mod tests {
                 model: "bge-m3".into(),
             },
             access: None,
+            fallbacks: Vec::new(),
         }
     }
 

@@ -11,7 +11,7 @@ use crate::{
             ports::{Transcriber, TranscriberFactory},
         },
     },
-    infrastructure::provider::postgres::PgProviderRepository,
+    infrastructure::provider::postgres::PgProviderKeyRepository,
 };
 
 #[derive(Debug, Clone)]
@@ -33,6 +33,7 @@ impl MatosUseCase {
             ModelTarget {
                 model,
                 access: Some(access),
+                ..
             } if usable(&access) => Ok(PreparedTranscription { model, access }),
             _ => Err(TranscribeError::NotConfigured),
         }
@@ -69,7 +70,7 @@ impl MatosUseCase {
 
     #[transactional(model_assignment, authz)]
     async fn transcriber_target(&self, subject: Subject) -> Result<Option<ModelTarget>, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
+        let provider_repository = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         ProviderService::new(provider_repository, model_assignment_repository, authz)
             .transcriber_target(subject)
             .await
@@ -94,6 +95,7 @@ mod tests {
 
     fn access(kind: ProviderKind, base_url: Option<&str>) -> ProviderAccess {
         ProviderAccess {
+            key: None,
             kind,
             secret: SecretToken::new("k"),
             base_url: base_url.map(str::to_owned),

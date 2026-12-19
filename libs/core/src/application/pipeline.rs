@@ -397,10 +397,12 @@ pub fn target_of(
         (_, Some(access)) => Ok(ModelTarget {
             model: model.clone(),
             access: Some(access),
+            fallbacks: Vec::new(),
         }),
         (ProviderKind::OpenAiCompatible, None) => Ok(ModelTarget {
             model: model.clone(),
             access: None,
+            fallbacks: Vec::new(),
         }),
         (kind, None) => Err(CoreError::Invalid(format!(
             "no {} key configured for this organization",
@@ -1160,6 +1162,7 @@ mod tests {
 
     fn access(kind: ProviderKind) -> ProviderAccess {
         ProviderAccess {
+            key: None,
             kind,
             secret: SecretToken::new("k"),
             base_url: None,
@@ -1266,6 +1269,7 @@ mod tests {
                 model: model.into(),
             },
             access: None,
+            fallbacks: Vec::new(),
         }
     }
 

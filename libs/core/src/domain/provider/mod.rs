@@ -1,8 +1,11 @@
+pub mod keys;
+#[cfg(test)]
+pub(crate) mod memory;
 pub mod ports;
 pub mod service;
 
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, UnavailableReason};
 use serde::{Deserialize, Serialize};
 
 use crate::domain::{agent::SecretToken, execution::ExecutorModel};
@@ -59,66 +62,208 @@ pub struct ModelAssignments {
     pub executor: ExecutorModel,
 }
 
-/// An organization's key for one provider. The secret never leaves the
+/// Priority of a key, from 0 (tried first) to 100.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
+pub struct KeyPriority(u8);
+
+impl KeyPriority {
+    pub const MAX: i64 = 100;
+
+    pub fn get(self) -> u8 {
+        self.0
+    }
+}
+
+impl TryFrom<i64> for KeyPriority {
+    type Error = CoreError;
+
+    fn try_from(value: i64) -> Result<Self, Self::Error> {
+        u8::try_from(value)
+            .ok()
+            .filter(|priority| i64::from(*priority) <= Self::MAX)
+            .map(Self)
+            .ok_or_else(|| CoreError::Invalid("priority must be between 0 and 100".into()))
+    }
+}
+
+/// Whose key it is: the organization's or one member's.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum KeyScope {
+    Organization,
+    Member { subject: String },
+}
+
+/// How a scope picks among keys of equal priority.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum RoutingStrategy {
+    #[default]
+    Priority,
+    RoundRobin,
+}
+
+impl RoutingStrategy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Priority => "priority",
+            Self::RoundRobin => "round_robin",
+        }
+    }
+}
+
+impl TryFrom<&str> for RoutingStrategy {
+    type Error = CoreError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        [Self::Priority, Self::RoundRobin]
+            .into_iter()
+            .find(|strategy| strategy.as_str() == value)
+            .ok_or_else(|| CoreError::Invalid(format!("unknown routing strategy {value}")))
+    }
+}
+
+/// One secret of a provider in one scope. The secret never leaves the
 /// backend: the API only ever shows `preview`.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProviderCredential {
+pub struct ProviderKey {
+    pub id: ProviderKeyId,
     pub organization_id: OrganizationId,
+    pub scope: KeyScope,
     pub kind: ProviderKind,
+    pub label: String,
     pub secret: SecretToken,
     /// Required for `OpenAiCompatible`, ignored otherwise.
     pub base_url: Option<String>,
     pub preview: String,
+    pub priority: KeyPriority,
+    pub enabled: bool,
+    pub cooldown_until: Option<DateTime<Utc>>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub created_by: String,
     pub updated_at: DateTime<Utc>,
 }
 
-/// A configured provider as every member sees it: no secret.
+/// A key as the API shows it: no secret.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ProviderSummary {
+pub struct KeySummary {
+    pub id: ProviderKeyId,
+    pub organization_id: OrganizationId,
+    pub scope: KeyScope,
     pub kind: ProviderKind,
+    pub label: String,
     pub base_url: Option<String>,
     pub preview: String,
+    pub priority: KeyPriority,
+    pub enabled: bool,
+    pub cooldown_until: Option<DateTime<Utc>>,
+    pub last_used_at: Option<DateTime<Utc>>,
     pub created_by: String,
     pub updated_at: DateTime<Utc>,
 }
 
 /// What an adapter needs to call a provider on an organization's behalf.
+/// `key` is `None` for the worker's own default endpoint.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderAccess {
+    pub key: Option<ProviderKeyId>,
     pub kind: ProviderKind,
     pub secret: SecretToken,
     pub base_url: Option<String>,
 }
 
 /// The model of a role and how to reach it. `access` is `None` for the
-/// worker's own default endpoint (environment configuration).
+/// worker's own default endpoint (environment configuration); `fallbacks`
+/// are the next keys to try, in order, when `access` is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModelTarget {
     pub model: ModelRef,
     pub access: Option<ProviderAccess>,
+    pub fallbacks: Vec<ProviderAccess>,
 }
 
-impl From<&ProviderCredential> for ProviderSummary {
-    fn from(credential: &ProviderCredential) -> Self {
+/// A key a step set aside, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SkippedKey {
+    pub key: ProviderKeyId,
+    pub reason: UnavailableReason,
+}
+
+impl From<&ProviderKey> for KeySummary {
+    fn from(key: &ProviderKey) -> Self {
         Self {
-            kind: credential.kind,
-            base_url: credential.base_url.clone(),
-            preview: credential.preview.clone(),
-            created_by: credential.created_by.clone(),
-            updated_at: credential.updated_at,
+            id: key.id,
+            organization_id: key.organization_id,
+            scope: key.scope.clone(),
+            kind: key.kind,
+            label: key.label.clone(),
+            base_url: key.base_url.clone(),
+            preview: key.preview.clone(),
+            priority: key.priority,
+            enabled: key.enabled,
+            cooldown_until: key.cooldown_until,
+            last_used_at: key.last_used_at,
+            created_by: key.created_by.clone(),
+            updated_at: key.updated_at,
         }
     }
 }
 
-impl From<ProviderCredential> for ProviderAccess {
-    fn from(credential: ProviderCredential) -> Self {
+impl From<ProviderKey> for ProviderAccess {
+    fn from(key: ProviderKey) -> Self {
         Self {
-            kind: credential.kind,
-            secret: credential.secret,
-            base_url: credential.base_url,
+            key: Some(key.id),
+            kind: key.kind,
+            secret: key.secret,
+            base_url: key.base_url,
         }
     }
+}
+
+fn ordered(
+    keys: &[ProviderKey],
+    strategy: RoutingStrategy,
+    now: DateTime<Utc>,
+) -> Vec<&ProviderKey> {
+    let mut ready: Vec<&ProviderKey> = keys
+        .iter()
+        .filter(|key| key.enabled && key.cooldown_until.is_none_or(|until| until <= now))
+        .collect();
+    ready.sort_by_key(|key| {
+        let recency = match strategy {
+            RoutingStrategy::Priority => None,
+            RoutingStrategy::RoundRobin => key.last_used_at,
+        };
+        (key.priority, recency, key.id.0)
+    });
+    ready
+}
+
+/// The keys to try for one call, in order: the member's before the
+/// organization's, each scope by priority and its strategy, without disabled
+/// keys or keys paused at `now`. When every enabled key is paused, the one
+/// whose pause ends first is the only candidate.
+pub fn candidates(
+    member: Vec<ProviderKey>,
+    member_strategy: RoutingStrategy,
+    organization: Vec<ProviderKey>,
+    organization_strategy: RoutingStrategy,
+    now: DateTime<Utc>,
+) -> Vec<ProviderAccess> {
+    let mut chosen = ordered(&member, member_strategy, now);
+    chosen.extend(ordered(&organization, organization_strategy, now));
+    if chosen.is_empty() {
+        chosen = member
+            .iter()
+            .chain(&organization)
+            .filter(|key| key.enabled)
+            .min_by_key(|key| key.cooldown_until)
+            .into_iter()
+            .collect();
+    }
+    chosen
+        .into_iter()
+        .cloned()
+        .map(ProviderAccess::from)
+        .collect()
 }
 
 impl ProviderKind {
@@ -317,6 +462,155 @@ pub fn preview(secret: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn key(label: &str, scope: KeyScope, priority: i64) -> ProviderKey {
+        ProviderKey {
+            id: ProviderKeyId::new(),
+            organization_id: OrganizationId::new(),
+            scope,
+            kind: ProviderKind::Anthropic,
+            label: label.into(),
+            secret: SecretToken::new(label),
+            base_url: None,
+            preview: String::new(),
+            priority: KeyPriority::try_from(priority).unwrap(),
+            enabled: true,
+            cooldown_until: None,
+            last_used_at: None,
+            created_by: "admin".into(),
+            updated_at: Utc::now(),
+        }
+    }
+
+    fn member_key(label: &str, priority: i64) -> ProviderKey {
+        key(
+            label,
+            KeyScope::Member {
+                subject: "alice".into(),
+            },
+            priority,
+        )
+    }
+
+    fn org_key(label: &str, priority: i64) -> ProviderKey {
+        key(label, KeyScope::Organization, priority)
+    }
+
+    fn secrets(list: &[ProviderAccess]) -> Vec<&str> {
+        list.iter().map(|access| access.secret.expose()).collect()
+    }
+
+    #[test]
+    fn a_priority_is_between_zero_and_one_hundred() {
+        assert_eq!(KeyPriority::try_from(0).unwrap().get(), 0);
+        assert_eq!(KeyPriority::try_from(100).unwrap().get(), 100);
+        for refused in [-1, 101, 256, i64::MAX] {
+            assert!(KeyPriority::try_from(refused).is_err(), "{refused}");
+        }
+    }
+
+    #[test]
+    fn strategies_round_trip_through_text() {
+        for strategy in [RoutingStrategy::Priority, RoutingStrategy::RoundRobin] {
+            assert_eq!(
+                RoutingStrategy::try_from(strategy.as_str()).unwrap(),
+                strategy
+            );
+        }
+        assert!(RoutingStrategy::try_from("sticky").is_err());
+    }
+
+    #[test]
+    fn member_keys_come_first_then_priority_ascending_without_disabled_or_paused() {
+        let now = Utc::now();
+        let mut off = member_key("m-off", 0);
+        off.enabled = false;
+        let mut paused = org_key("o-paused", 0);
+        paused.cooldown_until = Some(now + chrono::Duration::seconds(30));
+        let mut elapsed = org_key("o-elapsed", 5);
+        elapsed.cooldown_until = Some(now - chrono::Duration::seconds(1));
+        let list = candidates(
+            vec![member_key("m-9", 9), member_key("m-1", 1), off],
+            RoutingStrategy::Priority,
+            vec![org_key("o-2", 2), paused, elapsed, org_key("o-0", 0)],
+            RoutingStrategy::Priority,
+            now,
+        );
+        assert_eq!(secrets(&list), ["m-1", "m-9", "o-0", "o-2", "o-elapsed"]);
+        assert!(list.iter().all(|access| access.key.is_some()));
+    }
+
+    #[test]
+    fn round_robin_puts_the_least_recently_used_first_at_equal_priority() {
+        let now = Utc::now();
+        let mut recent = org_key("recent", 0);
+        recent.last_used_at = Some(now - chrono::Duration::seconds(5));
+        let mut old = org_key("old", 0);
+        old.last_used_at = Some(now - chrono::Duration::seconds(500));
+        let never = org_key("never", 0);
+        let lower = org_key("lower", 1);
+        let list = candidates(
+            Vec::new(),
+            RoutingStrategy::Priority,
+            vec![recent, lower, old, never],
+            RoutingStrategy::RoundRobin,
+            now,
+        );
+        assert_eq!(secrets(&list), ["never", "old", "recent", "lower"]);
+    }
+
+    #[test]
+    fn equal_priority_in_priority_mode_keeps_creation_order() {
+        let first = org_key("first", 0);
+        let second = org_key("second", 0);
+        let mut used = first.clone();
+        used.last_used_at = Some(Utc::now());
+        let list = candidates(
+            Vec::new(),
+            RoutingStrategy::Priority,
+            vec![second, used],
+            RoutingStrategy::Priority,
+            Utc::now(),
+        );
+        assert_eq!(secrets(&list), ["first", "second"]);
+    }
+
+    #[test]
+    fn when_every_key_is_paused_the_one_ending_first_is_the_only_candidate() {
+        let now = Utc::now();
+        let pause = |mut key: ProviderKey, seconds: i64| {
+            key.cooldown_until = Some(now + chrono::Duration::seconds(seconds));
+            key
+        };
+        let mut off = org_key("off", 0);
+        off.enabled = false;
+        let list = candidates(
+            vec![pause(member_key("m-later", 0), 90)],
+            RoutingStrategy::Priority,
+            vec![
+                pause(org_key("o-soon", 0), 10),
+                pause(org_key("o-mid", 0), 40),
+                off,
+            ],
+            RoutingStrategy::Priority,
+            now,
+        );
+        assert_eq!(secrets(&list), ["o-soon"]);
+    }
+
+    #[test]
+    fn no_enabled_key_means_no_candidate() {
+        let mut off = member_key("off", 0);
+        off.enabled = false;
+        let list = candidates(
+            vec![off],
+            RoutingStrategy::Priority,
+            Vec::new(),
+            RoutingStrategy::Priority,
+            Utc::now(),
+        );
+        assert!(list.is_empty());
+    }
 
     #[test]
     fn an_anthropic_credential_is_told_apart_by_its_prefix() {

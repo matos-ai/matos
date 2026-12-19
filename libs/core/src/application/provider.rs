@@ -1,4 +1,5 @@
-use matos_common::{CoreError, OrganizationId};
+use chrono::{DateTime, Utc};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId};
 use matos_macros::transactional;
 
 use super::MatosUseCase;
@@ -6,13 +7,29 @@ use crate::{
     domain::{
         authorization::{Action, Subject},
         provider::{
-            AgentRole, ModelAssignments, ProviderAccess, ProviderKind, ProviderSummary,
-            ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderRepository},
+            AgentRole, KeyScope, KeySummary, ModelAssignments, ModelRef, ModelTarget,
+            ProviderAccess, ProviderKind, RoutingStrategy, candidates,
+            keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
+            ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
             service::{ProviderService, PutProvider, validate_assignments},
         },
+        user_provider::service::UserProviderService,
     },
-    infrastructure::provider::postgres::PgProviderRepository,
+    infrastructure::{
+        provider::postgres::PgProviderKeyRepository,
+        user_provider::postgres::PgUserPreferenceRepository,
+    },
 };
+
+const FAILURE_MAX_CHARS: usize = 300;
+
+fn scrubbed(message: &str, secret: &str) -> String {
+    let cleaned = match secret {
+        "" => message.to_owned(),
+        secret => message.replace(secret, "***"),
+    };
+    cleaned.chars().take(FAILURE_MAX_CHARS).collect()
+}
 
 /// What the configured providers announce, and which of them failed to answer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -28,47 +45,107 @@ pub struct ProviderFailure {
 }
 
 impl MatosUseCase {
-    #[transactional(model_assignment, authz)]
-    pub async fn list_providers(
-        &self,
-        subject: Subject,
-    ) -> Result<Vec<ProviderSummary>, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
-        ProviderService::new(provider_repository, model_assignment_repository, authz)
-            .list(subject)
+    #[transactional(authz)]
+    pub async fn list_providers(&self, subject: Subject) -> Result<Vec<ProviderGroup>, CoreError> {
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        KeyService::new(keys, authz)
+            .list(&subject, KeyOwner::Organization)
             .await
     }
 
-    #[transactional(model_assignment, authz)]
-    pub async fn put_provider(&self, command: PutProvider) -> Result<ProviderSummary, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
-        ProviderService::new(provider_repository, model_assignment_repository, authz)
-            .put(command)
+    /// Connects a provider on the organization's side with its first key, or
+    /// replaces that key's secret.
+    #[transactional(authz)]
+    pub async fn put_provider(&self, command: PutProvider) -> Result<KeySummary, CoreError> {
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        KeyService::new(keys, authz)
+            .put_primary(
+                &command.subject,
+                KeyOwner::Organization,
+                command.kind,
+                Some(command.secret),
+                command.base_url,
+            )
             .await
     }
 
-    #[transactional(model_assignment, authz)]
-    pub async fn delete_provider(
+    #[transactional(authz)]
+    pub async fn add_provider_key(&self, command: AddKey) -> Result<KeySummary, CoreError> {
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        KeyService::new(keys, authz).add(command).await
+    }
+
+    #[transactional(authz)]
+    pub async fn update_provider_key(&self, command: ChangeKey) -> Result<KeySummary, CoreError> {
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        KeyService::new(keys, authz).change(command).await
+    }
+
+    /// A member's last key of a provider takes their preference for it along.
+    #[transactional(authz)]
+    pub async fn delete_provider_key(
         &self,
         subject: Subject,
-        kind: ProviderKind,
+        owner: KeyOwner,
+        id: ProviderKeyId,
     ) -> Result<(), CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
-        ProviderService::new(provider_repository, model_assignment_repository, authz)
-            .delete(subject, kind)
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        match owner {
+            KeyOwner::Organization => KeyService::new(keys, authz)
+                .delete(&subject, owner, id)
+                .await
+                .map(|_| ()),
+            KeyOwner::Member => {
+                let preferences = PgUserPreferenceRepository::new(&tx);
+                UserProviderService::new(keys, preferences, authz)
+                    .delete_key(subject, id)
+                    .await
+            }
+        }
+    }
+
+    #[transactional(authz)]
+    pub async fn set_provider_routing(
+        &self,
+        subject: Subject,
+        owner: KeyOwner,
+        kind: ProviderKind,
+        strategy: RoutingStrategy,
+    ) -> Result<(), CoreError> {
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        KeyService::new(keys, authz)
+            .set_strategy(&subject, owner, kind, strategy)
             .await
     }
 
-    /// Calls the provider with the stored key; the transaction is closed
-    /// before the network call.
-    pub async fn test_provider<C: ModelCatalog>(
+    /// Calls the provider with one stored key; the transaction is closed
+    /// before the network call. A provider failure is the inner `Err`, with
+    /// the key scrubbed from its message.
+    pub async fn test_provider_key<C: ModelCatalog>(
         &self,
         subject: Subject,
-        kind: ProviderKind,
+        owner: KeyOwner,
+        id: ProviderKeyId,
         catalog: &C,
-    ) -> Result<Vec<CatalogModel>, CoreError> {
-        let access = self.manageable_provider(subject, kind).await?;
-        catalog.list_models(&access).await
+    ) -> Result<Result<Vec<CatalogModel>, String>, CoreError> {
+        let access = self.key_access(subject, owner, id).await?;
+        Ok(catalog
+            .list_models(&access)
+            .await
+            .map_err(|error| scrubbed(&error.to_string(), access.secret.expose())))
+    }
+
+    #[transactional(authz)]
+    async fn key_access(
+        &self,
+        subject: Subject,
+        owner: KeyOwner,
+        id: ProviderKeyId,
+    ) -> Result<ProviderAccess, CoreError> {
+        let keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        KeyService::new(keys, authz)
+            .access(&subject, owner, id)
+            .await
     }
 
     pub async fn list_models<C: ModelCatalog>(
@@ -95,7 +172,7 @@ impl MatosUseCase {
         &self,
         subject: Subject,
     ) -> Result<Option<ModelAssignments>, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
+        let provider_repository = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         ProviderService::new(provider_repository, model_assignment_repository, authz)
             .assignments(subject)
             .await
@@ -132,17 +209,105 @@ impl MatosUseCase {
         self.store_assignments(subject, assignments).await
     }
 
-    /// For the worker, which acts for no user: reads the stored key without a
-    /// policy decision. Never reachable from an API handler.
+    /// For the worker, which acts for no user: the organization's first key of
+    /// `kind`, without a policy decision. Never reachable from an API handler.
     pub async fn provider_access(
         &self,
         organization_id: OrganizationId,
         kind: ProviderKind,
     ) -> Result<Option<ProviderAccess>, CoreError> {
         Ok(self
-            .stored_credential(organization_id, kind)
+            .ordered_keys(organization_id, None, kind)
             .await?
-            .map(ProviderAccess::from))
+            .into_iter()
+            .next())
+    }
+
+    /// Keys to try for a call to `model`: the initiator's, then the
+    /// organization's, ordered. `access` is `None` when neither has one.
+    pub async fn model_target(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: Option<&str>,
+        model: ModelRef,
+    ) -> Result<ModelTarget, CoreError> {
+        let mut keys = self
+            .ordered_keys(organization_id, initiated_by, model.provider)
+            .await?
+            .into_iter();
+        Ok(ModelTarget {
+            access: keys.next(),
+            fallbacks: keys.collect(),
+            model,
+        })
+    }
+
+    /// For the credentials proxy, which acts for no user: the keys of `kind` an
+    /// execution started by `initiated_by` may use, in order.
+    pub async fn executor_keys(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: Option<&str>,
+        kind: ProviderKind,
+    ) -> Result<Vec<ProviderAccess>, CoreError> {
+        self.ordered_keys(organization_id, initiated_by, kind).await
+    }
+
+    #[transactional()]
+    pub async fn cool_down_key(
+        &self,
+        organization_id: OrganizationId,
+        key: ProviderKeyId,
+        until: DateTime<Utc>,
+    ) -> Result<(), CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        keys.cool_down(organization_id, key, until).await
+    }
+
+    #[transactional()]
+    pub async fn mark_key_used(
+        &self,
+        organization_id: OrganizationId,
+        key: ProviderKeyId,
+        at: DateTime<Utc>,
+    ) -> Result<(), CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        keys.mark_used(organization_id, key, at).await
+    }
+
+    #[transactional()]
+    async fn ordered_keys(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: Option<&str>,
+        kind: ProviderKind,
+    ) -> Result<Vec<ProviderAccess>, CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        let (member, member_strategy) = match initiated_by {
+            Some(subject) => {
+                let scope = KeyScope::Member {
+                    subject: subject.to_owned(),
+                };
+                (
+                    keys.list(organization_id, &scope, Some(kind)).await?,
+                    keys.strategy(organization_id, &scope, kind).await?,
+                )
+            }
+            None => (Vec::new(), RoutingStrategy::Priority),
+        };
+        let organization = keys
+            .list(organization_id, &KeyScope::Organization, Some(kind))
+            .await?;
+        let organization_strategy = keys
+            .strategy(organization_id, &KeyScope::Organization, kind)
+            .await?;
+        Ok(candidates(
+            member,
+            member_strategy,
+            organization,
+            organization_strategy,
+            Utc::now(),
+        ))
     }
 
     /// For the worker, which acts for no user: the organization's choice, if any.
@@ -155,37 +320,13 @@ impl MatosUseCase {
         model_assignment_repository.get(organization_id).await
     }
 
-    #[transactional()]
-    async fn stored_credential(
-        &self,
-        organization_id: OrganizationId,
-        kind: ProviderKind,
-    ) -> Result<Option<crate::domain::provider::ProviderCredential>, CoreError> {
-        let mut provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
-        provider_repository.find(organization_id, kind).await
-    }
-
-    /// The stored key of a provider, for an admin about to try it. The
-    /// transaction is closed when this returns.
-    #[transactional(model_assignment, authz)]
-    pub async fn manageable_provider(
-        &self,
-        subject: Subject,
-        kind: ProviderKind,
-    ) -> Result<ProviderAccess, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
-        ProviderService::new(provider_repository, model_assignment_repository, authz)
-            .access_to_manage(subject, kind)
-            .await
-    }
-
     #[transactional(model_assignment, authz)]
     async fn accesses(
         &self,
         subject: Subject,
         action: Action,
     ) -> Result<Vec<ProviderAccess>, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
+        let provider_repository = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         ProviderService::new(provider_repository, model_assignment_repository, authz)
             .accesses(subject, action)
             .await
@@ -197,9 +338,28 @@ impl MatosUseCase {
         subject: Subject,
         assignments: ModelAssignments,
     ) -> Result<ModelAssignments, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
+        let provider_repository = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         ProviderService::new(provider_repository, model_assignment_repository, authz)
             .assign(subject, assignments)
             .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failure_message_never_carries_the_key_and_stays_short() {
+        let message = scrubbed(
+            "401 invalid key sk-secret-1234 for sk-secret-1234",
+            "sk-secret-1234",
+        );
+        assert_eq!(message, "401 invalid key *** for ***");
+        assert_eq!(scrubbed("down", ""), "down");
+        assert_eq!(
+            scrubbed(&"x".repeat(500), "k").chars().count(),
+            FAILURE_MAX_CHARS
+        );
     }
 }

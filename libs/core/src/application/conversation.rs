@@ -14,7 +14,7 @@ use crate::{
         execution::{GithubInstallation, ports::GithubInstallationRepository},
         provider::{ModelTarget, service::ProviderService},
     },
-    infrastructure::provider::postgres::PgProviderRepository,
+    infrastructure::provider::postgres::PgProviderKeyRepository,
 };
 
 impl MatosUseCase {
@@ -162,7 +162,7 @@ impl MatosUseCase {
 
     #[transactional(model_assignment, authz)]
     pub async fn captain_target(&self, subject: Subject) -> Result<Option<ModelTarget>, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
+        let provider_repository = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         ProviderService::new(provider_repository, model_assignment_repository, authz)
             .captain_target(subject)
             .await

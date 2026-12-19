@@ -87,6 +87,7 @@ async fn receive(State(fake): State<Fake>, uri: Uri, headers: HeaderMap, body: B
 
 fn access(kind: ProviderKind, secret: &str, base: &str) -> ProviderAccess {
     ProviderAccess {
+        key: None,
         kind,
         secret: SecretToken::new(secret),
         base_url: Some(base.to_owned()),

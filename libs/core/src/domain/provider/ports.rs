@@ -1,29 +1,62 @@
-use matos_common::{CoreError, OrganizationId};
+use chrono::{DateTime, Utc};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId};
 
-use super::{ModelAssignments, ProviderAccess, ProviderCredential, ProviderKind, ProviderSummary};
+use super::{
+    KeyScope, ModelAssignments, ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy,
+};
 
-pub trait ProviderRepository: Send {
-    fn upsert(
-        &mut self,
-        credential: &ProviderCredential,
-    ) -> impl Future<Output = Result<(), CoreError>> + Send;
-
+pub trait ProviderKeyRepository: Send {
     fn list(
         &mut self,
         organization_id: OrganizationId,
-    ) -> impl Future<Output = Result<Vec<ProviderSummary>, CoreError>> + Send;
+        scope: &KeyScope,
+        kind: Option<ProviderKind>,
+    ) -> impl Future<Output = Result<Vec<ProviderKey>, CoreError>> + Send;
 
     fn find(
         &mut self,
         organization_id: OrganizationId,
-        kind: ProviderKind,
-    ) -> impl Future<Output = Result<Option<ProviderCredential>, CoreError>> + Send;
+        id: ProviderKeyId,
+    ) -> impl Future<Output = Result<Option<ProviderKey>, CoreError>> + Send;
+
+    fn insert(&mut self, key: &ProviderKey) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn update(&mut self, key: &ProviderKey) -> impl Future<Output = Result<(), CoreError>> + Send;
 
     fn delete(
         &mut self,
         organization_id: OrganizationId,
-        kind: ProviderKind,
+        id: ProviderKeyId,
     ) -> impl Future<Output = Result<bool, CoreError>> + Send;
+
+    fn strategy(
+        &mut self,
+        organization_id: OrganizationId,
+        scope: &KeyScope,
+        kind: ProviderKind,
+    ) -> impl Future<Output = Result<RoutingStrategy, CoreError>> + Send;
+
+    fn set_strategy(
+        &mut self,
+        organization_id: OrganizationId,
+        scope: &KeyScope,
+        kind: ProviderKind,
+        strategy: RoutingStrategy,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn cool_down(
+        &mut self,
+        organization_id: OrganizationId,
+        id: ProviderKeyId,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn mark_used(
+        &mut self,
+        organization_id: OrganizationId,
+        id: ProviderKeyId,
+        at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
 }
 
 pub trait ModelAssignmentRepository: Send {

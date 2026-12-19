@@ -271,7 +271,7 @@ fn failure(error: &CoreError) -> String {
                 .unwrap_or_default()
         ),
         CoreError::Conflict(message) => message.clone(),
-        CoreError::Database(_) | CoreError::Internal(_) => {
+        CoreError::Database(_) | CoreError::Internal(_) | CoreError::Unavailable { .. } => {
             "erreur interne, l'exécution n'a pas été lancée".into()
         }
     }

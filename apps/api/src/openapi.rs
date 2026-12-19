@@ -93,15 +93,13 @@ use matos_handlers_mcp::{
 use matos_handlers_providers::{
     self as providers,
     dto::{
-        CapabilitiesResponse, HarnessDto, HarnessListResponse, HarnessResponse,
-        ModelAssignmentsDto, ModelAssignmentsResponse, ModelCatalogResponse, ModelRefDto,
-        ModelResponse, PriceResponse, ProviderErrorResponse, ProviderKindDto, ProviderListResponse,
-        ProviderResponse, UserProviderResponse,
+        AddKeyRequest, CapabilitiesResponse, HarnessDto, HarnessListResponse, HarnessResponse,
+        KeyResponse, ModelAssignmentsDto, ModelAssignmentsResponse, ModelCatalogResponse,
+        ModelRefDto, ModelResponse, PreferencesRequest, PreferencesResponse, PriceResponse,
+        ProviderErrorResponse, ProviderGroupResponse, ProviderKindDto, ProviderListResponse,
+        RoutingRequest, RoutingStrategyDto, TestKeyResponse, UpdateKeyRequest,
+        UserProviderGroupResponse, UserProviderListResponse,
     },
-    put_provider::PutProviderRequest,
-    put_user_provider::PutUserProviderRequest,
-    test_provider::TestProviderResponse,
-    test_user_provider::TestUserProviderResponse,
 };
 use matos_handlers_routines::{
     self as routines,
@@ -267,17 +265,22 @@ use utoipa::{
         transcriptions::create_transcription::handler,
         transcriptions::read_document::handler,
         providers::list_providers::handler,
-        providers::put_provider::handler,
-        providers::delete_provider::handler,
-        providers::test_provider::handler,
+        providers::add_provider_key::handler,
+        providers::update_provider_key::handler,
+        providers::delete_provider_key::handler,
+        providers::test_provider_key::handler,
+        providers::put_provider_routing::handler,
         providers::list_models::handler,
         providers::list_harnesses::handler,
         providers::get_assignments::handler,
         providers::put_assignments::handler,
         providers::list_user_providers::handler,
-        providers::put_user_provider::handler,
-        providers::delete_user_provider::handler,
-        providers::test_user_provider::handler,
+        providers::add_user_provider_key::handler,
+        providers::update_user_provider_key::handler,
+        providers::delete_user_provider_key::handler,
+        providers::test_user_provider_key::handler,
+        providers::put_user_provider_routing::handler,
+        providers::put_user_provider_preferences::handler,
         integrations::get_integration::handler,
         integrations::disconnect::handler,
         integrations::install_url::handler,
@@ -450,13 +453,18 @@ use utoipa::{
         ReadDocumentRequest,
         DocumentTextResponse,
         ProviderKindDto,
-        ProviderResponse,
+        ProviderGroupResponse,
         ProviderListResponse,
-        PutProviderRequest,
-        PutUserProviderRequest,
-        UserProviderResponse,
-        TestUserProviderResponse,
-        TestProviderResponse,
+        UserProviderGroupResponse,
+        UserProviderListResponse,
+        KeyResponse,
+        AddKeyRequest,
+        UpdateKeyRequest,
+        RoutingRequest,
+        RoutingStrategyDto,
+        PreferencesRequest,
+        PreferencesResponse,
+        TestKeyResponse,
         ModelResponse,
         CapabilitiesResponse,
         PriceResponse,
@@ -871,23 +879,29 @@ mod tests {
         let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
         let paths = &spec["paths"];
         assert!(paths["/api/v1/providers"]["get"].is_object());
-        assert!(paths["/api/v1/providers/{kind}"]["put"].is_object());
-        assert!(paths["/api/v1/providers/{kind}"]["delete"].is_object());
-        assert!(paths["/api/v1/providers/{kind}/test"]["post"].is_object());
+        assert!(paths["/api/v1/providers/{kind}/keys"]["post"].is_object());
+        assert!(paths["/api/v1/providers/keys/{key_id}"]["patch"].is_object());
+        assert!(paths["/api/v1/providers/keys/{key_id}"]["delete"].is_object());
+        assert!(paths["/api/v1/providers/keys/{key_id}/test"]["post"].is_object());
+        assert!(paths["/api/v1/providers/{kind}/routing"]["put"].is_object());
         assert!(paths["/api/v1/models"]["get"].is_object());
         assert!(paths["/api/v1/model-assignments"]["get"].is_object());
         assert!(paths["/api/v1/model-assignments"]["put"].is_object());
         assert!(paths["/api/v1/me/providers"]["get"].is_object());
-        assert!(paths["/api/v1/me/providers/{kind}"]["put"].is_object());
-        assert!(paths["/api/v1/me/providers/{kind}"]["delete"].is_object());
-        assert!(paths["/api/v1/me/providers/{kind}/test"]["post"].is_object());
-        let mine = &spec["components"]["schemas"]["UserProviderResponse"]["properties"];
-        assert!(mine.get("api_key").is_none());
-        assert!(mine["preview"].is_object());
+        assert!(paths["/api/v1/me/providers/{kind}/keys"]["post"].is_object());
+        assert!(paths["/api/v1/me/providers/keys/{key_id}"]["patch"].is_object());
+        assert!(paths["/api/v1/me/providers/keys/{key_id}"]["delete"].is_object());
+        assert!(paths["/api/v1/me/providers/keys/{key_id}/test"]["post"].is_object());
+        assert!(paths["/api/v1/me/providers/{kind}/routing"]["put"].is_object());
+        assert!(paths["/api/v1/me/providers/{kind}/preferences"]["put"].is_object());
+        let mine = &spec["components"]["schemas"]["UserProviderGroupResponse"]["properties"];
         assert!(mine["is_default"].is_object());
-        let provider = &spec["components"]["schemas"]["ProviderResponse"]["properties"];
-        assert!(provider.get("api_key").is_none());
-        assert!(provider["preview"].is_object());
+        assert!(mine["keys"].is_object());
+        let key = &spec["components"]["schemas"]["KeyResponse"]["properties"];
+        assert!(key.get("api_key").is_none());
+        assert!(key.get("secret").is_none());
+        assert!(key["preview"].is_object());
+        assert!(key["priority"].is_object());
     }
 
     #[test]

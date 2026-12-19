@@ -436,11 +436,15 @@ async fn world(options: Options, oauth: &OAuth) -> Option<World> {
         )
         .await
         .unwrap();
+    let mut own_key = None;
     if !options.without_own_provider {
-        usecase
-            .put_user_provider(own_provider(organization_id))
-            .await
-            .unwrap();
+        own_key = Some(
+            usecase
+                .put_user_provider(own_provider(organization_id))
+                .await
+                .unwrap()
+                .id,
+        );
     }
     if options.other_users_provider {
         let mut other = own_provider(organization_id);
@@ -478,7 +482,11 @@ async fn world(options: Options, oauth: &OAuth) -> Option<World> {
     };
     if options.revoke_own_provider {
         usecase
-            .delete_user_provider(human(organization_id), ProviderKind::OpenAiCompatible)
+            .delete_provider_key(
+                human(organization_id),
+                matos_core::domain::provider::keys::KeyOwner::Member,
+                own_key.unwrap(),
+            )
             .await
             .unwrap();
     }

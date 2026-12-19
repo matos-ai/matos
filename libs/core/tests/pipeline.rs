@@ -1077,7 +1077,7 @@ async fn a_run_with_claude_models_gets_the_key_of_its_organization() {
         return;
     };
     let usecase = usecase.with_secrets_cipher(SecretCipher::new(&[7u8; 32]).unwrap());
-    usecase
+    let stored = usecase
         .put_provider(PutProvider {
             subject: Subject {
                 id: "admin".into(),
@@ -1107,6 +1107,7 @@ async fn a_run_with_claude_models_gets_the_key_of_its_organization() {
 
     assert_eq!(status(&pool, submitted.run_id.0).await, "succeeded");
     let access = ProviderAccess {
+        key: Some(stored.id),
         kind: ProviderKind::Anthropic,
         secret: SecretToken::new("sk-ant-test-1234"),
         base_url: None,

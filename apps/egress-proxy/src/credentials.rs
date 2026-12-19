@@ -80,9 +80,11 @@ impl Credentials for Live {
     ) -> Result<Option<SecretToken>, CredentialsError> {
         Ok(self
             .usecase
-            .executor_access(organization_id, initiated_by, provider)
+            .executor_keys(organization_id, initiated_by, provider)
             .await
             .map_err(CredentialsError::from_display)?
+            .into_iter()
+            .next()
             .map(|access| access.secret))
     }
 

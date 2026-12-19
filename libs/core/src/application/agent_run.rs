@@ -39,15 +39,14 @@ use crate::{
         },
         member::ports::MemberRepository,
         provider::{
-            ModelRef, ProviderKind,
-            ports::{ModelAssignmentRepository, ProviderRepository},
+            KeyScope, ModelRef, ProviderKind,
+            ports::{ModelAssignmentRepository, ProviderKeyRepository},
         },
         run::{
             Run, RunSubject, StepKind,
             ports::{RunRepository, StepRepository},
         },
         skill::{Skill, ports::SkillRepository},
-        user_provider::ports::UserProviderRepository,
     },
     infrastructure::{
         agent_identity::postgres::PgAgentIdentityRepository,
@@ -59,9 +58,8 @@ use crate::{
         execution::postgres::{PgGithubInstallationRepository, executor_status_in},
         mcp::postgres::PgMcpConnectionRepository,
         postgres::SharedTx,
-        provider::postgres::PgProviderRepository,
+        provider::postgres::PgProviderKeyRepository,
         run::postgres::PgRunRepository,
-        user_provider::postgres::PgUserProviderRepository,
     },
 };
 
@@ -369,14 +367,17 @@ impl MatosUseCase {
         {
             return Err(CoreError::Conflict("the card's agent changed".into()));
         }
-        let own = PgUserProviderRepository::new(&tx, self.secrets.as_deref())
-            .list(organization_id, &subject.id)
-            .await?;
-        if own.is_empty()
-            && PgProviderRepository::new(&tx, self.secrets.as_deref())
-                .list(organization_id)
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        let member = KeyScope::Member {
+            subject: subject.id.clone(),
+        };
+        let own = keys.list(organization_id, &member, None).await?;
+        if own.iter().all(|key| !key.enabled)
+            && keys
+                .list(organization_id, &KeyScope::Organization, None)
                 .await?
-                .is_empty()
+                .iter()
+                .all(|key| !key.enabled)
         {
             return Ok(Err(AgentRunRefusal::NoProvider));
         }
@@ -725,15 +726,17 @@ impl MatosUseCase {
         // no harness accepts runs there.
         let needed =
             harness_of_agent(&agent.model).map_or(ProviderKind::Anthropic, Harness::provider);
-        let own = PgUserProviderRepository::new(tx, self.secrets.as_deref())
-            .list(organization_id, &subject.id)
-            .await?;
-        let connected = own.iter().any(|summary| summary.kind == needed)
-            || PgProviderRepository::new(tx, self.secrets.as_deref())
-                .list(organization_id)
+        let mut keys = PgProviderKeyRepository::new(tx, self.secrets.as_deref());
+        let member = KeyScope::Member {
+            subject: subject.id.clone(),
+        };
+        let own = keys.list(organization_id, &member, Some(needed)).await?;
+        let connected = own.iter().any(|key| key.enabled)
+            || keys
+                .list(organization_id, &KeyScope::Organization, Some(needed))
                 .await?
                 .iter()
-                .any(|summary| summary.kind == needed);
+                .any(|key| key.enabled);
         if !connected {
             return Ok(Err(AgentRunRefusal::NoProvider));
         }

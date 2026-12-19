@@ -1308,13 +1308,13 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         let run = &context.run;
         let user_default = match self
             .usecase
-            .user_credentials_of(run.organization_id, &run.initiated_by)
+            .user_preferences_of(run.organization_id, &run.initiated_by)
             .await
         {
-            Ok(credentials) => credentials
+            Ok(preferences) => preferences
                 .into_iter()
-                .find(|credential| credential.kind == harness.provider())
-                .map(|credential| credential.default_model),
+                .find(|preference| preference.kind == harness.provider())
+                .map(|preference| preference.default_model),
             Err(error @ CoreError::Database(_)) => return Err(error),
             Err(error) => {
                 tracing::warn!(run_id = %run.id, %error, "the initiator's keys are unreadable, their default model is ignored");

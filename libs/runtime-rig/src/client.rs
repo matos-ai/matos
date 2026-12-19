@@ -305,10 +305,12 @@ mod tests {
                 model: "m".into(),
             },
             access: Some(ProviderAccess {
+                key: None,
                 kind,
                 secret: SecretToken::new(secret),
                 base_url: base_url.map(str::to_owned),
             }),
+            fallbacks: Vec::new(),
         }
     }
 
@@ -371,7 +373,8 @@ mod tests {
                         provider: ProviderKind::OpenAi,
                         model: "m".into()
                     },
-                    access: None
+                    access: None,
+                    fallbacks: Vec::new(),
                 })
                 .is_err()
         );
@@ -406,6 +409,7 @@ mod tests {
     #[test]
     fn the_cache_key_never_shows_the_secret() {
         let access = ProviderAccess {
+            key: None,
             kind: ProviderKind::Anthropic,
             secret: SecretToken::new("sk-ant-very-secret"),
             base_url: None,
@@ -429,6 +433,7 @@ mod tests {
                 model: "qwen".into(),
             },
             access: None,
+            fallbacks: Vec::new(),
         };
         let resolved = clients.resolve(&local).unwrap();
         assert_eq!(resolved.provider, "openai");
@@ -439,6 +444,7 @@ mod tests {
                 model: "claude-haiku-5-5".into(),
             },
             access: None,
+            fallbacks: Vec::new(),
         };
         assert!(matches!(
             clients.resolve(&anthropic),
