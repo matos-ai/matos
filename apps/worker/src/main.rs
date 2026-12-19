@@ -1,3 +1,4 @@
+mod approvals;
 mod attachments;
 mod budgets;
 mod dispatch;
@@ -46,8 +47,8 @@ use matos_vector_lancedb::LanceVectorStore;
 use tokio::sync::watch;
 
 use crate::{
-    attachments::AttachmentSweeper, budgets::BudgetSweeper, dispatch::Dispatcher,
-    identities::IdentitySweeper, inbox::InboxProjector, indexer::CardIndexer,
+    approvals::ApprovalSweeper, attachments::AttachmentSweeper, budgets::BudgetSweeper,
+    dispatch::Dispatcher, identities::IdentitySweeper, inbox::InboxProjector, indexer::CardIndexer,
     orchestrator::Orchestrator, receipts::ReceiptSweeper, scheduler::RoutineScheduler,
 };
 
@@ -285,6 +286,7 @@ async fn main() -> anyhow::Result<()> {
     let inbox = InboxProjector::new(usecase.clone());
     let receipts = ReceiptSweeper::new(usecase.clone());
     let budget_sweeper = BudgetSweeper::new(usecase.clone());
+    let approval_sweeper = ApprovalSweeper::new(usecase.clone());
     let attachment_sweep = usecase
         .attachments_enabled()
         .then(|| AttachmentSweeper::new(usecase.clone()));
@@ -322,7 +324,7 @@ async fn main() -> anyhow::Result<()> {
     let relay = OutboxRelay::new(pool, bus, OutboxRelayConfig::default());
     let mut relay_stop = stopped.clone();
     let identities_stopped = stopped.clone();
-    let (relayed, orchestrated, (), (), (), (), (), (), (), ()) = tokio::join!(
+    let (relayed, orchestrated, (), (), (), (), (), (), (), (), ()) = tokio::join!(
         relay.run(async move {
             let _ = relay_stop.wait_for(|stop| *stop).await;
         }),
@@ -337,6 +339,7 @@ async fn main() -> anyhow::Result<()> {
         inbox.run(stopped.clone()),
         receipts.run(stopped.clone()),
         budget_sweeper.run(stopped.clone()),
+        approval_sweeper.run(stopped.clone()),
         async move {
             if let Some(sweeper) = attachment_sweep {
                 sweeper.run(stopped).await;

@@ -12,7 +12,7 @@ use matos_core::{
     domain::{
         agent::{SecretToken, Usage},
         agent_task::{AgentRunError, AgentRunRefusal, ports::TaskRuntime},
-        approval::Verdict,
+        approval::{Approval, Verdict, envelope::ToolPattern, service::NewEnvelope},
         attachment::{MediaType, Upload},
         authorization::Subject,
         budget::{BudgetSettings, Limit, prices::PriceBook},
@@ -2606,4 +2606,210 @@ async fn a_run_over_the_budget_pauses_without_calling_the_model_and_resumes_afte
     .await
     .unwrap();
     assert_eq!(held, 0, "the recorded step released its hold");
+}
+
+fn envelope_for(world: &World, max_calls: i32, tools: &[&str]) -> NewEnvelope {
+    NewEnvelope {
+        agent_id: world.card.attributes.assignee_agent_id.unwrap(),
+        member: None,
+        tools: tools
+            .iter()
+            .map(|tool| ToolPattern::try_from((*tool).to_owned()).unwrap())
+            .collect(),
+        max_calls,
+        expires_at: Utc::now() + Duration::hours(1),
+    }
+}
+
+async fn limit_autonomy(world: &World, autonomy: &str) {
+    world
+        .usecase
+        .update_crew_agent(
+            Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
+            world.card.attributes.assignee_agent_id.unwrap(),
+            UpdateAgent {
+                config: Some(json!({"autonomy": autonomy})),
+                ..UpdateAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn spec_env_1_a_pre_approval_lets_the_next_calls_through_and_the_one_after_waits() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let envelope = world
+        .usecase
+        .create_approval_envelope(
+            human(world.organization_id),
+            envelope_for(&world, 2, &["mestier__create_order"]),
+        )
+        .await
+        .unwrap();
+    let gateway = Gateway::default();
+    let script = script(
+        vec![
+            ("mestier__create_order", json!({"q": "1"})),
+            ("mestier__create_order", json!({"q": "2"})),
+            ("mestier__create_order", json!({"q": "3"})),
+        ],
+        "Deux commandes passées, une en attente.",
+    );
+
+    pipeline(&world, &script, &oauth, &gateway)
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    let called: Vec<Value> = gateway.calls().into_iter().map(|call| call.3).collect();
+    assert_eq!(called, [json!({"q": "1"}), json!({"q": "2"})]);
+    let answers = script.seen.answers.lock().unwrap().clone();
+    assert_eq!(
+        answers
+            .iter()
+            .map(|answer| answer.succeeded)
+            .collect::<Vec<_>>(),
+        [true, true, false]
+    );
+    assert!(answers[2].text.contains("approval request"));
+    let filed: Vec<(String, Option<String>, Value)> = sqlx::query_as(
+        "SELECT status, decided_by, detail FROM approvals WHERE run_id = $1 ORDER BY created_at, id",
+    )
+    .bind(world.run_id.0)
+    .fetch_all(&world.pool)
+    .await
+    .unwrap();
+    let decider = format!("envelope:{}", envelope.id);
+    assert_eq!(filed.len(), 3);
+    assert_eq!(filed[0].0, "approved");
+    assert_eq!(filed[0].1.as_deref(), Some(decider.as_str()));
+    assert_eq!(filed[1].1.as_deref(), Some(decider.as_str()));
+    assert_eq!(
+        (filed[2].0.as_str(), filed[2].1.as_deref()),
+        ("pending", None)
+    );
+    assert_eq!(filed[2].2["arguments"], json!({"q": "3"}));
+    let used: i32 = sqlx::query_scalar("SELECT used_calls FROM approval_envelopes WHERE id = $1")
+        .bind(envelope.id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(used, 2);
+}
+
+#[tokio::test]
+async fn a_pre_approval_for_other_tools_does_not_cover_the_call() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    world
+        .usecase
+        .create_approval_envelope(
+            human(world.organization_id),
+            envelope_for(&world, 5, &["mestier__delete_*"]),
+        )
+        .await
+        .unwrap();
+    let gateway = Gateway::default();
+    let script = script(
+        vec![("mestier__create_order", json!({"q": "1"}))],
+        "En attente.",
+    );
+
+    pipeline(&world, &script, &oauth, &gateway)
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    assert!(gateway.calls().is_empty());
+    let filed = approvals_of(&world, world.run_id).await;
+    assert_eq!(filed.len(), 1);
+    assert_eq!(filed[0].1, "pending");
+}
+
+#[tokio::test]
+async fn spec_env_8_a_read_only_agent_writes_nothing_even_with_a_pre_approval() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let envelope = world
+        .usecase
+        .create_approval_envelope(
+            human(world.organization_id),
+            envelope_for(&world, 5, &["mestier__create_order"]),
+        )
+        .await
+        .unwrap();
+    let agent = (world.card.attributes.assignee_agent_id.unwrap(), "Darnold");
+    let pending = world
+        .usecase
+        .request_approval(Approval::tool_call(
+            world.organization_id,
+            agent,
+            world.card.id,
+            world.run_id,
+            "mestier__create_order",
+            &json!({"q": "avant le plafond"}),
+            Utc::now(),
+        ))
+        .await
+        .unwrap();
+    limit_autonomy(&world, "read_only").await;
+    let gateway = Gateway::default();
+    let script = script(
+        vec![("mestier__create_order", json!({"q": "1"}))],
+        "Lecture seule.",
+    );
+
+    pipeline(&world, &script, &oauth, &gateway)
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    assert!(gateway.calls().is_empty());
+    let answers = script.seen.answers.lock().unwrap().clone();
+    assert!(!answers[0].succeeded);
+    assert!(answers[0].text.contains("limited this agent to reading"));
+    let used: i32 = sqlx::query_scalar("SELECT used_calls FROM approval_envelopes WHERE id = $1")
+        .bind(envelope.id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(used, 0);
+    let filed = approvals_of(&world, world.run_id).await;
+    assert_eq!(filed.len(), 1);
+    assert_eq!(filed[0].0, pending.id.0);
+
+    let decided = world
+        .usecase
+        .decide_approval(
+            decider(world.organization_id),
+            pending.id,
+            Verdict::Approve,
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(
+        decided.approval.status,
+        matos_core::domain::approval::ApprovalStatus::Approved
+    );
+    assert_eq!(decided.approval.resumed_run_id, None);
+    assert!(decided.resume_error.unwrap().contains("lecture seule"));
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE card_id = $1")
+        .bind(world.card.id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(runs, 1);
 }

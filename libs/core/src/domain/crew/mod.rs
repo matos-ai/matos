@@ -59,6 +59,16 @@ impl CrewAgent {
             .clamp(1, MAX_DELEGATION_PARALLEL)
     }
 
+    pub fn autonomy(&self) -> Autonomy {
+        match self.config.as_map().get(AUTONOMY_KEY) {
+            None => Autonomy::default(),
+            Some(value) => value
+                .as_str()
+                .and_then(|text| Autonomy::try_from(text).ok())
+                .unwrap_or(Autonomy::ReadOnly),
+        }
+    }
+
     fn config_count(&self, key: &str) -> Option<usize> {
         self.config.as_map().get(key).and_then(count_of)
     }
@@ -235,6 +245,48 @@ impl TryFrom<Vec<String>> for RepositoryGrants {
     }
 }
 
+/// How far an admin lets an agent act on its own.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Autonomy {
+    /// No write, even approved.
+    ReadOnly,
+    /// Every write goes through an approval or a pre-approval.
+    Ask,
+    /// A run may receive `allow_writes`.
+    #[default]
+    Auto,
+}
+
+impl Autonomy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::ReadOnly => "read_only",
+            Self::Ask => "ask",
+            Self::Auto => "auto",
+        }
+    }
+
+    pub fn permits_approved_writes(self) -> bool {
+        self != Self::ReadOnly
+    }
+}
+
+impl TryFrom<&str> for Autonomy {
+    type Error = CoreError;
+
+    fn try_from(value: &str) -> Result<Self, Self::Error> {
+        match value {
+            "read_only" => Ok(Self::ReadOnly),
+            "ask" => Ok(Self::Ask),
+            "auto" => Ok(Self::Auto),
+            other => Err(CoreError::Invalid(format!(
+                "autonomy is read_only, ask or auto, not {other}"
+            ))),
+        }
+    }
+}
+
+const AUTONOMY_KEY: &str = "autonomy";
 pub const MAX_DELEGATION_DEPTH: usize = 3;
 pub const MAX_DELEGATION_PARALLEL: usize = 10;
 const DELEGATION_DEPTH_KEY: &str = "dDepth";
@@ -285,6 +337,12 @@ impl TryFrom<Value> for AgentConfig {
                 "the config exceeds {} bytes",
                 Self::MAX_BYTES
             )));
+        }
+        if let Some(value) = map.get(AUTONOMY_KEY) {
+            value
+                .as_str()
+                .ok_or_else(|| CoreError::Invalid("autonomy is a string".into()))
+                .and_then(Autonomy::try_from)?;
         }
         for (key, max) in BOUNDED_COUNTS {
             let within = map.get(key).is_none_or(|value| {
@@ -518,6 +576,34 @@ pub(crate) mod tests {
         ] {
             assert!(AgentConfig::try_from(refused.clone()).is_err(), "{refused}");
         }
+    }
+
+    #[test]
+    fn the_autonomy_defaults_to_auto_and_an_unreadable_one_reads_as_read_only() {
+        let mut lead = agent(OrganizationId::new(), "lead");
+        assert_eq!(lead.autonomy(), Autonomy::Auto);
+        for (stored, expected) in [
+            ("read_only", Autonomy::ReadOnly),
+            ("ask", Autonomy::Ask),
+            ("auto", Autonomy::Auto),
+        ] {
+            lead.config = AgentConfig::try_from(serde_json::json!({"autonomy": stored})).unwrap();
+            assert_eq!(lead.autonomy(), expected);
+        }
+        let Value::Object(map) = serde_json::json!({"autonomy": "Free"}) else {
+            unreachable!()
+        };
+        lead.config = AgentConfig(map);
+        assert_eq!(lead.autonomy(), Autonomy::ReadOnly);
+        for refused in [
+            serde_json::json!({"autonomy": "Free"}),
+            serde_json::json!({"autonomy": 1}),
+            serde_json::json!({"autonomy": null}),
+        ] {
+            assert!(AgentConfig::try_from(refused.clone()).is_err(), "{refused}");
+        }
+        assert!(!Autonomy::ReadOnly.permits_approved_writes());
+        assert!(Autonomy::Ask.permits_approved_writes());
     }
 
     #[test]

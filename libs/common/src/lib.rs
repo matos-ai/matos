@@ -104,6 +104,7 @@ id!(AgentId);
 id!(McpConnectorId);
 id!(SkillId);
 id!(ApprovalId);
+id!(ApprovalEnvelopeId);
 id!(SourceId);
 id!(SourceEventId);
 id!(RoutineId);

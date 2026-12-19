@@ -1,11 +1,13 @@
+pub mod envelope;
 pub mod ports;
 pub mod service;
 
 use aws_lc_rs::digest;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use matos_common::{AgentId, ApprovalId, CardId, CoreError, OrganizationId, RunId};
 use serde_json::{Value, json};
 
+use self::envelope::OnApprove;
 use crate::domain::card::bounded_text;
 
 /// A decision an agent, or the system, asks a member to take.
@@ -25,6 +27,8 @@ pub struct Approval {
     pub decided_at: Option<DateTime<Utc>>,
     pub decision_note: Option<String>,
     pub created_at: DateTime<Utc>,
+    /// When a pending approval stops waiting and becomes `expired`.
+    pub expires_at: DateTime<Utc>,
     /// SHA-256 of the canonical JSON of the real (unmasked) tool arguments;
     /// what a grant and the dedupe compare, the masked detail being for display.
     pub arguments_hash: Option<String>,
@@ -151,6 +155,10 @@ pub enum Verdict {
     Reject,
 }
 
+pub fn pending_ttl() -> Duration {
+    Duration::days(7)
+}
+
 pub const TITLE_MAX_CHARS: usize = 300;
 pub const NOTE_MAX_CHARS: usize = 2_000;
 pub const DETAIL_MAX_BYTES: usize = 64 * 1024;
@@ -191,6 +199,7 @@ impl Approval {
             decided_at: None,
             decision_note: None,
             created_at: now,
+            expires_at: now + pending_ttl(),
             arguments_hash: Some(arguments_hash(arguments)),
             resumed_run_id: None,
         }
@@ -242,6 +251,7 @@ impl Approval {
             decided_at: None,
             decision_note: None,
             created_at: now,
+            expires_at: now + pending_ttl(),
             arguments_hash: None,
             resumed_run_id: None,
         }
@@ -273,6 +283,16 @@ impl Approval {
         match self.kind {
             ApprovalKind::ToolCall => self.detail["tool"].as_str(),
             ApprovalKind::AgentAction | ApprovalKind::RepositoryChange => None,
+        }
+    }
+
+    pub fn on_approve(&self) -> OnApprove {
+        match self.kind {
+            ApprovalKind::ToolCall if self.card_id.is_some() && self.run_id.is_some() => {
+                OnApprove::ResumeRun
+            }
+            ApprovalKind::RepositoryChange => OnApprove::ApplyPlan,
+            ApprovalKind::ToolCall | ApprovalKind::AgentAction => OnApprove::RecordOnly,
         }
     }
 
@@ -320,6 +340,9 @@ impl Approval {
                 "the approval is already {}",
                 self.status.as_str()
             )));
+        }
+        if now >= self.expires_at {
+            return Err(CoreError::Conflict("the approval has expired".into()));
         }
         let note = match note.map(|note| note.trim().to_owned()) {
             Some(note) if !note.is_empty() => {
@@ -482,6 +505,45 @@ mod tests {
         assert_eq!(approval.decision_note.as_deref(), Some("non"));
         let again = approval.decide(Verdict::Approve, "user-2".into(), None, now);
         assert!(matches!(again, Err(CoreError::Conflict(_))));
+    }
+
+    #[test]
+    fn a_pending_approval_waits_seven_days_and_is_not_decided_after() {
+        let now = Utc::now();
+        let mut approval = pending();
+        approval.created_at = now;
+        approval.expires_at = now + pending_ttl();
+        assert_eq!(pending_ttl(), Duration::days(7));
+        let late = now + pending_ttl() + Duration::minutes(1);
+        let error = approval.decide(Verdict::Approve, "user-1".into(), None, late);
+        assert!(matches!(error, Err(CoreError::Conflict(_))));
+        assert_eq!(approval.status, ApprovalStatus::Pending);
+        let early = now + Duration::days(6);
+        assert!(
+            approval
+                .decide(Verdict::Approve, "user-1".into(), None, early)
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn what_approving_does_follows_the_kind_and_what_it_points_to() {
+        let mut call = pending();
+        assert_eq!(call.on_approve(), OnApprove::ResumeRun);
+        call.run_id = None;
+        assert_eq!(call.on_approve(), OnApprove::RecordOnly);
+        let plan = Approval::repository_change(
+            OrganizationId::new(),
+            (AgentId::new(), "Dev"),
+            CardId::new(),
+            RunId::new(),
+            &change("- x"),
+            Utc::now(),
+        );
+        assert_eq!(plan.on_approve(), OnApprove::ApplyPlan);
+        let mut action = pending();
+        action.kind = ApprovalKind::AgentAction;
+        assert_eq!(action.on_approve(), OnApprove::RecordOnly);
     }
 
     #[test]

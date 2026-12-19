@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use axum::{Extension, Router};
-use chrono::Utc;
+use chrono::{Duration, Utc};
 use matos_auth::{AcceptedClients, Actor, FerrisKeyVerifier, Identity};
 use matos_common::{AgentId, ApprovalId, CardId, CoreError, OrganizationId, RunId};
 use matos_core::{
@@ -11,6 +11,7 @@ use matos_core::{
         approval::{Approval, ApprovalKind, ApprovalStatus, Verdict},
         authorization::Subject,
         card::service::CreateCard,
+        crew::service::CreateAgent,
     },
     infrastructure::postgres,
 };
@@ -61,12 +62,24 @@ async fn organization(pool: &PgPool) -> Organization {
 }
 
 async fn fixture(actor: Option<&str>) -> Option<Fixture> {
+    fixture_as(actor, "user-1", &[], None).await
+}
+
+async fn fixture_as(
+    actor: Option<&str>,
+    subject: &str,
+    roles: &[&str],
+    shared: Option<&Fixture>,
+) -> Option<Fixture> {
     let Some(url) = database_url() else {
         eprintln!("skipped: DATABASE_URL is unset");
         return None;
     };
     let pool = postgres::connect(&url, 3).await.unwrap();
-    let organization = organization(&pool).await;
+    let organization = match shared {
+        Some(other) => other.organization.clone(),
+        None => organization(&pool).await,
+    };
     let usecase = MatosUseCase::with_test_policies(pool.clone());
     let state = AppState {
         usecase: usecase.clone(),
@@ -75,7 +88,7 @@ async fn fixture(actor: Option<&str>) -> Option<Fixture> {
     };
     let caller = Caller {
         identity: Identity {
-            subject: "user-1".into(),
+            subject: subject.into(),
             issuer: organization.issuer_url.clone(),
             client_id: "matos-console".into(),
             username: None,
@@ -86,7 +99,7 @@ async fn fixture(actor: Option<&str>) -> Option<Fixture> {
                 client_id: Some(client_id.to_owned()),
                 act: None,
             }),
-            roles: vec![],
+            roles: roles.iter().map(|role| (*role).to_owned()).collect(),
         },
         organization: organization.clone(),
         token: SecretToken::new("user-token"),
@@ -144,6 +157,7 @@ impl Fixture {
                 decided_at: None,
                 decision_note: None,
                 created_at: Utc::now(),
+                expires_at: Utc::now() + Duration::days(7),
                 arguments_hash: None,
                 resumed_run_id: None,
             })
@@ -446,4 +460,271 @@ async fn deciding_a_tool_call_says_whether_a_run_resumed_it() {
         .await;
     assert_eq!(body["resume_error"], Value::Null);
     assert_eq!(body["resumed_run_id"], Value::Null);
+}
+
+async fn shown(fixture: &Fixture, id: ApprovalId) -> Value {
+    fixture.get(&format!("/api/v1/approvals/{id}")).await.1
+}
+
+fn member(fixture: &Fixture, id: &str, is_admin: bool) -> Subject {
+    Subject {
+        id: id.into(),
+        organization_id: fixture.organization.id,
+        actor: None,
+        is_admin,
+    }
+}
+
+async fn agent(fixture: &Fixture) -> AgentId {
+    fixture
+        .usecase
+        .create_crew_agent(
+            member(fixture, "admin-1", true),
+            CreateAgent {
+                slug: "darnold".into(),
+                name: "Darnold".into(),
+                role: String::new(),
+                description: String::new(),
+                model: String::new(),
+                hue: 0,
+                reports_to: None,
+                instructions: "Tu aides.".into(),
+                connector_grants: vec![],
+                repository_grants: vec![],
+            },
+        )
+        .await
+        .unwrap()
+        .id
+}
+
+fn envelope_body(agent_id: AgentId, member_id: Option<&str>) -> Value {
+    json!({
+        "agent_id": agent_id,
+        "tools": ["mestier__create_order", "gh__*"],
+        "max_calls": 2,
+        "expires_in_minutes": 60,
+        "member_id": member_id,
+    })
+}
+
+#[tokio::test]
+async fn spec_env_4_the_api_lets_a_member_pre_approve_their_own_runs_and_an_admin_anyones() {
+    let Some(member_side) = fixture(None).await else {
+        return;
+    };
+    let Some(admin_side) = fixture_as(None, "admin-1", &["matos-admin"], Some(&member_side)).await
+    else {
+        return;
+    };
+    let agent_id = agent(&member_side).await;
+
+    let (status, own) = member_side
+        .post("/api/v1/approval-envelopes", envelope_body(agent_id, None))
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{own}");
+    assert_eq!(own["member_id"], "user-1");
+    assert_eq!(own["status"], "active");
+    assert_eq!(own["max_calls"], 2);
+    assert_eq!(own["used_calls"], 0);
+    assert_eq!(own["tools"], json!(["mestier__create_order", "gh__*"]));
+    assert_eq!(own["created_by"], "user-1");
+    assert!(own["expires_at"].is_string());
+
+    let (status, refused) = member_side
+        .post(
+            "/api/v1/approval-envelopes",
+            envelope_body(agent_id, Some("user-2")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "{refused}");
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM authorization_decisions WHERE organization_id = $1 \
+         AND action = 'approval.envelope.manage' AND subject = 'user-1' AND NOT allowed",
+    )
+    .bind(member_side.organization.id.0)
+    .fetch_one(&member_side.pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+
+    let (status, others) = admin_side
+        .post(
+            "/api/v1/approval-envelopes",
+            envelope_body(agent_id, Some("user-2")),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{others}");
+    assert_eq!(others["member_id"], "user-2");
+    assert_eq!(others["created_by"], "admin-1");
+
+    let (status, listed) = member_side.get("/api/v1/approval-envelopes").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed["items"].as_array().unwrap().len(), 2);
+
+    let others_path = format!(
+        "/api/v1/approval-envelopes/{}",
+        others["id"].as_str().unwrap()
+    );
+    let (status, _) = member_side.call(Method::DELETE, &others_path, None).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let own_path = format!("/api/v1/approval-envelopes/{}", own["id"].as_str().unwrap());
+    let (status, _) = member_side.call(Method::DELETE, &own_path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = member_side.call(Method::DELETE, &own_path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = admin_side.call(Method::DELETE, &others_path, None).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let unknown = format!("/api/v1/approval-envelopes/{}", Uuid::now_v7());
+    let (status, _) = member_side.call(Method::DELETE, &unknown, None).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    let (_, active) = member_side.get("/api/v1/approval-envelopes").await;
+    assert!(active["items"].as_array().unwrap().is_empty());
+    let (_, everything) = member_side
+        .get("/api/v1/approval-envelopes?include_inactive=true")
+        .await;
+    let statuses: Vec<&str> = everything["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["status"].as_str().unwrap())
+        .collect();
+    assert_eq!(statuses, ["revoked", "revoked"]);
+}
+
+#[tokio::test]
+async fn the_api_refuses_a_malformed_pre_approval_and_an_agent_caller() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let agent_id = agent(&fixture).await;
+    let with = |change: fn(&mut Value)| {
+        let mut body = envelope_body(agent_id, None);
+        change(&mut body);
+        body
+    };
+    let refused: [Value; 6] = [
+        with(|body| body["max_calls"] = json!(0)),
+        with(|body| body["max_calls"] = json!(101)),
+        with(|body| body["expires_in_minutes"] = json!(1441)),
+        with(|body| body["expires_in_minutes"] = json!(0)),
+        with(|body| body["tools"] = json!([])),
+        with(|body| body["tools"] = json!(["*"])),
+    ];
+    for body in refused {
+        let (status, answer) = fixture
+            .post("/api/v1/approval-envelopes", body.clone())
+            .await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{body} {answer}");
+    }
+    let (status, _) = fixture
+        .post(
+            "/api/v1/approval-envelopes",
+            envelope_body(AgentId::new(), None),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    let Some(agent_caller) = fixture_as(Some("agent:darnold"), "user-1", &[], Some(&fixture)).await
+    else {
+        return;
+    };
+    let (status, _) = agent_caller.get("/api/v1/approval-envelopes").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = agent_caller
+        .post("/api/v1/approval-envelopes", envelope_body(agent_id, None))
+        .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn spec_env_6_a_decision_on_an_expired_approval_answers_409() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let agent_id = agent(&fixture).await;
+    let asked = Utc::now() - Duration::days(7) - Duration::minutes(1);
+    let mut approval = Approval::tool_call(
+        fixture.organization.id,
+        (agent_id, "Darnold"),
+        CardId::new(),
+        RunId::new(),
+        "mestier__create_order",
+        &json!({}),
+        asked,
+    );
+    approval.card_id = None;
+    approval.run_id = None;
+    let approval = fixture.usecase.request_approval(approval).await.unwrap();
+    let path = format!("/api/v1/approvals/{}", approval.id);
+    let (_, before) = fixture.get(&path).await;
+    assert_eq!(before["status"], "pending");
+
+    let swept = fixture.usecase.sweep_approvals(Utc::now()).await.unwrap();
+
+    assert!(swept >= 1);
+    let (_, after) = fixture.get(&path).await;
+    assert_eq!(after["status"], "expired");
+    assert_eq!(after["decided_by"], Value::Null);
+    let (status, _) = fixture
+        .post(&format!("{path}/decide"), json!({"decision": "approve"}))
+        .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (_, pending) = fixture.get("/api/v1/approvals?status=pending").await;
+    assert_eq!(pending["pending"], 0);
+}
+
+#[tokio::test]
+async fn spec_env_9_an_approval_says_what_approving_it_will_do_and_when_it_expires() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (call, card_id) = fixture.request_tool_call().await;
+    let run = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO runs (id, organization_id, card_id, initiated_by, status, pipeline, created_at) \
+         VALUES ($1, $2, $3, 'user-1', 'succeeded', '{agent_task}', now())",
+    )
+    .bind(run)
+    .bind(fixture.organization.id.0)
+    .bind(card_id.0)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    sqlx::query("UPDATE approvals SET run_id = $1 WHERE id = $2")
+        .bind(run)
+        .bind(call.0)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    let (loose_call, _) = fixture.request_tool_call().await;
+    let mut plan = Approval::repository_change(
+        fixture.organization.id,
+        (AgentId::new(), "Darnold"),
+        card_id,
+        RunId::new(),
+        &matos_core::domain::approval::PlannedChange {
+            repository: "Hypolia/lobby".into(),
+            base_branch: "main".into(),
+            extra_repositories: vec![],
+            plan: "- x".into(),
+        },
+        Utc::now(),
+    );
+    plan.requested_by_agent_id = None;
+    plan.run_id = None;
+    let plan = fixture.usecase.request_approval(plan).await.unwrap();
+    let action = fixture.request("Dépassement de budget").await;
+
+    let call = shown(&fixture, call).await;
+    assert_eq!(call["on_approve"], "resume_run");
+    assert_eq!(
+        shown(&fixture, loose_call).await["on_approve"],
+        "record_only"
+    );
+    assert_eq!(shown(&fixture, plan.id).await["on_approve"], "apply_plan");
+    assert_eq!(shown(&fixture, action).await["on_approve"], "record_only");
+    let expires: chrono::DateTime<Utc> = call["expires_at"].as_str().unwrap().parse().unwrap();
+    let created: chrono::DateTime<Utc> = call["created_at"].as_str().unwrap().parse().unwrap();
+    assert_eq!(expires - created, Duration::days(7));
 }

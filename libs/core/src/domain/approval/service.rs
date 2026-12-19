@@ -1,14 +1,44 @@
 use chrono::{DateTime, Utc};
-use matos_common::{ApprovalId, CardId, CoreError, OrganizationId, RunId};
+use matos_common::{
+    AgentId, ApprovalEnvelopeId, ApprovalId, CardId, CoreError, OrganizationId, RunId,
+};
 use matos_events::approval::{ApprovalDecided, ApprovalRequested, ApprovalResumed};
+use uuid::Uuid;
 
 use super::{
-    Approval, ApprovalKind, ApprovalStatus, ToolGrant, Verdict, ports::ApprovalRepository,
+    Approval, ApprovalKind, ApprovalStatus, ToolGrant, Verdict,
+    envelope::{ApprovalEnvelope, EnvelopeLimits, ToolPattern},
+    ports::ApprovalRepository,
 };
 use crate::domain::{
     authorization::{AccessRequest, Action, ResourceKind, Subject, ports::Authorizer, require},
+    crew::ports::CrewRepository,
     event::ports::EventEmitter,
 };
+
+pub const EXPIRED_BY: &str = "system";
+
+#[derive(Debug, Clone)]
+pub struct NewEnvelope {
+    pub agent_id: AgentId,
+    /// The member whose runs it covers; the caller's own when absent.
+    pub member: Option<String>,
+    pub tools: Vec<ToolPattern>,
+    pub max_calls: i32,
+    pub expires_at: DateTime<Utc>,
+}
+
+/// The call an envelope covers.
+#[derive(Debug, Clone, Copy)]
+pub struct EnvelopedCall<'a> {
+    pub organization_id: OrganizationId,
+    pub agent: (AgentId, &'a str),
+    pub member: &'a str,
+    pub card_id: CardId,
+    pub run_id: RunId,
+    pub tool: &'a str,
+    pub arguments: &'a serde_json::Value,
+}
 
 #[derive(Debug, Clone)]
 pub struct ApprovalList {
@@ -222,17 +252,166 @@ where
             .await
     }
 
+    pub async fn create_envelope<C: CrewRepository>(
+        mut self,
+        subject: Subject,
+        draft: NewEnvelope,
+        crew: &mut C,
+        now: DateTime<Utc>,
+    ) -> Result<ApprovalEnvelope, CoreError> {
+        let organization_id = subject.organization_id;
+        let member = draft.member.unwrap_or_else(|| subject.id.clone());
+        let owned = member == subject.id;
+        self.require_envelope(
+            subject.clone(),
+            Action::ApprovalEnvelopeManage { owned },
+            None,
+        )
+        .await?;
+        if crew.find(organization_id, draft.agent_id).await?.is_none() {
+            return Err(CoreError::NotFound);
+        }
+        let limits = EnvelopeLimits::try_new(draft.max_calls, draft.expires_at, now)?;
+        let envelope = ApprovalEnvelope::new(
+            organization_id,
+            draft.agent_id,
+            member,
+            draft.tools,
+            limits,
+            subject.id,
+            now,
+        )?;
+        self.approvals.insert_envelope(&envelope).await?;
+        Ok(envelope)
+    }
+
+    pub async fn list_envelopes(
+        mut self,
+        subject: Subject,
+        include_inactive: bool,
+        now: DateTime<Utc>,
+    ) -> Result<Vec<ApprovalEnvelope>, CoreError> {
+        let organization_id = subject.organization_id;
+        self.require_envelope(subject, Action::ApprovalEnvelopeRead, None)
+            .await?;
+        self.approvals
+            .list_envelopes(organization_id, include_inactive, now)
+            .await
+    }
+
+    pub async fn revoke_envelope(
+        mut self,
+        subject: Subject,
+        id: ApprovalEnvelopeId,
+        now: DateTime<Utc>,
+    ) -> Result<(), CoreError> {
+        let organization_id = subject.organization_id;
+        let envelope = self
+            .approvals
+            .find_envelope(organization_id, id)
+            .await?
+            .ok_or(CoreError::NotFound)?;
+        let owned = envelope.member == subject.id;
+        let by = subject.id.clone();
+        self.require_envelope(
+            subject,
+            Action::ApprovalEnvelopeManage { owned },
+            Some(id.0),
+        )
+        .await?;
+        if envelope.revoked_at.is_none() {
+            self.approvals
+                .revoke_envelope(organization_id, id, &by, now)
+                .await?;
+        }
+        Ok(())
+    }
+
+    /// Spends one call of an active envelope of the member for this agent and
+    /// tool, and leaves the approved approval it stands for; `None` when no
+    /// envelope covers the call.
+    pub async fn cover_with_envelope(
+        mut self,
+        call: EnvelopedCall<'_>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<ApprovalEnvelopeId>, CoreError> {
+        let covering = self
+            .approvals
+            .covering_envelopes(call.organization_id, call.agent.0, call.member, now)
+            .await?;
+        for envelope in covering
+            .iter()
+            .filter(|envelope| envelope.covers(call.tool))
+        {
+            if !self
+                .approvals
+                .consume_envelope(call.organization_id, envelope.id, now)
+                .await?
+            {
+                continue;
+            }
+            let mut approval = Approval::tool_call(
+                call.organization_id,
+                call.agent,
+                call.card_id,
+                call.run_id,
+                call.tool,
+                call.arguments,
+                now,
+            );
+            let decider = envelope.decided_by();
+            approval.decide(Verdict::Approve, decider.clone(), None, now)?;
+            self.approvals.insert(&approval).await?;
+            self.emitter.emit(&ApprovalDecided {
+                approval_id: approval.id.0,
+                organization_id: call.organization_id.0,
+                status: approval.status.as_str().to_owned(),
+                decided_by: decider,
+                card_id: approval.card_id.map(|id| id.0),
+                run_id: approval.run_id.map(|id| id.0),
+            })?;
+            return Ok(Some(envelope.id));
+        }
+        Ok(None)
+    }
+
+    /// Expires the approvals whose seven days are up and announces each.
+    pub async fn expire_due(mut self, now: DateTime<Utc>) -> Result<usize, CoreError> {
+        let expired = self.approvals.expire_due(now).await?;
+        for approval in &expired {
+            self.emitter.emit(&ApprovalDecided {
+                approval_id: approval.id.0,
+                organization_id: approval.organization_id.0,
+                status: approval.status.as_str().to_owned(),
+                decided_by: EXPIRED_BY.to_owned(),
+                card_id: approval.card_id.map(|id| id.0),
+                run_id: approval.run_id.map(|id| id.0),
+            })?;
+        }
+        Ok(expired.len())
+    }
+
+    async fn require_envelope(
+        &self,
+        subject: Subject,
+        action: Action,
+        id: Option<Uuid>,
+    ) -> Result<(), CoreError> {
+        require(
+            self.authorizer,
+            AccessRequest::new(subject, action, ResourceKind::Approval, id),
+        )
+        .await
+    }
+
     async fn require(
         &self,
         subject: Subject,
         action: Action,
         id: Option<ApprovalId>,
     ) -> Result<(), CoreError> {
-        require(
-            self.authorizer,
-            AccessRequest::new(subject, action, ResourceKind::Approval, id.map(|id| id.0)),
-        )
-        .await
+        self.require_envelope(subject, action, id.map(|id| id.0))
+            .await
     }
 }
 

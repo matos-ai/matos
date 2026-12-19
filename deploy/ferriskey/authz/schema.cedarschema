@@ -6,6 +6,15 @@ namespace Matos {
     actor?: String,
   };
 
+  type RunStartContext = {
+    organization: String,
+    is_admin: Bool,
+    actor_kind: String,
+    actor?: String,
+    agent_autonomy: String,
+    allow_writes: Bool,
+  };
+
   type CardUpdateContext = {
     organization: String,
     is_admin: Bool,
@@ -63,10 +72,16 @@ namespace Matos {
 
   action "matos.any";
 
-  action "transcript.create", "transcription.create", "document.read", "run.read", "card.create", "card.read", "card.comment", "provider.read", "provider.manage", "user_provider.manage", "models.assign", "card.execute", "card.delegate", "github.manage", "client.read", "client.manage", "member.read", "github.read", "conversation.read", "conversation.write", "integration.read", "integration.manage", "card.intervene", "integration.revert", "agent.read", "agent.manage", "mcp_connector.manage", "mcp_connector.connect", "agent.run", "skill.read", "skill.manage", "approval.read", "source.read", "routine.read", "audit.read", "budget.manage", "inbox.read", "artifact.read", "attachment.create", "attachment.read", "attachment.delete", "card.delete" in ["matos.any"] appliesTo {
+  action "transcript.create", "transcription.create", "document.read", "run.read", "card.create", "card.read", "card.comment", "provider.read", "provider.manage", "user_provider.manage", "models.assign", "card.delegate", "github.manage", "client.read", "client.manage", "member.read", "github.read", "conversation.read", "conversation.write", "integration.read", "integration.manage", "card.intervene", "integration.revert", "agent.read", "agent.manage", "mcp_connector.manage", "mcp_connector.connect", "skill.read", "skill.manage", "approval.read", "approval.envelope.read", "source.read", "routine.read", "audit.read", "budget.manage", "inbox.read", "artifact.read", "attachment.create", "attachment.read", "attachment.delete", "card.delete" in ["matos.any"] appliesTo {
     principal: [FerrisKey::User],
     resource: [Transcript, Transcription, Document, Run, Card, Provider, UserProvider, ModelAssignments, GithubInstallation, GithubApp, Client, Project, Member, Conversation, IntegrationInstance, Agent, McpConnector, Skill, Approval, Source, Routine, Audit, Budget, Inbox, Artifact, Attachment],
     context: BaseContext,
+  };
+
+  action "card.execute", "agent.run" in ["matos.any"] appliesTo {
+    principal: [FerrisKey::User],
+    resource: [Transcript, Transcription, Document, Run, Card, Provider, UserProvider, ModelAssignments, GithubInstallation, GithubApp, Client, Project, Member, Conversation, IntegrationInstance, Agent, McpConnector, Skill, Approval, Source, Routine, Audit, Budget, Inbox, Artifact, Attachment],
+    context: RunStartContext,
   };
 
   action "card.update" in ["matos.any"] appliesTo {
@@ -99,7 +114,7 @@ namespace Matos {
     context: RunCancelContext,
   };
 
-  action "approval.decide", "source.manage", "routine.manage" in ["matos.any"] appliesTo {
+  action "approval.decide", "approval.envelope.manage", "source.manage", "routine.manage" in ["matos.any"] appliesTo {
     principal: [FerrisKey::User],
     resource: [Transcript, Transcription, Document, Run, Card, Provider, UserProvider, ModelAssignments, GithubInstallation, GithubApp, Client, Project, Member, Conversation, IntegrationInstance, Agent, McpConnector, Skill, Approval, Source, Routine, Audit, Budget, Inbox, Artifact, Attachment],
     context: OwnedContext,

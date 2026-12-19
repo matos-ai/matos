@@ -1,4 +1,5 @@
-use matos_common::{ApprovalId, CardId, CoreError, OrganizationId, RunId};
+use chrono::{SubsecRound, Utc};
+use matos_common::{ApprovalEnvelopeId, ApprovalId, CardId, CoreError, OrganizationId, RunId};
 use matos_macros::transactional;
 
 use super::{
@@ -9,7 +10,8 @@ use crate::domain::{
     agent_task::{AgentRunError, ExtraRepositories, RepositoryTarget},
     approval::{
         Approval, ApprovalKind, ApprovalStatus, SYSTEM_ACTOR, Verdict,
-        service::{ApprovalList, ApprovalService},
+        envelope::ApprovalEnvelope,
+        service::{ApprovalList, ApprovalService, EnvelopedCall, NewEnvelope},
     },
     authorization::Subject,
     execution::RepositoryRef,
@@ -107,6 +109,65 @@ impl MatosUseCase {
     ) -> Result<Approval, CoreError> {
         ApprovalService::new(approval_repository, emitter, authz)
             .decide(subject, id, verdict, note, run_initiator.as_deref())
+            .await
+    }
+
+    #[transactional(approval, crew_agent, emitter, authz)]
+    pub async fn create_approval_envelope(
+        &self,
+        subject: Subject,
+        draft: NewEnvelope,
+    ) -> Result<ApprovalEnvelope, CoreError> {
+        let mut crew_agent_repository = crew_agent_repository;
+        ApprovalService::new(approval_repository, emitter, authz)
+            .create_envelope(
+                subject,
+                draft,
+                &mut crew_agent_repository,
+                Utc::now().trunc_subsecs(6),
+            )
+            .await
+    }
+
+    #[transactional(approval, emitter, authz)]
+    pub async fn list_approval_envelopes(
+        &self,
+        subject: Subject,
+        include_inactive: bool,
+    ) -> Result<Vec<ApprovalEnvelope>, CoreError> {
+        ApprovalService::new(approval_repository, emitter, authz)
+            .list_envelopes(subject, include_inactive, Utc::now())
+            .await
+    }
+
+    #[transactional(approval, emitter, authz)]
+    pub async fn revoke_approval_envelope(
+        &self,
+        subject: Subject,
+        id: ApprovalEnvelopeId,
+    ) -> Result<(), CoreError> {
+        ApprovalService::new(approval_repository, emitter, authz)
+            .revoke_envelope(subject, id, Utc::now().trunc_subsecs(6))
+            .await
+    }
+
+    /// Spends one call of a pre-approval that covers the call and leaves the
+    /// approved approval it stands for; `None` when none covers it.
+    #[transactional(approval, emitter, authz)]
+    pub async fn cover_with_envelope(
+        &self,
+        call: EnvelopedCall<'_>,
+    ) -> Result<Option<ApprovalEnvelopeId>, CoreError> {
+        ApprovalService::new(approval_repository, emitter, authz)
+            .cover_with_envelope(call, Utc::now().trunc_subsecs(6))
+            .await
+    }
+
+    /// Expires the pending approvals whose time is up; how many.
+    #[transactional(approval, emitter, authz)]
+    pub async fn sweep_approvals(&self, now: chrono::DateTime<Utc>) -> Result<usize, CoreError> {
+        ApprovalService::new(approval_repository, emitter, authz)
+            .expire_due(now)
             .await
     }
 

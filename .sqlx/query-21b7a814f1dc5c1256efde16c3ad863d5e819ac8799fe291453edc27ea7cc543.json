@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, organization_id, kind, title, detail, requested_by_agent_id, card_id,\n                   run_id, status, decided_by, decided_at, decision_note, created_at,\n                   arguments_hash, resumed_run_id\n            FROM approvals\n            WHERE organization_id = $1 AND card_id = $2 AND status = 'pending'\n              AND kind = 'tool_call' AND detail ->> 'tool' = $3 AND arguments_hash = $4\n            ORDER BY created_at\n            LIMIT 1\n            ",
+  "query": "\n            SELECT id, organization_id, kind, title, detail, requested_by_agent_id, card_id,\n                   run_id, status, decided_by, decided_at, decision_note, created_at,\n                   arguments_hash, resumed_run_id, expires_at\n            FROM approvals\n            WHERE organization_id = $1 AND id = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -77,14 +77,17 @@
         "ordinal": 14,
         "name": "resumed_run_id",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 15,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
-        "Text",
-        "Text"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -102,8 +105,9 @@
       true,
       false,
       true,
-      true
+      true,
+      false
     ]
   },
-  "hash": "bcb4df7c293fb1e917edca5fb0405956f6bd35c16577117f72a7ed4141253cdd"
+  "hash": "21b7a814f1dc5c1256efde16c3ad863d5e819ac8799fe291453edc27ea7cc543"
 }
