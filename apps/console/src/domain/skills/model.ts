@@ -107,7 +107,8 @@ export function describeSkillError(error: unknown): string {
 	if (status === 409) return 'Une compétence porte déjà ce slug.'
 	if (status === 422)
 		return 'Compétence refusée : slug en kebab-case (60 caractères max), nom requis, source « manual » ou URL http(s).'
-	if (status === 403) return "Tu n'as pas le droit de modifier les compétences."
+	if (status === 403)
+		return "Seuls le créateur de la compétence et les administrateurs peuvent la modifier ou l'archiver."
 	if (status === 404) return "Cette compétence n'existe plus."
 	return "L'enregistrement a échoué. Réessaie."
 }

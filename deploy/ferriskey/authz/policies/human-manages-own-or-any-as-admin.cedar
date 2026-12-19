@@ -5,7 +5,8 @@ permit (
     Matos::Action::"routine.manage",
     Matos::Action::"source.manage",
     Matos::Action::"approval.decide",
-    Matos::Action::"approval.envelope.manage"
+    Matos::Action::"approval.envelope.manage",
+    Matos::Action::"skill.manage"
   ],
   resource
 )

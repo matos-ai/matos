@@ -24,7 +24,6 @@ permit (
     Matos::Action::"mcp_connector.manage",
     Matos::Action::"mcp_connector.connect",
     Matos::Action::"skill.read",
-    Matos::Action::"skill.manage",
     Matos::Action::"approval.read",
     Matos::Action::"approval.envelope.read",
     Matos::Action::"source.read",

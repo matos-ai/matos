@@ -97,7 +97,8 @@ fn context_of(request: &AccessRequest) -> Value {
         Action::ApprovalDecide { owned }
         | Action::ApprovalEnvelopeManage { owned }
         | Action::SourceManage { owned }
-        | Action::RoutineManage { owned } => {
+        | Action::RoutineManage { owned }
+        | Action::SkillManage { owned } => {
             context.insert("owned".into(), json!(owned));
         }
         Action::TranscriptCreate
@@ -128,7 +129,6 @@ fn context_of(request: &AccessRequest) -> Value {
         | Action::McpConnectorManage
         | Action::McpConnect
         | Action::SkillRead
-        | Action::SkillManage
         | Action::ApprovalRead
         | Action::ApprovalEnvelopeRead
         | Action::SourceRead
