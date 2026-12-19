@@ -9,7 +9,7 @@ use std::{
 };
 
 use chrono::Utc;
-use matos_common::{CardId, CoreError, OrganizationId};
+use matos_common::{CardId, CoreError, OrganizationId, ProviderKeyId, UnavailableReason};
 use matos_core::{
     AgentDelegation, MatosUseCase, MeetingPipeline, PipelineConfig,
     domain::{
@@ -28,7 +28,8 @@ use matos_core::{
         delegation::{DelegatedToken, ports::TokenExchanger},
         project::{Project, service::CreateProject},
         provider::{
-            ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
+            KeyPriority, ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
+            keys::{AddKey, KeyOwner},
             service::PutProvider,
         },
         run::{service::SubmitTranscript, step::Pricing},
@@ -69,9 +70,74 @@ struct FakeRuntime {
     refs: Option<(Option<String>, Option<String>)>,
     cards_for: Option<(MatosUseCase, OrganizationId)>,
     late_client: bool,
+    refusals: Arc<std::sync::Mutex<Vec<Refusal>>>,
+    attempts: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+#[derive(Clone)]
+struct Refusal {
+    secret: &'static str,
+    reason: Option<UnavailableReason>,
+    retry_after: Option<Duration>,
+    times: usize,
 }
 
 impl FakeRuntime {
+    fn refusing(self, secret: &'static str, reason: UnavailableReason, times: usize) -> Self {
+        self.refusing_after(secret, reason, None, times)
+    }
+
+    fn rejecting(self, secret: &'static str) -> Self {
+        self.refusals.lock().unwrap().push(Refusal {
+            secret,
+            reason: None,
+            retry_after: None,
+            times: usize::MAX,
+        });
+        self
+    }
+
+    fn refusing_after(
+        self,
+        secret: &'static str,
+        reason: UnavailableReason,
+        retry_after: Option<Duration>,
+        times: usize,
+    ) -> Self {
+        self.refusals.lock().unwrap().push(Refusal {
+            secret,
+            reason: Some(reason),
+            retry_after,
+            times,
+        });
+        self
+    }
+
+    fn reached(&self, target: &ModelTarget) -> Result<(), CoreError> {
+        let Some(access) = &target.access else {
+            return Ok(());
+        };
+        let secret = access.secret.expose().to_owned();
+        self.attempts.lock().unwrap().push(secret.clone());
+        let mut refusals = self.refusals.lock().unwrap();
+        match refusals
+            .iter_mut()
+            .find(|refusal| refusal.secret == secret && refusal.times > 0)
+        {
+            Some(refusal) => {
+                refusal.times -= 1;
+                Err(match refusal.reason {
+                    Some(reason) => CoreError::Unavailable {
+                        reason,
+                        retry_after: refusal.retry_after,
+                    },
+                    None => CoreError::Invalid("the request is malformed".into()),
+                })
+            }
+            None => Ok(()),
+        }
+    }
+
     fn judging(same_task: bool) -> Self {
         Self {
             judge: Some(same_task),
@@ -132,6 +198,7 @@ impl AgentRuntime for FakeRuntime {
         target: &ModelTarget,
         transcript: &str,
     ) -> Result<Extraction, CoreError> {
+        self.reached(target)?;
         self.prompts.lock().unwrap().push(transcript.to_owned());
         self.extractions.fetch_add(1, Ordering::SeqCst);
         let mut refs = self.refs.clone();
@@ -209,6 +276,7 @@ impl AgentRuntime for FakeRuntime {
         _action: &LocatedAction,
         _candidate: &SimilarCard,
     ) -> Result<Judgement, CoreError> {
+        self.reached(target)?;
         self.judged.fetch_add(1, Ordering::SeqCst);
         self.targets.lock().unwrap().push(("judge", target.clone()));
         match self.judge {
@@ -230,6 +298,7 @@ impl AgentRuntime for FakeRuntime {
         target: &ModelTarget,
         request: WriteRequest,
     ) -> Result<WriteReport, CoreError> {
+        self.reached(target)?;
         self.targets
             .lock()
             .unwrap()
@@ -1545,4 +1614,221 @@ async fn linking_is_recorded_and_a_resumed_run_finishes_it_without_touching_link
     assert!(done().await);
     assert_eq!(linked(&pool, run).await, [(Some(acme.id.0), None)]);
     assert_eq!(runtime.extractions.load(Ordering::SeqCst), 1);
+}
+
+const FIRST_KEY: &str = "sk-ant-first-0001";
+const SECOND_KEY: &str = "sk-ant-second-0002";
+
+async fn add_key(
+    usecase: &MatosUseCase,
+    organization_id: OrganizationId,
+    secret: &str,
+    priority: i64,
+) -> ProviderKeyId {
+    usecase
+        .add_provider_key(AddKey {
+            subject: Subject {
+                id: "admin".into(),
+                organization_id,
+                actor: None,
+                is_admin: true,
+            },
+            owner: KeyOwner::Organization,
+            kind: ProviderKind::Anthropic,
+            label: secret.into(),
+            secret: SecretToken::new(secret),
+            base_url: None,
+            priority: KeyPriority::try_from(priority).unwrap(),
+        })
+        .await
+        .unwrap()
+        .id
+}
+
+async fn two_keys_run(
+    max_attempts: u32,
+    runtime: impl FnOnce() -> FakeRuntime,
+) -> Option<(
+    PgPool,
+    MatosUseCase,
+    OrganizationId,
+    (ProviderKeyId, ProviderKeyId),
+    FakeRuntime,
+    Uuid,
+)> {
+    let (pool, usecase, organization_id) = setup().await?;
+    let usecase = usecase.with_secrets_cipher(SecretCipher::new(&[7u8; 32]).unwrap());
+    let first = add_key(&usecase, organization_id, FIRST_KEY, 0).await;
+    let second = add_key(&usecase, organization_id, SECOND_KEY, 1).await;
+    let submitted = submit(&usecase, organization_id).await;
+    freeze_models(&pool, submitted.run_id.0, &claude_for_the_agents()).await;
+    let runtime = runtime();
+    MeetingPipeline::new(
+        usecase.clone(),
+        runtime.clone(),
+        FakeExchanger,
+        FakeEmbedder::default(),
+        FakeVectors::knowing(CardId::new(), 0.5),
+        PipelineConfig {
+            max_attempts,
+            ..config()
+        },
+    )
+    .with_retry_delay(Duration::from_millis(1))
+    .execute(submitted.run_id, None)
+    .await
+    .unwrap();
+    Some((
+        pool,
+        usecase,
+        organization_id,
+        (first, second),
+        runtime,
+        submitted.run_id.0,
+    ))
+}
+
+async fn step_keys(
+    pool: &PgPool,
+    run_id: Uuid,
+    kind: &str,
+) -> (Option<Uuid>, Option<serde_json::Value>) {
+    sqlx::query_as(
+        "SELECT provider_key_id, skipped_keys FROM run_steps WHERE run_id = $1 AND kind = $2",
+    )
+    .bind(run_id)
+    .bind(kind)
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+#[tokio::test]
+async fn spec_keys_6_a_rate_limited_key_hands_the_step_to_the_next_key() {
+    let Some((pool, _, _, (first, second), runtime, run_id)) = two_keys_run(1, || {
+        FakeRuntime::judging(false).refusing_after(
+            FIRST_KEY,
+            UnavailableReason::RateLimited,
+            Some(Duration::from_secs(30)),
+            1,
+        )
+    })
+    .await
+    else {
+        return;
+    };
+
+    assert_eq!(status(&pool, run_id).await, "succeeded");
+    assert_eq!(
+        *runtime.attempts.lock().unwrap(),
+        [FIRST_KEY, SECOND_KEY, SECOND_KEY]
+    );
+    let (used, skipped) = step_keys(&pool, run_id, "extract").await;
+    assert_eq!(used, Some(second.0));
+    assert_eq!(
+        skipped,
+        Some(serde_json::json!([{ "key_id": first.0, "reason": "rate_limited" }]))
+    );
+    let (used, skipped) = step_keys(&pool, run_id, "write").await;
+    assert_eq!(
+        used,
+        Some(second.0),
+        "the paused key is no candidate any more"
+    );
+    assert_eq!(skipped, None);
+    let pause: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT cooldown_until FROM provider_credentials WHERE id = $1")
+            .bind(first.0)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    let rest = pause.unwrap() - Utc::now();
+    assert!(
+        rest > chrono::Duration::seconds(20) && rest <= chrono::Duration::seconds(30),
+        "{rest}"
+    );
+    let used_at: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT last_used_at FROM provider_credentials WHERE id = $1")
+            .bind(second.0)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(used_at.is_some());
+}
+
+#[tokio::test]
+async fn spec_keys_7_every_key_overloaded_fails_the_attempt_and_the_retry_starts_the_list_over() {
+    let Some((pool, _, _, (first, second), runtime, run_id)) = two_keys_run(2, || {
+        FakeRuntime::judging(false)
+            .refusing(FIRST_KEY, UnavailableReason::Overloaded, 1)
+            .refusing(SECOND_KEY, UnavailableReason::Overloaded, 1)
+    })
+    .await
+    else {
+        return;
+    };
+
+    assert_eq!(status(&pool, run_id).await, "succeeded");
+    assert_eq!(
+        runtime.attempts.lock().unwrap()[..3],
+        [FIRST_KEY, SECOND_KEY, FIRST_KEY],
+        "each key once per attempt, then the list restarts"
+    );
+    let (used, skipped) = step_keys(&pool, run_id, "extract").await;
+    assert_eq!(used, Some(first.0));
+    assert_eq!(
+        skipped,
+        Some(serde_json::json!([
+            { "key_id": first.0, "reason": "overloaded" },
+            { "key_id": second.0, "reason": "overloaded" },
+        ]))
+    );
+}
+
+#[tokio::test]
+async fn spec_keys_7_when_no_key_ever_answers_the_step_fails_as_unavailable() {
+    let Some((pool, _, _, (first, second), runtime, run_id)) = two_keys_run(2, || {
+        FakeRuntime::judging(false)
+            .refusing(FIRST_KEY, UnavailableReason::Overloaded, usize::MAX)
+            .refusing(SECOND_KEY, UnavailableReason::Unauthorized, usize::MAX)
+    })
+    .await
+    else {
+        return;
+    };
+
+    assert_eq!(status(&pool, run_id).await, "failed");
+    assert_eq!(
+        *runtime.attempts.lock().unwrap(),
+        [FIRST_KEY, SECOND_KEY, FIRST_KEY, SECOND_KEY]
+    );
+    let error: Option<String> =
+        sqlx::query_scalar("SELECT error FROM run_steps WHERE run_id = $1 AND kind = 'extract'")
+            .bind(run_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(error.as_deref(), Some("unavailable: unauthorized"));
+    let (used, skipped) = step_keys(&pool, run_id, "extract").await;
+    assert_eq!(used, None);
+    assert_eq!(
+        skipped,
+        Some(serde_json::json!([
+            { "key_id": first.0, "reason": "overloaded" },
+            { "key_id": second.0, "reason": "unauthorized" },
+        ]))
+    );
+}
+
+#[tokio::test]
+async fn a_bad_request_does_not_move_to_the_next_key() {
+    let Some((pool, _, _, _, runtime, run_id)) =
+        two_keys_run(2, || FakeRuntime::judging(false).rejecting(FIRST_KEY)).await
+    else {
+        return;
+    };
+
+    assert_eq!(status(&pool, run_id).await, "failed");
+    assert_eq!(*runtime.attempts.lock().unwrap(), [FIRST_KEY]);
+    assert_eq!(step_keys(&pool, run_id, "extract").await, (None, None));
 }

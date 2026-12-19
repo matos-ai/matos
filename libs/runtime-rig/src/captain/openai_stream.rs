@@ -18,7 +18,7 @@ use super::{
         read_capped_text,
     },
 };
-use crate::{anthropic::http_failure, usage::truncate_chars};
+use crate::{anthropic::http_failure, refusal, usage::truncate_chars};
 
 const DONE: &str = "[DONE]";
 const ERROR_MAX_CHARS: usize = 300;
@@ -271,7 +271,11 @@ impl Provider for OpenAiStream {
         let status = response.status();
         if !status.is_success() {
             let text = read_capped_text(&mut response, MAX_ERROR_BODY_BYTES).await;
-            return Err(http_failure(status.as_u16(), &text));
+            return Err(http_failure(
+                status.as_u16(),
+                &text,
+                refusal::retry_after(response.headers()),
+            ));
         }
         let mut decoder = SseDecoder::default();
         let mut assembly = Assembly::default();

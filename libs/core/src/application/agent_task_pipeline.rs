@@ -17,7 +17,7 @@ use super::{
     intervene_pipeline::{
         carried_calls, fenced, format_cost, is_interruption, output_of, reason_of,
     },
-    pipeline::{claim_decision, new_step},
+    pipeline::{Failover, claim_decision, new_step},
 };
 use crate::domain::{
     agent::Usage,
@@ -45,6 +45,7 @@ use crate::domain::{
     provider::{AgentRole, ModelAssignments, ModelTarget, ProviderKind},
     run::{
         Run, RunStatus, RunSubject, StepKind,
+        failover::KeyTrail,
         ports::{RunRepository, StepRepository},
         step::{Step, StepStatus},
     },
@@ -388,6 +389,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             files,
             attachments,
         } = prepared;
+        let trail = KeyTrail::default();
         step.usage.model = target.model.model.clone();
         step.agent = Some(source.agent.slug.as_str().to_owned());
         let request = IntegratorRequest {
@@ -400,7 +402,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
                 &files,
             ),
             attachments,
-            target,
+            target: target.clone(),
             limits: agent_task_limits(),
             deadline: self.config.deadline,
             traceparent: matos_telemetry::current_traceparent(),
@@ -426,11 +428,26 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             .await
         {
             Some(reason) => Err(reason),
-            None => tokio::select! {
-                reported = self.runtime.run_task(&system, &request, &tools) => Ok(reported),
-                reason = self.cancelled(run) => Err(reason),
-            },
+            None => {
+                let runner =
+                    Failover::new(&self.usecase, &self.runtime, run.organization_id, &trail);
+                tokio::select! {
+                    reported = runner.attempt(&target, |candidate| {
+                        let request = IntegratorRequest { target: candidate, ..request.clone() };
+                        let (runtime, system, tools) = (&self.runtime, &system, &tools);
+                        async move { runtime.run_task(system, &request, tools).await }
+                    }) => Ok(reported),
+                    reason = self.cancelled(run) => Err(reason),
+                }
+            }
         };
+        if let Err(error) = self
+            .usecase
+            .record_step_keys(run.id, AGENT_TASK_SEQ, trail.keys())
+            .await
+        {
+            tracing::warn!(run_id = %run.id, %error, "the keys of the step were not recorded");
+        }
         let Progress { step, records } = tools.progress.into_inner();
         let reported = match raced {
             Ok(reported) => reported,

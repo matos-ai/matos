@@ -4,6 +4,7 @@ use matos_common::{CardId, CoreError, OrganizationId, RunId};
 use super::{
     Run, RunFilter, RunOverview,
     event::{RunEvent, SequencedRunEvent},
+    failover::StepKeys,
     step::Step,
     stream::RunStreamNotice,
 };
@@ -84,6 +85,13 @@ pub trait StepRepository: Send {
 
     /// Inserts the step, or replaces the one at the same `(run_id, seq)`.
     fn save(&mut self, step: &Step) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn save_keys(
+        &mut self,
+        run_id: RunId,
+        seq: i32,
+        keys: &StepKeys,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
 }
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]

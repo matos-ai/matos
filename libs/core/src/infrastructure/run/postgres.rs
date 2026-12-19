@@ -6,6 +6,7 @@ use super::model::{RunOverviewRow, StepRow};
 use crate::{
     domain::run::{
         Run, RunFilter, RunOverview, RunStatus, RunSubject,
+        failover::StepKeys,
         ports::{RunRepository, StepRepository},
         step::Step,
     },
@@ -458,6 +459,26 @@ impl StepRepository for PgStepRepository<'_> {
             step.error,
             step.started_at,
             step.finished_at,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|_| ())
+        .map_err(map_sqlx_error)
+    }
+
+    async fn save_keys(
+        &mut self,
+        run_id: RunId,
+        seq: i32,
+        keys: &StepKeys,
+    ) -> Result<(), CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            "UPDATE run_steps SET provider_key_id = $3, skipped_keys = $4 WHERE run_id = $1 AND seq = $2",
+            run_id.0,
+            seq,
+            keys.used.map(|key| key.0),
+            keys.skipped_json(),
         )
         .execute(&mut ***tx)
         .await

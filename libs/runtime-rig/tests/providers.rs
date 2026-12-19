@@ -7,7 +7,9 @@ use common::{
     providers::{FakeProvider, error_body, message, refusal, text_message, tool_use},
     target, tool_call_response,
 };
-use matos_common::{CardId, CoreError, RunId, TranscriptId};
+use std::time::Duration;
+
+use matos_common::{CardId, CoreError, RunId, TranscriptId, UnavailableReason};
 use matos_core::domain::{
     agent::{ExtractedAction, LocatedAction, SecretToken, WriteRequest, ports::AgentRuntime},
     provider::{ModelTarget, ProviderAccess, ProviderKind, ports::ModelCatalog},
@@ -210,7 +212,7 @@ async fn a_refusal_is_a_step_error_that_names_the_category_and_is_not_retried() 
 }
 
 #[tokio::test]
-async fn a_rejected_key_is_invalid_and_the_error_never_shows_the_key() {
+async fn a_rejected_key_is_unavailable_and_the_error_never_shows_the_key() {
     let provider = FakeProvider::with_statuses(vec![(
         401,
         error_body("authentication_error", "invalid x-api-key"),
@@ -222,18 +224,21 @@ async fn a_rejected_key_is_invalid_and_the_error_never_shows_the_key() {
         .await
         .unwrap_err();
 
-    let CoreError::Invalid(message) = &error else {
-        panic!("{error:?}");
-    };
     assert!(
-        message.contains("401") && message.contains("API key"),
-        "{message}"
+        matches!(
+            error,
+            CoreError::Unavailable {
+                reason: UnavailableReason::Unauthorized,
+                retry_after: None
+            }
+        ),
+        "{error:?}"
     );
-    assert!(!message.contains(KEY));
+    assert!(!error.to_string().contains(KEY));
 }
 
 #[tokio::test]
-async fn an_overloaded_claude_is_a_transient_error() {
+async fn an_overloaded_claude_is_unavailable_with_the_overloaded_reason() {
     let provider =
         FakeProvider::with_statuses(vec![(529, error_body("overloaded_error", "Overloaded"))]);
     let base = provider.serve().await;
@@ -243,7 +248,126 @@ async fn an_overloaded_claude_is_a_transient_error() {
         .await
         .unwrap_err();
 
-    assert!(matches!(error, CoreError::Internal(_)), "{error:?}");
+    assert!(
+        matches!(
+            error,
+            CoreError::Unavailable {
+                reason: UnavailableReason::Overloaded,
+                ..
+            }
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_rate_limited_claude_reports_its_retry_after_in_seconds() {
+    let provider =
+        FakeProvider::with_retry_after(429, error_body("rate_limit_error", "slow down"), "30", 1);
+    let base = provider.serve().await;
+
+    let error = runtime()
+        .extract(&claude(&base), "transcript")
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            CoreError::Unavailable {
+                reason: UnavailableReason::RateLimited,
+                retry_after: Some(wait)
+            } if wait == Duration::from_secs(30)
+        ),
+        "{error:?}"
+    );
+    assert_eq!(
+        provider.recorded().len(),
+        1,
+        "a refusal is not retried here"
+    );
+}
+
+#[tokio::test]
+async fn a_bad_request_is_no_reason_to_change_key() {
+    let provider =
+        FakeProvider::with_statuses(vec![(400, error_body("invalid_request_error", "bad"))]);
+    let base = provider.serve().await;
+
+    let error = runtime()
+        .extract(&claude(&base), "transcript")
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, CoreError::Invalid(_)), "{error:?}");
+}
+
+#[tokio::test]
+async fn an_openai_compatible_judge_surfaces_a_429_as_unavailable() {
+    let provider = FakeProvider::with_retry_after(
+        429,
+        json!({"error": {"message": "quota", "type": "rate_limit"}}),
+        "5",
+        8,
+    );
+    let base = provider.serve().await;
+    let target = target(
+        ProviderKind::OpenAiCompatible,
+        "llama3",
+        Some(access(
+            ProviderKind::OpenAiCompatible,
+            "vllm-key",
+            &format!("{base}/v1"),
+        )),
+    );
+    let card = SimilarCard {
+        card_id: CardId::new(),
+        score: 0.7,
+        text: "c".into(),
+    };
+
+    let error = runtime()
+        .judge_duplicate(&target, &located("a", "q", 0, 1), &card)
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(
+            error,
+            CoreError::Unavailable {
+                reason: UnavailableReason::RateLimited,
+                retry_after: Some(wait)
+            } if wait == Duration::from_secs(5)
+        ),
+        "{error:?}"
+    );
+}
+
+#[tokio::test]
+async fn embeddings_surface_a_529_and_a_403_as_unavailable() {
+    for (status, expected) in [
+        (529, UnavailableReason::Overloaded),
+        (403, UnavailableReason::Unauthorized),
+        (503, UnavailableReason::Upstream),
+    ] {
+        let provider = FakeProvider::with_statuses(vec![(status, json!({"error": "no"}))]);
+        let base = provider.serve().await;
+        let target = target(
+            ProviderKind::Mistral,
+            "mistral-embed",
+            Some(access(ProviderKind::Mistral, "k", &base)),
+        );
+
+        let error = embedder()
+            .embed(&target, &["un".to_owned()])
+            .await
+            .unwrap_err();
+
+        assert!(
+            matches!(&error, CoreError::Unavailable { reason, .. } if *reason == expected),
+            "{status}: {error:?}"
+        );
+    }
 }
 
 #[tokio::test]
