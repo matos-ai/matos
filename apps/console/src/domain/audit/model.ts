@@ -28,19 +28,21 @@ export const RUN_STATUSES: ReadonlyArray<{
 }> = [
 	{ status: 'queued', label: 'en file', tone: 'info' },
 	{ status: 'running', label: 'en cours', tone: 'vio' },
+	{ status: 'paused', label: 'en pause', tone: 'warn' },
 	{ status: 'succeeded', label: 'terminée', tone: 'ok' },
 	{ status: 'failed', label: 'échec', tone: 'crit' },
 	{ status: 'cancelled', label: 'annulée', tone: 'warn' },
 ]
 
-export function runStatusOf(status: RunStatus) {
-	return (
-		RUN_STATUSES.find((item) => item.status === status) ?? {
-			status,
-			label: status,
-			tone: 'info' as const,
-		}
-	)
+export function runStatusOf(status: RunStatus, pausedReason?: string | null) {
+	const found = RUN_STATUSES.find((item) => item.status === status) ?? {
+		status,
+		label: status,
+		tone: 'info' as const,
+	}
+	return status === 'paused' && pausedReason === 'budget'
+		? { ...found, label: 'En pause : budget atteint' }
+		: found
 }
 
 export function runAgent(run: Schemas.RunResponse): AgentRef | null {
@@ -97,6 +99,14 @@ const DAY = new Intl.DateTimeFormat('fr-FR', {
 	day: 'numeric',
 	month: 'long',
 })
+
+const DATE = new Intl.DateTimeFormat('fr-FR', {
+	day: 'numeric',
+	month: 'long',
+	year: 'numeric',
+})
+
+export const dateOf = (iso: string): string => DATE.format(new Date(iso))
 
 export const timeOf = (iso: string): string => TIME.format(new Date(iso))
 
@@ -193,6 +203,39 @@ export function saveRequestOf(drafts: ReadonlyArray<BudgetDraft>): DraftResult {
 		else agents.push({ agent_id: draft.agentId, ...limit })
 	}
 	return { ok: true, request: { organization, agents } }
+}
+
+export type OverrideResult =
+	| { ok: true; request: Schemas.GrantOverrideRequest }
+	| { ok: false; reason: string }
+
+export const OVERRIDE_REASON_MAX = 500
+
+export function overrideRequestOf(
+	amount: string,
+	reason: string,
+): OverrideResult {
+	const dollars = Number(amount.replace(',', '.').trim())
+	const cents = Math.round(dollars * 100)
+	if (!amount.trim() || !Number.isFinite(dollars) || cents < 1)
+		return { ok: false, reason: 'Montant invalide : il doit dépasser 0.' }
+	const text = reason.trim()
+	if (text.length < 1 || text.length > OVERRIDE_REASON_MAX)
+		return {
+			ok: false,
+			reason: `Motif requis (1 à ${OVERRIDE_REASON_MAX} caractères).`,
+		}
+	return { ok: true, request: { extra_cents: cents, reason: text } }
+}
+
+export function describeOverrideError(error: unknown): string {
+	const status = (error as { status?: number } | null)?.status
+	if (status === 403)
+		return 'Seuls les administrateurs de Matos peuvent accorder une dérogation.'
+	if (status === 404) return "Ce budget n'existe plus. Recharge la page."
+	if (status === 422)
+		return 'Dérogation refusée par le serveur : vérifie le montant et le motif.'
+	return "La dérogation n'a pas pu être accordée."
 }
 
 export function describeBudgetError(error: unknown): string {

@@ -99,6 +99,8 @@ describe('groupByDay', () => {
 describe('budgets', () => {
 	const budgets: Schemas.BudgetResponse[] = [
 		{
+			id: 'b-org',
+			override_cents: 0,
 			scope: 'organization',
 			monthly_limit_cents: 40_000,
 			alert_threshold_percent: 80,
@@ -110,6 +112,8 @@ describe('budgets', () => {
 			updated_at: 'x',
 		},
 		{
+			id: 'b-a1',
+			override_cents: 0,
 			scope: 'agent',
 			agent_id: 'a1',
 			agent_name: 'Iris',

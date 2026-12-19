@@ -7,6 +7,7 @@ export type RunStatus = Schemas.RunStatusResponse
 export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
 	queued: 'En file d’attente',
 	running: 'En cours',
+	paused: 'En pause',
 	succeeded: 'Terminée',
 	failed: 'Échec',
 	cancelled: 'Annulée',
@@ -15,7 +16,16 @@ export const RUN_STATUS_LABEL: Record<RunStatus, string> = {
 export const RUN_POLL_MS = 2000
 
 export function isActiveRun(status: RunStatus): boolean {
-	return status === 'queued' || status === 'running'
+	return status === 'queued' || status === 'running' || status === 'paused'
+}
+
+export function runStatusLabel(
+	status: RunStatus,
+	pausedReason?: string | null,
+): string {
+	return status === 'paused' && pausedReason === 'budget'
+		? 'En pause : budget atteint'
+		: RUN_STATUS_LABEL[status]
 }
 
 /**
@@ -287,6 +297,8 @@ export function runIconStatus(
 			return 'progress'
 		case 'queued':
 			return 'queued'
+		case 'paused':
+			return 'stopped'
 		case 'succeeded':
 			return card === 'cancelled' ? card : 'done'
 		case 'failed':

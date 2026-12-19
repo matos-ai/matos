@@ -25,7 +25,7 @@ function linkOf(item: InboxItem): LinkProps | { href: string } {
 			return target.to === '/tasks'
 				? { to: '/tasks', search: { vue: 'liste', q: '' } }
 				: target.to === '/audit/{-$tab}'
-					? { to: '/audit/{-$tab}', params: { tab: 'runs' } }
+					? { to: '/audit/{-$tab}', params: { tab: target.tab ?? 'runs' } }
 					: { to: target.to }
 	}
 }

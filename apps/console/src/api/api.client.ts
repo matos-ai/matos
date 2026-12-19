@@ -16,7 +16,7 @@ export namespace Schemas {
   export type RunId = string;
   export type ProjectId = string;
   export type ProjectRefResponse = { id: ProjectId; name: string };
-  export type RunStatusResponse = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  export type RunStatusResponse = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
   export type TranscriptId = string;
   export type RunResponse = {
     agent?: (null | RunAgentRef) | undefined;
@@ -27,6 +27,7 @@ export namespace Schemas {
     finished_at?: (string | null) | undefined;
     id: RunId;
     initiated_by: string;
+    paused_reason?: (string | null) | undefined;
     pipeline: Array<string>;
     project?: (null | ProjectRefResponse) | undefined;
     repository?: (string | null) | undefined;
@@ -88,7 +89,7 @@ export namespace Schemas {
     runs: number;
   };
   export type AgentRunOutcome = Partial<{ message: string | null; run_id: null | RunId; skipped: string | null }>;
-  export type AgentRunStatusDto = "queued" | "running" | "succeeded" | "failed" | "cancelled";
+  export type AgentRunStatusDto = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
   export type ApiErrorResponse = { code: string; message: string; status: number };
   export type ApprovalDecisionDto = "approve" | "reject";
   export type ApprovalId = string;
@@ -155,6 +156,15 @@ export namespace Schemas {
   };
   export type AuditEventListResponse = { items: Array<AuditEventResponse>; next_cursor?: (string | null) | undefined };
   export type AuthorizeMcpConnectorResponse = { authorization_url: string };
+  export type BudgetOverrideResponse = {
+    budget_id: string;
+    created_at: string;
+    expires_at: string;
+    extra_cents: number;
+    granted_by: string;
+    id: string;
+    reason: string;
+  };
   export type BudgetScopeDto = "organization" | "agent";
   export type BudgetResponse = {
     agent_id?: (null | AgentId) | undefined;
@@ -162,7 +172,9 @@ export namespace Schemas {
     alert: boolean;
     alert_threshold_percent: number;
     exceeded: boolean;
+    id: string;
     monthly_limit_cents: number;
+    override_cents: number;
     percent: number;
     scope: BudgetScopeDto;
     spent_micros: number;
@@ -173,6 +185,8 @@ export namespace Schemas {
     items: Array<BudgetResponse>;
     month_end: string;
     month_start: string;
+    overrides: Array<BudgetOverrideResponse>;
+    reserved_micros: number;
     spent_micros: number;
   };
   export type CancelRunResponse = { already_cancelled: boolean; status: string };
@@ -504,6 +518,8 @@ export namespace Schemas {
     installation: null | GithubInstallationResponse;
   }>;
   export type GrantAccessDto = "read" | "write";
+  export type GrantOverrideRequest = { extra_cents: number; reason: string };
+  export type GrantOverrideResponse = BudgetOverrideResponse & { resumed_run_ids: Array<string> };
   export type HarnessDto = "claude-code" | "codex" | "mistral-vibe" | "antigravity";
   export type ProviderKindDto = "anthropic" | "mistral" | "openai" | "google" | "openai_compatible";
   export type HarnessResponse = {
@@ -517,7 +533,7 @@ export namespace Schemas {
   export type SourceEventId = string;
   export type HookResponse = { event_id: SourceEventId };
   export type InboxItemId = string;
-  export type InboxKindDto = "approval" | "run" | "card" | "source" | "routine";
+  export type InboxKindDto = "approval" | "run" | "card" | "source" | "routine" | "budget";
   export type InboxItemResponse = {
     body: string;
     card_id?: (null | CardId) | undefined;
@@ -1311,6 +1327,23 @@ export namespace Endpoints {
       200: Schemas.BudgetsResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_GrantBudgetOverride = {
+    method: "POST";
+    path: "/api/v1/budgets/{budget_id}/overrides";
+    requestFormat: "json";
+    parameters: {
+      path: { budget_id: string };
+
+      body: Schemas.GrantOverrideRequest;
+    };
+    responses: {
+      201: Schemas.GrantOverrideResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
     };
   };
@@ -2597,7 +2630,7 @@ export namespace Endpoints {
       query: Partial<{
         limit: number;
         offset: number;
-        status: "queued" | "running" | "succeeded" | "failed" | "cancelled";
+        status: "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
         agent_id: string;
       }>;
     };
@@ -3103,6 +3136,7 @@ export type EndpointByMethod = {
   post: {
     "/api/v1/approvals/{approval_id}/decide": Endpoints.post_DecideApproval;
     "/api/v1/attachments": Endpoints.post_UploadAttachment;
+    "/api/v1/budgets/{budget_id}/overrides": Endpoints.post_GrantBudgetOverride;
     "/api/v1/cards": Endpoints.post_CreateCard;
     "/api/v1/cards/{card_id}/agent-runs": Endpoints.post_RunCardAgent;
     "/api/v1/cards/{card_id}/comments": Endpoints.post_CommentCard;
