@@ -36,9 +36,9 @@ Une PR par ligne, chacune partant de `main`. Les PR passent l'une après l'autre
 
 | PR | Branche | Mission | Dépend de | État |
 |---|---|---|---|---|
-| 0 | `fix/approval-owner-and-offsets` | Offsets Iggy validés après traitement, doc de la clé de `run_steps` | — | PR #79 |
-| 1 | `feat/command-receipts` | `Idempotency-Key` sur les requêtes qui modifient | — | implémentée |
-| 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | à spécifier |
+| 0 | `fix/approval-owner-and-offsets` | Offsets Iggy validés après traitement, doc de la clé de `run_steps` | — | mergée (#79) |
+| 1 | `feat/command-receipts` | `Idempotency-Key` sur les requêtes qui modifient | — | mergée (#80) |
+| 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | en cours |
 | 3 | `feat/per-call-budget` | Estimation et réservation avant chaque appel, alerte, pause, dérogation | PR 2 (handlers du proxy) | à spécifier |
 | 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | à spécifier |
 | 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | à spécifier |
@@ -342,14 +342,29 @@ fn executor_keys(&self, provider: ProviderKind, organization_id: OrganizationId,
 ```
 
 Workstreams
-  | # | Mission | Dépend de | Fichiers possédés |
-  |---|---|---|---|
-  | 2a | Domaine, migration, repositories, use cases, `candidates` | — | `libs/common`, `libs/core/src/{domain,infrastructure,application}/{provider,user_provider}*`, migration |
-  | 2b | Routes HTTP et OpenAPI | 2a | `libs/handlers-providers/**`, tests |
-  | 2c | Classement des erreurs, bascule dans le worker, `run_steps` | 2a | `libs/runtime-rig/**`, `libs/core/src/application/{pipeline,agent_task_pipeline}.rs`, `libs/core/src/domain/run/**` |
-  | 2d | Bascule dans le proxy | 2a | `apps/egress-proxy/**` |
-  | 2e | Console | 2b (client régénéré) | `apps/console/src/domain/settings/**` ou équivalent |
-  2b, 2c et 2d tournent en parallèle, chacun avec son `CARGO_TARGET_DIR`. Fichiers gardés par l'orchestrateur : `migrations/`, les `mod.rs` de `libs/core`, `Cargo.toml`, `apps/api/src/router.rs`, `apps/api/src/openapi.rs`. Régénérés à l'intégration : `.sqlx/`, `Cargo.lock`, `apps/console/src/api/api.client.ts`.
+  | # | Mission | Dépend de | Fichiers possédés | État |
+  |---|---|---|---|---|
+  | 2ab | Domaine, migration, repositories, use cases, `candidates`, routes HTTP | — | `libs/common`, `libs/core/src/{domain,infrastructure,application}/{provider,user_provider}*`, `libs/handlers-providers/**`, migration ; retouches de compilation ailleurs (champs ajoutés aux littéraux) | en cours |
+  | 2c | Classement des erreurs, bascule dans le worker, `run_steps` | 2ab | `libs/runtime-rig/**`, `libs/core/src/application/{pipeline,agent_task_pipeline}.rs`, `libs/core/src/domain/run/**` | à lancer |
+  | 2d | Bascule dans le proxy | 2ab | `apps/egress-proxy/**` | à lancer |
+  | 2e | Console | 2ab (client régénéré) | `apps/console/src/**` hors `api/` | à lancer |
+  2a et 2b sont fusionnés : retirer les use cases par fournisseur casse `handlers-providers` entre les deux. 2c et 2d tournent en parallèle sur un seul dossier `target/` (disque limité). Fichiers gardés par l'orchestrateur après 2ab : `migrations/`, les `mod.rs` de `libs/core`, `Cargo.toml`, `apps/api/src/router.rs`, `apps/api/src/openapi.rs`. Régénérés à l'intégration : `.sqlx/`, `Cargo.lock`, `apps/console/src/api/api.client.ts`.
+
+  Contrats d'application figés pour 2c et 2d (livrés par 2ab) :
+```rust
+impl MatosUseCase {
+    /// Candidats d'un appel au modèle : clés du membre puis de l'organisation, déjà ordonnées.
+    pub async fn model_target(&self, organization_id: OrganizationId, initiated_by: Option<&str>, model: ModelRef)
+        -> Result<ModelTarget, CoreError>;
+    /// Remplace executor_access : candidats de l'Exécutant pour un fournisseur.
+    pub async fn executor_keys(&self, organization_id: OrganizationId, initiated_by: Option<&str>, kind: ProviderKind)
+        -> Result<Vec<ProviderAccess>, CoreError>;
+    pub async fn cool_down_key(&self, organization_id: OrganizationId, key: ProviderKeyId, until: DateTime<Utc>)
+        -> Result<(), CoreError>;
+    pub async fn mark_key_used(&self, organization_id: OrganizationId, key: ProviderKeyId, at: DateTime<Utc>)
+        -> Result<(), CoreError>;
+}
+```
 
 Risks / open questions
   - Les routes par fournisseur disparaissent : un script qui les appelle casse. La console est mise à jour dans la même PR.
@@ -364,3 +379,103 @@ DATABASE_URL=postgres://matos:matos@localhost:5442/matos_test REQUIRE_DATABASE_U
   SQLX_OFFLINE=true cargo test -p matos-core -p matos-handlers-providers -p matos-egress-proxy -p matos-runtime-rig --tests -- --test-threads=1
 cd apps/console && corepack pnpm check && corepack pnpm test && corepack pnpm build
 ```
+
+---
+
+## PR 4 : pré-approbations, expiration, plafond d'autonomie
+
+Goal
+  Un membre pré-approuve, pour une durée et un nombre d'appels bornés, les écritures d'un agent sur ses runs ; une approbation en attente expire ; un admin plafonne l'autonomie de chaque agent, et la politique Cedar applique ce plafond.
+
+Context
+  Un appel d'outil d'écriture d'un run sans `allow_writes` est refusé et laisse une approbation en attente (`libs/core/src/application/agent_task_pipeline.rs:1010`) ; l'approuver relance un run qui porte une autorisation pour cet appel exact (`spend_grant`, `approval_grants`). Une approbation en attente n'expire jamais. Rien ne limite ce qu'un membre accorde à un agent, à part `card.execute` pour `allow_writes`.
+
+Glossary
+  - Pré-approbation (`ApprovalEnvelope`) : accord donné d'avance pour les écritures d'un agent, limité à une liste d'outils, un nombre d'appels et une échéance de 24 h au plus.
+  - Plafond d'autonomie (`Autonomy`) : `read_only` (aucune écriture, même approuvée), `ask` (chaque écriture passe par une approbation ou une pré-approbation), `auto` (le run peut recevoir `allow_writes`). Défaut `auto` : le comportement actuel.
+  - Effet d'une approbation (`on_approve`) : `resume_run`, `apply_plan` ou `record_only`, calculé pour que la console dise ce que l'approbation déclenchera.
+
+Invariants
+  - Une pré-approbation ne couvre jamais plus de `max_calls` appels, même sous appels concurrents. [test : `UPDATE … WHERE used_calls < max_calls RETURNING`]
+  - Une pré-approbation dure 24 h au plus et `max_calls` vaut 1 à 100. [type : `EnvelopeLimits::try_new`]
+  - Un appel couvert par une pré-approbation laisse une approbation `approved` dont `decided_by` vaut `envelope:<id>`. [test]
+  - Un membre ne crée de pré-approbation que pour ses propres runs ; un admin pour tous. [politique Cedar, test de parité]
+  - Un agent plafonné à `read_only` n'écrit jamais ; plafonné à `ask`, un run ne reçoit jamais `allow_writes`. [politique Cedar sur `card.execute` et `agent.run`, test de parité]
+  - Une approbation en attente depuis plus de 7 jours passe `expired`. [test]
+
+Out of scope
+  - L'avis d'un second modèle (G7).
+  - Une attente « en direct » d'un run sur une approbation.
+  - Les approbations de l'Exécutant (il n'en crée que des plans).
+
+Design
+  Domain : `libs/core/src/domain/approval/` gagne `ApprovalEnvelope`, `EnvelopeLimits`, `ToolPattern` (nom exact ou préfixe terminé par `*`), `OnApprove` ; `Approval` gagne `expires_at`. `libs/core/src/domain/crew/` gagne `Autonomy`, lu dans `AgentConfig` (clé `autonomy`, comme `dDepth`).
+  Pipeline : à l'endroit de `spend_grant`, si aucune autorisation ne couvre l'appel, le run cherche une pré-approbation active qui couvre l'organisation, l'agent, l'initiateur du run et l'outil ; il la consomme puis appelle l'outil.
+  Worker : un balayage marque `expired` les approbations en attente dont `expires_at` est passé, et émet `ApprovalDecided` avec ce statut.
+  Autorisation : nouvelles actions `approval.envelope.manage { owned }` et `approval.envelope.read` ; le contexte de `card.execute` et `agent.run` gagne `agent_autonomy` et `allow_writes`. Politiques dans `deploy/ferriskey/authz/policies/`, schéma `schema.cedarschema`, corpus de parité complété à la main, constantes `ACTION_NAMES` et `POLICY_COUNT` mises à jour.
+  HTTP : `GET/POST /api/v1/approval-envelopes`, `DELETE /api/v1/approval-envelopes/{id}` (révocation) ; `on_approve` et `expires_at` dans les réponses d'approbation.
+  Console : page Validations : pré-approbations actives, création depuis une approbation (« approuver et autoriser les prochains appels de cet outil »), révocation ; effet affiché sur chaque carte d'approbation ; réglage `autonomy` dans la configuration d'un agent (admins).
+
+Acceptance
+  @spec-env-1  Un membre crée une pré-approbation (agent A, outil `create_issue`, 2 appels, 1 h) sur ses runs ; les deux appels suivants de A passent, le troisième laisse une approbation en attente.
+  @spec-env-2  Deux appels concurrents sur une pré-approbation à 1 appel : un seul passe.
+  @spec-env-3  Une pré-approbation échue ou révoquée ne couvre plus rien.
+  @spec-env-4  Un membre ne peut pas créer de pré-approbation pour les runs d'un autre membre (403, décision auditée) ; un admin le peut.
+  @spec-env-5  `EnvelopeLimits::try_new` refuse 0 ou 101 appels et une échéance au-delà de 24 h.
+  @spec-env-6  Une approbation en attente depuis 7 jours et une minute passe `expired` au balayage suivant, et une décision sur elle répond 409.
+  @spec-env-7  Agent plafonné à `ask` : `POST /api/v1/cards/{id}/agent-runs` avec `allow_writes: true` répond 403 ; sans `allow_writes`, le run part.
+  @spec-env-8  Agent plafonné à `read_only` : une pré-approbation ne couvre pas ses appels et l'approbation d'un de ses appels ne relance rien.
+  @spec-env-9  `on_approve` vaut `resume_run` pour un appel d'outil dont la carte et le run existent, `apply_plan` pour un plan, `record_only` sinon.
+
+Simulation
+  Non : la concurrence se réduit à une mise à jour conditionnelle Postgres, couverte par @spec-env-2.
+
+Risks / open questions
+  - Le corpus de parité n'a pas de générateur : les lignes nouvelles sont écrites à la main. Responsable : PR 4.
+  - FerrisKey doit recevoir le nouveau schéma et les politiques (`push.sh`) avant le déploiement, sinon les nouvelles actions sont refusées.
+
+---
+
+## PR 5 : instantanés de l'Exécutant
+
+Goal
+  Après une exécution, un membre voit le diff de chaque étape d'écriture de l'agent, pas seulement le diff final.
+
+Context
+  `claude -p` mène toute l'exécution en un seul processus, sans événement de fin de tour (`deploy/executor/entrypoint.sh:140-149`) ; Codex émet `turn.completed`. Avant le push, `repositories.sh` écrase l'historique sur la base (`git reset --soft`), puis pousse un seul commit. Les marqueurs du conteneur (`{"type":"matos",…}`) passent par la sortie standard, lue dans les logs du pod ; un rapport y passe déjà en morceaux base64 avec sa somme SHA-256 (`emit_report`).
+
+Glossary
+  - Instantané (`Checkpoint`) : l'arbre de travail figé après une étape d'écriture, rangé sous `refs/matos/checkpoints/<n>` dans le clone du conteneur, sans toucher à HEAD ni à l'index.
+
+Invariants
+  - Un instantané ne modifie ni HEAD, ni l'index, ni le commit poussé : il passe par un index temporaire (`GIT_INDEX_FILE`), `git write-tree`, `git commit-tree`, `git update-ref`. [test shell, comme `companions_test.sh`]
+  - Le diff d'un instantané est plafonné à 256 Kio et le total d'une exécution à 4 Mio ; au-delà, le diff est marqué tronqué et seules ses statistiques restent. [test]
+  - Aucun instantané ne quitte le conteneur par git : ils sortent par les marqueurs, et le proxy continue de refuser toute ref hors de `refs/heads/<branche>`. [test existant sur `pktline::check_push`, inchangé]
+  - Un instantané identique au précédent n'est pas enregistré. [test shell]
+
+Out of scope
+  - « Approuver jusqu'à l'étape N » et le retour à une étape.
+  - Le diff en direct pendant l'exécution : les instantanés sortent à la fin, avant le push.
+  - Mistral Vibe et Antigravity : ils gardent le seul diff final.
+
+Design
+  Conteneur : `deploy/executor/checkpoint.sh snapshot <outil>`, appelé par un hook `PostToolUse` de Claude Code sur `Edit|Write|MultiEdit|NotebookEdit|Bash` (fichier `settings.json` écrit par l'entrypoint dans `/home/executor/.claude/`) et par `notify` de Codex à chaque fin de tour. Après l'agent et avant `publish_stage`, `checkpoint.sh emit` envoie un marqueur `checkpoint` par instantané : numéro, outil, fichiers, lignes ajoutées et retirées, puis le patch en morceaux base64 avec sa somme SHA-256, sur le modèle d'`emit_report`.
+  Worker : `TaskMarker` gagne `CheckpointChunk` et `CheckpointEnd` ; les morceaux sont réassemblés, vérifiés, puis rangés dans `execution_checkpoints (run_id, seq, tool, files, insertions, deletions, patch, truncated, sha256, created_at)`, clé `(run_id, seq)`.
+  HTTP : `GET /api/v1/runs/{run_id}/checkpoints` (liste sans patch), `GET /api/v1/runs/{run_id}/checkpoints/{seq}` (patch), action PDP `run.read`.
+  Console : sur la page d'une tâche, la liste des étapes d'une exécution et le diff de l'étape choisie.
+
+Acceptance
+  @spec-ckpt-1  Le hook `PostToolUse` déclenche bien le script dans l'image `matos-executor` (Claude Code 2.1.302) en mode `-p` ; à vérifier en premier, sinon la PR s'arrête et le dit.
+  @spec-ckpt-2  Dans un dépôt de test, trois écritures donnent trois refs `refs/matos/checkpoints/1..3` ; HEAD, l'index et `git status` sont inchangés.
+  @spec-ckpt-3  Une écriture qui ne change rien ne crée pas d'instantané.
+  @spec-ckpt-4  `checkpoint.sh emit` produit des marqueurs que le worker réassemble à l'identique (somme SHA-256 vérifiée) ; un morceau manquant ou une somme fausse écarte l'instantané et le journalise.
+  @spec-ckpt-5  Un patch de plus de 256 Kio est rangé tronqué, avec ses statistiques.
+  @spec-ckpt-6  `GET /api/v1/runs/{run_id}/checkpoints` liste les étapes d'une exécution de l'organisation et répond 404 pour un run d'une autre organisation.
+  @spec-ckpt-7  Codex : chaque fin de tour donne un instantané.
+
+Simulation
+  Non : pas de concurrence ; l'ordre des étapes est celui des appels du hook.
+
+Risks / open questions
+  - `/workspace` est limité à 4 Gio : les objets des instantanés s'y ajoutent. Les arbres sont partagés entre instantanés, donc le coût suit la taille des changements.
+  - Un hook qui échoue ne doit pas bloquer l'agent : le script sort toujours en 0 et journalise son erreur sur la sortie d'erreur.
