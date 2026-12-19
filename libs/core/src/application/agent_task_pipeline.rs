@@ -17,7 +17,7 @@ use super::{
     intervene_pipeline::{
         carried_calls, fenced, format_cost, is_interruption, output_of, reason_of,
     },
-    pipeline::{claim_decision, new_step},
+    pipeline::{Failover, claim_decision, new_step},
 };
 use crate::domain::{
     agent::Usage,
@@ -42,14 +42,15 @@ use crate::domain::{
         McpConnector,
         ports::{McpGateway, McpOAuth},
     },
-    provider::{AgentRole, ModelAssignments, ModelTarget, ProviderAccess, ProviderKind},
+    provider::{AgentRole, ModelAssignments, ModelTarget, ProviderKind},
     run::{
         Run, RunStatus, RunSubject, StepKind,
+        failover::KeyTrail,
         ports::{RunRepository, StepRepository},
         step::{Step, StepStatus},
     },
     skill::{PROMPT_SKILLS_MAX_CHARS, skills_prompt},
-    user_provider::{NO_PROVIDER_MESSAGE, UserProviderSummary, choose_model},
+    user_provider::{NO_PROVIDER_MESSAGE, choose_model},
 };
 
 const AGENT_TASK_SEQ: i32 = 0;
@@ -388,6 +389,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             files,
             attachments,
         } = prepared;
+        let trail = KeyTrail::default();
         step.usage.model = target.model.model.clone();
         step.agent = Some(source.agent.slug.as_str().to_owned());
         let request = IntegratorRequest {
@@ -400,7 +402,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
                 &files,
             ),
             attachments,
-            target,
+            target: target.clone(),
             limits: agent_task_limits(),
             deadline: self.config.deadline,
             traceparent: matos_telemetry::current_traceparent(),
@@ -426,11 +428,26 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             .await
         {
             Some(reason) => Err(reason),
-            None => tokio::select! {
-                reported = self.runtime.run_task(&system, &request, &tools) => Ok(reported),
-                reason = self.cancelled(run) => Err(reason),
-            },
+            None => {
+                let runner =
+                    Failover::new(&self.usecase, &self.runtime, run.organization_id, &trail);
+                tokio::select! {
+                    reported = runner.attempt(&target, |candidate| {
+                        let request = IntegratorRequest { target: candidate, ..request.clone() };
+                        let (runtime, system, tools) = (&self.runtime, &system, &tools);
+                        async move { runtime.run_task(system, &request, tools).await }
+                    }) => Ok(reported),
+                    reason = self.cancelled(run) => Err(reason),
+                }
+            }
         };
+        if let Err(error) = self
+            .usecase
+            .record_step_keys(run.id, AGENT_TASK_SEQ, trail.keys())
+            .await
+        {
+            tracing::warn!(run_id = %run.id, %error, "the keys of the step were not recorded");
+        }
         let Progress { step, records } = tools.progress.into_inner();
         let reported = match raced {
             Ok(reported) => reported,
@@ -609,26 +626,33 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             .await?;
         let mut organization = Vec::new();
         for kind in ProviderKind::ALL {
-            if let Some(access) = self
+            if self
                 .usecase
                 .provider_access(run.organization_id, kind)
                 .await?
+                .is_some()
             {
-                organization.push(access);
+                organization.push(kind);
             }
         }
         let model = match &source.task.model {
             Some(frozen) => frozen.clone(),
             None => {
-                let summaries: Vec<UserProviderSummary> =
-                    credentials.iter().map(UserProviderSummary::from).collect();
-                let kinds: Vec<ProviderKind> =
-                    organization.iter().map(|access| access.kind).collect();
+                let preferences = self
+                    .usecase
+                    .user_preferences_of(run.organization_id, &run.initiated_by)
+                    .await?;
+                let connected: Vec<ProviderKind> = credentials
+                    .iter()
+                    .filter(|credential| credential.enabled)
+                    .map(|credential| credential.kind)
+                    .collect();
                 let assignments = run.models.as_ref().unwrap_or(&self.config.default_models);
                 let chosen = choose_model(
                     &source.agent.model,
-                    &summaries,
-                    &kinds,
+                    &connected,
+                    &preferences,
+                    &organization,
                     assignments.require_role(AgentRole::Integrator)?,
                 )
                 .ok_or_else(|| CoreError::Invalid(NO_PROVIDER_MESSAGE.into()))?;
@@ -637,20 +661,14 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
                     .await?
             }
         };
-        let access = credentials
-            .into_iter()
-            .find(|credential| credential.kind == model.provider)
-            .map(ProviderAccess::from)
-            .or_else(|| {
-                organization
-                    .into_iter()
-                    .find(|access| access.kind == model.provider)
-            })
-            .ok_or_else(|| CoreError::Invalid(NO_PROVIDER_MESSAGE.into()))?;
-        Ok(ModelTarget {
-            model,
-            access: Some(access),
-        })
+        let target = self
+            .usecase
+            .model_target(run.organization_id, Some(&run.initiated_by), model)
+            .await?;
+        if target.access.is_none() {
+            return Err(CoreError::Invalid(NO_PROVIDER_MESSAGE.into()));
+        }
+        Ok(target)
     }
 
     async fn conclude(

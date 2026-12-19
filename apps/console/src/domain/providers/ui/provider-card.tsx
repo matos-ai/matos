@@ -1,32 +1,50 @@
-import { Check, KeyRound, Pencil, Star, Trash2, Wrench } from 'lucide-react'
-import type { Schemas } from '#/api/api.client'
+import { KeyRound, Plus, Star } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import { Sev } from '#/domain/audit/ui/sev'
-import { maskedPreview, type ProviderSpec } from '#/domain/providers/model'
-
-export type TestState = { ok: true } | { ok: false; message: string }
+import {
+	type ProviderGroup,
+	type ProviderKey,
+	type ProviderSpec,
+	type RoutingStrategy,
+	STRATEGIES,
+} from '#/domain/providers/model'
+import { KeyRow, type TestState } from '#/domain/providers/ui/key-row'
 
 interface Props {
 	spec: ProviderSpec
-	provider: Schemas.UserProviderResponse | undefined
+	group: ProviderGroup | undefined
+	now: number
+	canManage: boolean
 	busy: boolean
-	test: TestState | undefined
-	onEdit: (spec: ProviderSpec) => void
-	onTest: (spec: ProviderSpec) => void
-	onDelete: (spec: ProviderSpec) => void
-	onMakeDefault: (provider: Schemas.UserProviderResponse) => void
+	tests: Readonly<Record<string, TestState>>
+	onAdd: (spec: ProviderSpec) => void
+	onToggle: (key: ProviderKey, enabled: boolean) => void
+	onEdit: (spec: ProviderSpec, key: ProviderKey) => void
+	onTest: (key: ProviderKey) => void
+	onDelete: (spec: ProviderSpec, key: ProviderKey) => void
+	onStrategy: (spec: ProviderSpec, strategy: RoutingStrategy) => void
+	onMakeDefault?:
+		| ((spec: ProviderSpec, group: ProviderGroup) => void)
+		| undefined
 }
 
 export function ProviderCard({
 	spec,
-	provider,
+	group,
+	now,
+	canManage,
 	busy,
-	test,
+	tests,
+	onAdd,
+	onToggle,
 	onEdit,
 	onTest,
 	onDelete,
+	onStrategy,
 	onMakeDefault,
 }: Props) {
+	const keys = group?.keys ?? []
+	const connected = keys.length > 0
 	return (
 		<article
 			aria-label={spec.name}
@@ -34,91 +52,80 @@ export function ProviderCard({
 		>
 			<div className="flex flex-wrap items-center gap-2">
 				<h3 className="m-0 text-[13px] font-semibold">{spec.name}</h3>
-				<Sev tone={provider ? 'ok' : 'info'}>
-					{provider ? 'Connecté' : 'Non connecté'}
+				<Sev tone={connected ? 'ok' : 'info'}>
+					{connected ? 'Connecté' : 'Non connecté'}
 				</Sev>
-				{provider?.is_default ? <Sev tone="vio">Par défaut</Sev> : null}
+				{group?.is_default ? <Sev tone="vio">Par défaut</Sev> : null}
 			</div>
-			{provider ? (
-				<dl className="m-0 grid gap-0.5 text-xs text-muted-foreground">
-					<div className="flex gap-1.5">
-						<dt>Clé</dt>
-						<dd className="m-0 font-mono">{maskedPreview(provider.preview)}</dd>
-					</div>
-					<div className="flex gap-1.5">
-						<dt>Modèle par défaut</dt>
-						<dd className="m-0 font-mono">{provider.default_model}</dd>
-					</div>
-					{provider.base_url ? (
-						<div className="flex min-w-0 gap-1.5">
-							<dt>URL</dt>
-							<dd className="m-0 min-w-0 truncate font-mono">
-								{provider.base_url}
-							</dd>
-						</div>
-					) : null}
+			{connected && group?.default_model ? (
+				<dl className="m-0 flex gap-1.5 text-xs text-muted-foreground">
+					<dt>Modèle par défaut</dt>
+					<dd className="m-0 font-mono">{group.default_model}</dd>
 				</dl>
 			) : null}
-			<div className="flex flex-wrap gap-1.5 border-t pt-[7px]">
-				{provider ? (
-					<>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={busy}
-							onClick={() => onEdit(spec)}
-						>
-							<Pencil aria-hidden="true" />
-							Modifier
-						</Button>
-						<Button
-							variant="outline"
-							size="sm"
-							disabled={busy}
-							onClick={() => onTest(spec)}
-						>
-							<Wrench aria-hidden="true" />
-							Tester
-						</Button>
-						{provider.is_default ? null : (
-							<Button
-								variant="outline"
-								size="sm"
-								disabled={busy}
-								onClick={() => onMakeDefault(provider)}
-							>
-								<Star aria-hidden="true" />
-								Définir par défaut
-							</Button>
+			{connected ? (
+				<ul className="m-0 grid list-none gap-[7px] p-0">
+					{keys.map((key) => (
+						<KeyRow
+							key={key.id}
+							providerKey={key}
+							now={now}
+							canManage={canManage}
+							busy={busy}
+							test={tests[key.id]}
+							onToggle={onToggle}
+							onEdit={(target) => onEdit(spec, target)}
+							onTest={onTest}
+							onDelete={(target) => onDelete(spec, target)}
+						/>
+					))}
+				</ul>
+			) : null}
+			{canManage ? (
+				<div className="flex flex-wrap items-center gap-2 border-t pt-[7px]">
+					<Button size="sm" disabled={busy} onClick={() => onAdd(spec)}>
+						{connected ? (
+							<Plus aria-hidden="true" />
+						) : (
+							<KeyRound aria-hidden="true" />
 						)}
+						{connected ? 'Ajouter une clé' : 'Connecter'}
+					</Button>
+					{onMakeDefault &&
+					group &&
+					!group.is_default &&
+					group.default_model ? (
 						<Button
 							variant="outline"
 							size="sm"
 							disabled={busy}
-							onClick={() => onDelete(spec)}
+							onClick={() => onMakeDefault(spec, group)}
 						>
-							<Trash2 aria-hidden="true" />
-							Supprimer
+							<Star aria-hidden="true" />
+							Définir par défaut
 						</Button>
-					</>
-				) : (
-					<Button size="sm" disabled={busy} onClick={() => onEdit(spec)}>
-						<KeyRound aria-hidden="true" />
-						Connecter
-					</Button>
-				)}
-			</div>
-			{test ? (
-				test.ok ? (
-					<p className="m-0 flex items-center gap-1.5 border-t pt-[7px] text-signal-success">
-						<Check className="size-3.5" aria-hidden="true" />
-						Connexion réussie : le fournisseur répond.
-					</p>
-				) : (
-					<p role="alert" className="m-0 border-t pt-[7px] text-signal-danger">
-						{test.message}
-					</p>
-				)
+					) : null}
+					{connected && group ? (
+						<label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+							Stratégie
+							<select
+								aria-label={`Stratégie ${spec.name}`}
+								value={group.strategy}
+								disabled={busy}
+								onChange={(event) =>
+									onStrategy(spec, event.target.value as RoutingStrategy)
+								}
+								className="h-6 rounded-[6px] border bg-background px-1.5 text-xs text-foreground"
+							>
+								{STRATEGIES.map((strategy) => (
+									<option key={strategy.value} value={strategy.value}>
+										{strategy.label}
+									</option>
+								))}
+							</select>
+						</label>
+					) : null}
+				</div>
 			) : null}
 		</article>
 	)

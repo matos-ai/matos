@@ -7,6 +7,7 @@ import {
 	keySourceLabel,
 	keySourceOf,
 } from '#/domain/agent-team/harness'
+import { personalKey } from '#/test-utils/harnesses'
 
 const HARNESSES: ReadonlyArray<Harness> = [
 	{
@@ -39,15 +40,7 @@ describe('harness', () => {
 	})
 
 	it('resolves the key source', () => {
-		const mine = [
-			{
-				kind: 'openai' as const,
-				preview: 'sk-…ab',
-				default_model: 'gpt-6-sol',
-				is_default: true,
-				updated_at: '',
-			},
-		]
+		const mine = [personalKey('openai', 'sk-…ab')]
 		expect(keySourceOf('openai', mine, [])).toEqual({
 			kind: 'personal',
 			preview: 'sk-…ab',

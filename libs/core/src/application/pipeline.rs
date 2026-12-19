@@ -1,7 +1,9 @@
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use matos_common::{CardId, CoreError, OrganizationId, RunId, StepId};
+use matos_common::{
+    CardId, CoreError, OrganizationId, ProviderKeyId, RunId, StepId, UnavailableReason,
+};
 use matos_events::run::{RunFinished, RunStarted, StepFinished};
 use matos_macros::transactional;
 use serde_json::json;
@@ -10,7 +12,10 @@ use tracing::Instrument;
 use super::{MatosUseCase, RunCardLinks};
 use crate::{
     domain::{
-        agent::{DuplicateAction, LocatedAction, SecretToken, WriteRequest, ports::AgentRuntime},
+        agent::{
+            DuplicateAction, Extraction, Judgement, LocatedAction, SecretToken, Usage, WriteReport,
+            WriteRequest, ports::AgentRuntime,
+        },
         card::{Card, attributes::CardFilter, ports::CardRepository},
         client::catalog::{Catalog, Shown},
         delegation::ports::{DelegationVault, TokenExchanger},
@@ -21,13 +26,14 @@ use crate::{
         },
         run::{
             Run, RunStatus, StepKind,
+            failover::{KeyTrail, StepKeys, cool_down},
             locate::locate,
             ports::{RunRepository, StepRepository},
             step::{Pricing, Step, StepStatus, WriteOutput},
         },
         similarity::{
-            CardVector, DecidedBy, DedupOutput, DuplicateMatch, JudgedPair, Triage, action_text,
-            card_text,
+            CardVector, DecidedBy, DedupOutput, DuplicateMatch, Embedding, JudgedPair, SimilarCard,
+            Triage, action_text, card_text,
             ports::{Embedder, VectorStore},
             triage,
         },
@@ -150,6 +156,17 @@ impl MatosUseCase {
         Ok(())
     }
 
+    #[transactional(step)]
+    pub async fn record_step_keys(
+        &self,
+        run_id: RunId,
+        seq: i32,
+        keys: StepKeys,
+    ) -> Result<(), CoreError> {
+        let mut step_repository = step_repository;
+        step_repository.save_keys(run_id, seq, &keys).await
+    }
+
     /// Ends the run and destroys its delegations: nothing can act for the user
     /// once the run is over.
     #[transactional(run, emitter)]
@@ -239,10 +256,14 @@ impl MatosUseCase {
         organization_id: OrganizationId,
         model: &ModelRef,
     ) -> Result<ModelTarget, CoreError> {
-        let access = self
-            .provider_access(organization_id, model.provider)
+        let ModelTarget {
+            access, fallbacks, ..
+        } = self
+            .model_target(organization_id, None, model.clone())
             .await?;
-        target_of(model, access)
+        let mut target = target_of(model, access)?;
+        target.fallbacks = fallbacks;
+        Ok(target)
     }
 
     pub async fn embedding_target_for(
@@ -352,14 +373,204 @@ where
     loop {
         match attempt_fn(attempt).await {
             Ok(value) => return Ok(value),
-            Err(CoreError::Internal(message)) if attempt < max_attempts => {
+            Err(error @ (CoreError::Internal(_) | CoreError::Unavailable { .. }))
+                if attempt < max_attempts =>
+            {
                 let delay = base_delay.saturating_mul(2u32.pow(attempt));
-                tracing::warn!(attempt, %message, ?delay, "step attempt failed, retrying");
+                tracing::warn!(attempt, %error, ?delay, "step attempt failed, retrying");
                 tokio::time::sleep(delay).await;
                 attempt += 1;
             }
             Err(error) => return Err(error),
         }
+    }
+}
+
+pub(super) struct Failover<'a, T> {
+    usecase: &'a MatosUseCase,
+    inner: &'a T,
+    organization_id: OrganizationId,
+    trail: &'a KeyTrail,
+    refused: std::sync::Mutex<Vec<(ProviderKeyId, UnavailableReason, Option<Duration>)>>,
+    marked: std::sync::Mutex<Vec<ProviderKeyId>>,
+}
+
+impl<'a, T> Failover<'a, T> {
+    pub(super) fn new(
+        usecase: &'a MatosUseCase,
+        inner: &'a T,
+        organization_id: OrganizationId,
+        trail: &'a KeyTrail,
+    ) -> Self {
+        Self {
+            usecase,
+            inner,
+            organization_id,
+            trail,
+            refused: Default::default(),
+            marked: Default::default(),
+        }
+    }
+
+    pub(super) async fn attempt<V, F, Fut>(
+        &self,
+        target: &ModelTarget,
+        call: F,
+    ) -> Result<V, CoreError>
+    where
+        F: Fn(ModelTarget) -> Fut,
+        Fut: Future<Output = Result<V, CoreError>>,
+    {
+        let candidates: Vec<&ProviderAccess> =
+            target.access.iter().chain(&target.fallbacks).collect();
+        if candidates.is_empty() {
+            return call(target.clone()).await;
+        }
+        let mut last = None;
+        for access in candidates {
+            if let Some(key) = access.key
+                && let Some(refusal) = self.refusal_of(key)
+            {
+                last = Some(refusal);
+                continue;
+            }
+            let single = ModelTarget {
+                model: target.model.clone(),
+                access: Some(access.clone()),
+                fallbacks: Vec::new(),
+            };
+            match call(single).await {
+                Ok(value) => {
+                    if let Some(key) = access.key {
+                        self.served(key).await;
+                    }
+                    return Ok(value);
+                }
+                Err(CoreError::Unavailable {
+                    reason,
+                    retry_after,
+                }) if access.key.is_some() => {
+                    if let Some(key) = access.key {
+                        self.set_aside(key, reason, retry_after).await;
+                    }
+                    last = Some(CoreError::Unavailable {
+                        reason,
+                        retry_after,
+                    });
+                }
+                Err(error) => return Err(error),
+            }
+        }
+        Err(last
+            .unwrap_or_else(|| CoreError::Internal("no provider key could serve the call".into())))
+    }
+
+    fn refusal_of(&self, key: ProviderKeyId) -> Option<CoreError> {
+        self.refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .iter()
+            .find(|(refused, _, _)| *refused == key)
+            .map(|&(_, reason, retry_after)| CoreError::Unavailable {
+                reason,
+                retry_after,
+            })
+    }
+
+    async fn set_aside(
+        &self,
+        key: ProviderKeyId,
+        reason: UnavailableReason,
+        retry_after: Option<Duration>,
+    ) {
+        self.refused
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .push((key, reason, retry_after));
+        self.trail.set_aside(key, reason);
+        let rest = chrono::Duration::from_std(cool_down(reason, retry_after))
+            .unwrap_or(chrono::Duration::days(1));
+        tracing::warn!(key_id = %key, %reason, "the provider refused a key, trying the next one");
+        if let Err(error) = self
+            .usecase
+            .cool_down_key(self.organization_id, key, Utc::now() + rest)
+            .await
+        {
+            tracing::warn!(key_id = %key, %error, "the key could not be set on cool-down");
+        }
+    }
+
+    async fn served(&self, key: ProviderKeyId) {
+        self.trail.served_by(key);
+        let first = {
+            let mut marked = self
+                .marked
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let first = !marked.contains(&key);
+            if first {
+                marked.push(key);
+            }
+            first
+        };
+        if first
+            && let Err(error) = self
+                .usecase
+                .mark_key_used(self.organization_id, key, Utc::now())
+                .await
+        {
+            tracing::warn!(key_id = %key, %error, "the key use could not be recorded");
+        }
+    }
+}
+
+impl<T: AgentRuntime> AgentRuntime for Failover<'_, T> {
+    async fn extract(
+        &self,
+        target: &ModelTarget,
+        transcript: &str,
+    ) -> Result<Extraction, CoreError> {
+        self.attempt(target, |single| async move {
+            self.inner.extract(&single, transcript).await
+        })
+        .await
+    }
+
+    async fn write(
+        &self,
+        target: &ModelTarget,
+        request: WriteRequest,
+    ) -> Result<WriteReport, CoreError> {
+        self.attempt(target, |single| {
+            let request = request.clone();
+            async move { self.inner.write(&single, request).await }
+        })
+        .await
+    }
+
+    async fn judge_duplicate(
+        &self,
+        target: &ModelTarget,
+        action: &LocatedAction,
+        candidate: &SimilarCard,
+    ) -> Result<Judgement, CoreError> {
+        self.attempt(target, |single| async move {
+            self.inner.judge_duplicate(&single, action, candidate).await
+        })
+        .await
+    }
+}
+
+impl<T: Embedder> Embedder for Failover<'_, T> {
+    async fn embed(
+        &self,
+        target: &ModelTarget,
+        texts: &[String],
+    ) -> Result<(Vec<Embedding>, Usage), CoreError> {
+        self.attempt(target, |single| async move {
+            self.inner.embed(&single, texts).await
+        })
+        .await
     }
 }
 
@@ -397,10 +608,12 @@ pub fn target_of(
         (_, Some(access)) => Ok(ModelTarget {
             model: model.clone(),
             access: Some(access),
+            fallbacks: Vec::new(),
         }),
         (ProviderKind::OpenAiCompatible, None) => Ok(ModelTarget {
             model: model.clone(),
             access: None,
+            fallbacks: Vec::new(),
         }),
         (kind, None) => Err(CoreError::Invalid(format!(
             "no {} key configured for this organization",
@@ -418,6 +631,7 @@ pub struct MeetingPipeline<R, X, E, V> {
     embedder: E,
     vectors: V,
     config: PipelineConfig,
+    retry_delay: Duration,
 }
 
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -445,7 +659,13 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             embedder,
             vectors,
             config,
+            retry_delay: Duration::from_secs(1),
         }
+    }
+
+    pub fn with_retry_delay(mut self, retry_delay: Duration) -> Self {
+        self.retry_delay = retry_delay;
+        self
     }
 
     pub fn usecase(&self) -> &MatosUseCase {
@@ -584,6 +804,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         mut step: Step,
         started: Instant,
         result: Result<(serde_json::Value, crate::domain::agent::Usage, StepStatus), CoreError>,
+        trail: Option<&KeyTrail>,
     ) -> Result<Step, CoreError> {
         step.latency_ms = Some(i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX));
         step.finished_at = Some(Utc::now());
@@ -602,6 +823,11 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         self.usecase
             .record_step(context.run.clone(), step.clone())
             .await?;
+        if let Some(trail) = trail {
+            self.usecase
+                .record_step_keys(context.run.id, step.seq, trail.keys())
+                .await?;
+        }
         Ok(step)
     }
 
@@ -612,7 +838,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         F: FnMut(u32) -> Fut,
         Fut: Future<Output = Result<T, CoreError>>,
     {
-        retry_transient(self.config.max_attempts, Duration::from_secs(1), attempt_fn).await
+        retry_transient(self.config.max_attempts, self.retry_delay, attempt_fn).await
     }
 
     #[tracing::instrument(name = "step extract", skip_all, fields(seq))]
@@ -627,6 +853,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .record_step(context.run.clone(), step.clone())
             .await?;
         let started = Instant::now();
+        let trail = KeyTrail::default();
         let prepared = match self.target(context, AgentRole::Extractor).await {
             Ok(target) => self
                 .detectable(context)
@@ -645,8 +872,17 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                     .transcript
                     .metadata
                     .prompt_with(body, catalog.as_ref());
-                self.with_retries(|_| self.runtime.extract(&target, &prompt))
+                self.with_retries(|_| async {
+                    Failover::new(
+                        &self.usecase,
+                        &self.runtime,
+                        context.run.organization_id,
+                        &trail,
+                    )
+                    .extract(&target, &prompt)
                     .await
+                })
+                .await
             }
             Err(error) => Err(error),
         };
@@ -682,7 +918,9 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                 .map(|value| (value, usage, StepStatus::Succeeded))
                 .map_err(|error| CoreError::Internal(format!("encoding the extraction: {error}")))
         });
-        let step = self.finish_step(context, step, started, result).await?;
+        let step = self
+            .finish_step(context, step, started, result, Some(&trail))
+            .await?;
         match step.status {
             StepStatus::Failed => Err(CoreError::Internal(step.error.unwrap_or_default())),
             _ => restore_extract(&step),
@@ -807,6 +1045,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                 step,
                 Instant::now(),
                 Ok((output, Default::default(), StepStatus::Skipped)),
+                None,
             )
             .await?;
             return Ok(all_new(0));
@@ -815,21 +1054,22 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .record_step(context.run.clone(), step.clone())
             .await?;
         let started = Instant::now();
+        let trail = KeyTrail::default();
         let found = match self.dedup_targets(context).await {
             Ok((embedding, judge)) => {
                 self.with_retries(|_| async {
+                    let organization_id = context.run.organization_id;
+                    let runtime =
+                        Failover::new(&self.usecase, &self.runtime, organization_id, &trail);
+                    let embedder =
+                        Failover::new(&self.usecase, &self.embedder, organization_id, &trail);
                     self.usecase
-                        .ensure_indexed(
-                            &self.embedder,
-                            &self.vectors,
-                            &embedding,
-                            context.run.organization_id,
-                        )
+                        .ensure_indexed(&embedder, &self.vectors, &embedding, organization_id)
                         .await?;
                     find_duplicates(
                         &Dedup {
-                            runtime: &self.runtime,
-                            embedder: &self.embedder,
+                            runtime: &runtime,
+                            embedder: &embedder,
                             vectors: &self.vectors,
                             embedding: &embedding,
                             judge: &judge,
@@ -850,7 +1090,9 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                 .map(|value| (value, usage, StepStatus::Succeeded))
                 .map_err(|error| CoreError::Internal(format!("encoding the dedup: {error}")))
         });
-        let step = self.finish_step(context, step, started, result).await?;
+        let step = self
+            .finish_step(context, step, started, result, Some(&trail))
+            .await?;
         match step.status {
             StepStatus::Failed => Err(CoreError::Internal(step.error.unwrap_or_default())),
             _ => Ok(restore_dedup(&step).unwrap_or_else(|| all_new(actions.len()))),
@@ -875,6 +1117,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                 step,
                 Instant::now(),
                 Ok((output, Default::default(), StepStatus::Skipped)),
+                None,
             )
             .await?;
             return Ok(());
@@ -883,14 +1126,17 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .record_step(context.run.clone(), step.clone())
             .await?;
         let started = Instant::now();
+        let trail = KeyTrail::default();
         let result = match self.target(context, AgentRole::Writer).await {
             Ok(target) => {
-                self.write_attempts(context, &target, &writer, &actions, &duplicates)
+                self.write_attempts(context, &target, &writer, &actions, &duplicates, &trail)
                     .await
             }
             Err(error) => Err(error),
         };
-        let step = self.finish_step(context, step, started, result).await?;
+        let step = self
+            .finish_step(context, step, started, result, Some(&trail))
+            .await?;
         match step.status {
             StepStatus::Failed => Err(CoreError::Internal(step.error.unwrap_or_default())),
             _ => {
@@ -907,6 +1153,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         writer: &str,
         actions: &[LocatedAction],
         duplicates: &[DuplicateAction],
+        trail: &KeyTrail,
     ) -> Result<(serde_json::Value, crate::domain::agent::Usage, StepStatus), CoreError> {
         let delegation = self
             .usecase
@@ -928,20 +1175,25 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                     .exchanger
                     .for_mcp(&context.issuer_url, &delegation.token, writer)
                     .await?;
-                self.runtime
-                    .write(
-                        target,
-                        WriteRequest {
-                            run_id: context.run.id,
-                            transcript_id: context.transcript.id,
-                            meeting_date: context.transcript.metadata.date,
-                            actions: actions.to_vec(),
-                            duplicates: duplicates.to_vec(),
-                            mcp_token: SecretToken::new(mcp_token.token.expose()),
-                            traceparent: matos_telemetry::current_traceparent(),
-                        },
-                    )
-                    .await
+                Failover::new(
+                    &self.usecase,
+                    &self.runtime,
+                    context.run.organization_id,
+                    trail,
+                )
+                .write(
+                    target,
+                    WriteRequest {
+                        run_id: context.run.id,
+                        transcript_id: context.transcript.id,
+                        meeting_date: context.transcript.metadata.date,
+                        actions: actions.to_vec(),
+                        duplicates: duplicates.to_vec(),
+                        mcp_token: SecretToken::new(mcp_token.token.expose()),
+                        traceparent: matos_telemetry::current_traceparent(),
+                    },
+                )
+                .await
             })
             .await?;
         let succeeded = report
@@ -1160,6 +1412,7 @@ mod tests {
 
     fn access(kind: ProviderKind) -> ProviderAccess {
         ProviderAccess {
+            key: None,
             kind,
             secret: SecretToken::new("k"),
             base_url: None,
@@ -1266,6 +1519,7 @@ mod tests {
                 model: model.into(),
             },
             access: None,
+            fallbacks: Vec::new(),
         }
     }
 

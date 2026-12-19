@@ -84,10 +84,10 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
     );
     assert!(
         usecase
-            .executor_access(organization, Some("user-1"), ProviderKind::Anthropic)
+            .executor_keys(organization, Some("user-1"), ProviderKind::Anthropic)
             .await
             .unwrap()
-            .is_none()
+            .is_empty()
     );
     assert!(
         usecase

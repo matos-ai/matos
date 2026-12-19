@@ -10,7 +10,7 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use tracing::{Instrument, field, info_span};
 
-use crate::usage::truncate_chars;
+use crate::{refusal, usage::truncate_chars};
 
 const VERSION: &str = "2023-06-01";
 const ERROR_MAX_CHARS: usize = 300;
@@ -140,7 +140,11 @@ impl Api {
                 self.key.expose(),
                 &body,
             );
-            return Err(http_failure(status.as_u16(), &body));
+            return Err(http_failure(
+                status.as_u16(),
+                &body,
+                refusal::retry_after(&headers),
+            ));
         }
         parse(request.model, &body)
     }
@@ -259,7 +263,14 @@ pub(crate) fn log_refusal(
     );
 }
 
-pub(crate) fn http_failure(status: u16, body: &str) -> CoreError {
+pub(crate) fn http_failure(
+    status: u16,
+    body: &str,
+    retry_after: Option<std::time::Duration>,
+) -> CoreError {
+    if let Some(refused) = refusal::unavailable(status, body, retry_after) {
+        return refused;
+    }
     let detail = serde_json::from_str::<Value>(body)
         .ok()
         .and_then(|value| value["error"]["message"].as_str().map(str::to_owned))
@@ -267,8 +278,7 @@ pub(crate) fn http_failure(status: u16, body: &str) -> CoreError {
     let detail = truncate_chars(&detail, ERROR_MAX_CHARS);
     let message = format!("the language model call returned {status}: {detail}");
     match status {
-        408 | 409 | 429 | 500..=599 => CoreError::Internal(message),
-        401 | 403 => CoreError::Invalid(format!("{message} (check the provider API key)")),
+        408 | 409 | 500..=599 => CoreError::Internal(message),
         _ => CoreError::Invalid(message),
     }
 }
@@ -288,6 +298,10 @@ pub(crate) fn authenticate(
 #[cfg(test)]
 #[allow(clippy::unwrap_used)]
 mod tests {
+    use std::time::Duration;
+
+    use matos_common::UnavailableReason;
+
     use super::*;
 
     #[test]
@@ -373,17 +387,40 @@ mod tests {
     }
 
     #[test]
-    fn http_failures_are_retryable_only_when_transient() {
+    fn http_failures_are_classified_by_what_another_key_can_fix() {
         let overloaded = http_failure(
             529,
             r#"{"type":"error","error":{"type":"overloaded_error","message":"busy"}}"#,
+            None,
         );
-        assert!(matches!(overloaded, CoreError::Internal(message) if message.contains("busy")));
-        assert!(matches!(http_failure(429, "{}"), CoreError::Internal(_)));
         assert!(matches!(
-            http_failure(401, r#"{"error":{"message":"invalid x-api-key"}}"#),
-            CoreError::Invalid(message) if message.contains("API key")
+            overloaded,
+            CoreError::Unavailable {
+                reason: UnavailableReason::Overloaded,
+                retry_after: None
+            }
         ));
-        assert!(matches!(http_failure(400, "oops"), CoreError::Invalid(_)));
+        assert!(matches!(
+            http_failure(429, "{}", Some(Duration::from_secs(30))),
+            CoreError::Unavailable {
+                reason: UnavailableReason::RateLimited,
+                retry_after: Some(wait)
+            } if wait == Duration::from_secs(30)
+        ));
+        assert!(matches!(
+            http_failure(401, r#"{"error":{"message":"invalid x-api-key"}}"#, None),
+            CoreError::Unavailable {
+                reason: UnavailableReason::Unauthorized,
+                ..
+            }
+        ));
+        assert!(matches!(
+            http_failure(408, "{}", None),
+            CoreError::Internal(_)
+        ));
+        assert!(matches!(
+            http_failure(400, "oops", None),
+            CoreError::Invalid(_)
+        ));
     }
 }

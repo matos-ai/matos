@@ -11,7 +11,7 @@ use crate::{
         },
         provider::{ModelRef, ModelTarget, ProviderAccess, ProviderKind, service::ProviderService},
     },
-    infrastructure::provider::postgres::PgProviderRepository,
+    infrastructure::provider::postgres::PgProviderKeyRepository,
 };
 
 #[derive(Debug, Clone)]
@@ -33,6 +33,7 @@ impl MatosUseCase {
             ModelTarget {
                 model,
                 access: Some(access),
+                ..
             } if access.kind == ProviderKind::Mistral => {
                 Ok(PreparedDocumentReading { model, access })
             }
@@ -75,7 +76,7 @@ impl MatosUseCase {
 
     #[transactional(model_assignment, authz)]
     async fn reader_target(&self, subject: Subject) -> Result<Option<ModelTarget>, CoreError> {
-        let provider_repository = PgProviderRepository::new(&tx, self.secrets.as_deref());
+        let provider_repository = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         ProviderService::new(provider_repository, model_assignment_repository, authz)
             .reader_target(subject)
             .await

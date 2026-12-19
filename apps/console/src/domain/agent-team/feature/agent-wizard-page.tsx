@@ -22,9 +22,8 @@ import {
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
 import {
-	useMyProviders,
+	useMyProviderKeys,
 	useOrgProviders,
-	usePutMyProvider,
 } from '#/domain/providers/hooks/use-providers'
 import { useSkillCatalog } from '#/domain/skills/hooks/use-skills'
 
@@ -37,9 +36,10 @@ export function AgentWizardPage() {
 	const catalog = useSkillCatalog()
 	const repositories = useGithubRepositoryChoices()
 	const harnessesQuery = useHarnesses()
-	const mine = useMyProviders()
+	const mine = useMyProviderKeys()
 	const org = useOrgProviders()
-	const saveKey = usePutMyProvider()
+	const [savingKey, setSavingKey] = useState(false)
+	const [saveKeyFailed, setSaveKeyFailed] = useState(false)
 	const navigate = useNavigate()
 	const harnesses = harnessesQuery.data?.harnesses ?? []
 	const harness = harnesses.find((h) => h.id === state.adapter)
@@ -49,7 +49,11 @@ export function AgentWizardPage() {
 			? undefined
 			: org.data.providers
 	const keySource = harness
-		? keySourceOf(harness.provider, mine.data, orgKeys)
+		? keySourceOf(
+				harness.provider,
+				mine.loading ? undefined : mine.groups,
+				orgKeys,
+			)
 		: ({ kind: 'loading' } as const)
 	const keyAvailable = hasUsableKey(keySource)
 	const agents = team.data?.items ?? []
@@ -61,7 +65,7 @@ export function AgentWizardPage() {
 		...catalog,
 		...state.skills.filter((s) => !catalog.includes(s)),
 	]
-	const pending = create.isPending || configure.isPending || saveKey.isPending
+	const pending = create.isPending || configure.isPending || savingKey
 
 	const patch = (change: Partial<WizardState>) =>
 		setState((current) => ({ ...current, ...change }))
@@ -104,22 +108,26 @@ export function AgentWizardPage() {
 			createAgent()
 			return
 		}
-		saveKey.mutate(
-			{
-				path: { kind: harness.provider },
-				body: {
-					api_key: typed,
-					default_model: state.model,
-					is_default: false,
-				},
-			},
-			{ onSuccess: createAgent },
-		)
+		const firstOfKind = !mine.groups.some((g) => g.kind === harness.provider)
+		setSavingKey(true)
+		setSaveKeyFailed(false)
+		mine
+			.addKey(harness.provider, { api_key: typed })
+			.then(() =>
+				firstOfKind
+					? mine.setPreferences?.(harness.provider, {
+							default_model: state.model,
+							is_default: false,
+						})
+					: undefined,
+			)
+			.then(createAgent, () => setSaveKeyFailed(true))
+			.finally(() => setSavingKey(false))
 	}
 
 	return (
 		<Page>
-			{saveKey.isError ? (
+			{saveKeyFailed ? (
 				<InlineAlert tone="danger" className="mb-2.5">
 					Impossible d'enregistrer ta clé API. Vérifie-la puis réessaie.
 				</InlineAlert>

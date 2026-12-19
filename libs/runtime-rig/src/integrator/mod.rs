@@ -277,6 +277,7 @@ mod tests {
                     model: "claude-sonnet-5-5".into(),
                 },
                 access: None,
+                fallbacks: Vec::new(),
             },
             prompt: "Carte : corriger le devis".into(),
             attachments: Vec::new(),

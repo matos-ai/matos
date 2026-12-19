@@ -1,6 +1,6 @@
 use std::future::Future;
 
-use matos_common::OrganizationId;
+use matos_common::{OrganizationId, ProviderKeyId};
 use matos_core::{
     MatosUseCase,
     domain::{
@@ -27,14 +27,14 @@ pub trait Credentials: Send + Sync + 'static {
         token_sha256: [u8; 32],
     ) -> impl Future<Output = Result<Option<TaskGrant>, CredentialsError>> + Send;
 
-    /// The provider key of the run: its initiator's own one first, then the
-    /// organization's.
-    fn executor_key(
+    /// The provider keys of the run in the order to try them: its initiator's
+    /// own ones first, then the organization's.
+    fn executor_keys(
         &self,
         provider: ProviderKind,
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
-    ) -> impl Future<Output = Result<Option<SecretToken>, CredentialsError>> + Send;
+    ) -> impl Future<Output = Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError>> + Send;
 
     /// An installation token over the run's repository; a read-only run gets
     /// one that can only read its contents.
@@ -72,18 +72,20 @@ impl Credentials for Live {
             .map_err(CredentialsError::from_display)
     }
 
-    async fn executor_key(
+    async fn executor_keys(
         &self,
         provider: ProviderKind,
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
-    ) -> Result<Option<SecretToken>, CredentialsError> {
+    ) -> Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError> {
         Ok(self
             .usecase
-            .executor_access(organization_id, initiated_by, provider)
+            .executor_keys(organization_id, initiated_by, provider)
             .await
             .map_err(CredentialsError::from_display)?
-            .map(|access| access.secret))
+            .into_iter()
+            .filter_map(|access| Some((access.key?, access.secret)))
+            .collect())
     }
 
     async fn github_token(

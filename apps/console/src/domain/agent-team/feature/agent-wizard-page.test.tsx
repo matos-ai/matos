@@ -6,7 +6,11 @@ import { AgentWizardPage } from '#/domain/agent-team/feature/agent-wizard-page'
 import { skill } from '#/domain/skills/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { HARNESS_ROUTES, personalKey } from '#/test-utils/harnesses'
+import {
+	HARNESS_ROUTES,
+	keyResponse,
+	personalKey,
+} from '#/test-utils/harnesses'
 import { optionLabels, pickOption } from '#/test-utils/select'
 import { TEAM, teamAgent } from '#/test-utils/team-agents'
 
@@ -59,6 +63,9 @@ function calls(fetchMock: ReturnType<typeof mockApi>, method: string) {
 			body: JSON.parse(String(init?.body)),
 		}))
 }
+
+const agentPosts = (fetchMock: ReturnType<typeof mockApi>) =>
+	calls(fetchMock, 'POST').filter((c) => c.path === '/api/v1/team/agents')
 
 const posts = (fetchMock: ReturnType<typeof mockApi>) =>
 	calls(fetchMock, 'POST')
@@ -159,9 +166,17 @@ describe('agent wizard', () => {
 		const created = teamAgent('a-zoe', 'Zoé', { slug: 'zoe' })
 		const fetchMock = mockApi({
 			...CONNECTORS,
-			'GET /api/v1/me/providers': [],
+			'GET /api/v1/me/providers': { providers: [] },
 			'GET /api/v1/team/agents': { items: [] },
-			'PUT /api/v1/me/providers/openai': personalKey('openai'),
+			'POST /api/v1/me/providers/openai/keys': {
+				status: 201,
+				body: personalKey('openai').keys[0],
+			},
+			'PUT /api/v1/me/providers/openai/preferences': {
+				default_model: 'gpt-6-sol',
+				is_default: false,
+				kind: 'openai',
+			},
 			'POST /api/v1/team/agents': { status: 201, body: created },
 			'PATCH /api/v1/team/agents/a-zoe': created,
 		})
@@ -186,15 +201,19 @@ describe('agent wizard', () => {
 		await user.click(next())
 		expect(screen.getByText('Ta nouvelle clé personnelle')).toBeTruthy()
 		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
-		await waitFor(() => expect(calls(fetchMock, 'POST')).toHaveLength(1))
-		expect(calls(fetchMock, 'PUT')).toEqual([
+		await waitFor(() => expect(agentPosts(fetchMock)).toHaveLength(1))
+		expect(
+			[...calls(fetchMock, 'POST'), ...calls(fetchMock, 'PUT')].filter((c) =>
+				c.path.startsWith('/api/v1/me/providers'),
+			),
+		).toEqual([
 			{
-				path: '/api/v1/me/providers/openai',
-				body: {
-					api_key: 'sk-test',
-					default_model: 'gpt-6-sol',
-					is_default: false,
-				},
+				path: '/api/v1/me/providers/openai/keys',
+				body: { api_key: 'sk-test' },
+			},
+			{
+				path: '/api/v1/me/providers/openai/preferences',
+				body: { default_model: 'gpt-6-sol', is_default: false },
 			},
 		])
 	}, 40000)
@@ -203,13 +222,13 @@ describe('agent wizard', () => {
 		const user = userEvent.setup()
 		const fetchMock = mockApi({
 			...CONNECTORS,
-			'GET /api/v1/me/providers': [],
+			'GET /api/v1/me/providers': { providers: [] },
 			'GET /api/v1/providers': {
 				status: 403,
 				body: { code: 'forbidden', message: 'no', status: 403 },
 			},
 			'GET /api/v1/team/agents': { items: [] },
-			'PUT /api/v1/me/providers/openai': {
+			'POST /api/v1/me/providers/openai/keys': {
 				status: 422,
 				body: { code: 'invalid', message: 'bad', status: 422 },
 			},
@@ -231,21 +250,20 @@ describe('agent wizard', () => {
 		expect(
 			await screen.findByText(/Impossible d'enregistrer ta clé/),
 		).toBeTruthy()
-		expect(calls(fetchMock, 'POST')).toEqual([])
+		expect(agentPosts(fetchMock)).toEqual([])
 	}, 40000)
 
 	it('uses the organization key without asking for one', async () => {
 		const user = userEvent.setup()
 		mockApi({
 			...CONNECTORS,
-			'GET /api/v1/me/providers': [],
+			'GET /api/v1/me/providers': { providers: [] },
 			'GET /api/v1/providers': {
 				providers: [
 					{
 						kind: 'anthropic',
-						preview: 'sk-ant…',
-						created_by: 'u',
-						updated_at: '2026-11-01T00:00:00Z',
+						strategy: 'priority',
+						keys: [keyResponse('anthropic', { preview: 'sk-ant…' })],
 					},
 				],
 			},

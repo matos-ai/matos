@@ -12,6 +12,7 @@ use axum::{
     routing::post,
 };
 use common::{access, args, local, target};
+use matos_common::{CoreError, UnavailableReason};
 use matos_core::domain::{
     agent::SecretToken,
     conversation::{
@@ -449,6 +450,15 @@ async fn an_http_error_from_the_provider_is_an_error_not_an_empty_answer() {
         .await
         .unwrap_err();
 
-    assert!(error.to_string().contains("bad key"), "{error}");
+    assert!(
+        matches!(
+            error,
+            CoreError::Unavailable {
+                reason: UnavailableReason::Unauthorized,
+                ..
+            }
+        ),
+        "{error}"
+    );
     assert!(state.text.is_empty());
 }

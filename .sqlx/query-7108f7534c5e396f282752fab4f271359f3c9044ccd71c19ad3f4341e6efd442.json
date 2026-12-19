@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "DELETE FROM user_provider_credentials WHERE organization_id = $1 AND subject = $2 AND kind = $3",
+  "query": "DELETE FROM user_provider_preferences WHERE organization_id = $1 AND subject = $2 AND kind = $3",
   "describe": {
     "columns": [],
     "parameters": {
@@ -12,5 +12,5 @@
     },
     "nullable": []
   },
-  "hash": "424a10d1743a0b5783ac9c3dedb5bc9b249f5503eb7a516935fbdd41e31a1dad"
+  "hash": "7108f7534c5e396f282752fab4f271359f3c9044ccd71c19ad3f4341e6efd442"
 }

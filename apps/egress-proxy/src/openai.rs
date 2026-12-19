@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::{
-    body::Body,
+    body::{Body, Bytes},
     extract::{Path, State},
     http::{HeaderMap, HeaderName, HeaderValue, Method, header},
     response::{IntoResponse, Response},
@@ -13,6 +13,7 @@ use crate::{
     auth,
     credentials::Credentials,
     error::ProxyError,
+    failover,
     forward::{self, MAX_OUTPUT_TOKENS_CAP},
     proxy::{self, Proxy},
 };
@@ -131,34 +132,38 @@ async fn run<C: Credentials>(
     let body = forward::read_request(headers, body, run_id).await?;
     let body = check_body(&body, &grant.model)
         .map_err(|reason| ProxyError::bad_request(run_id, reason))?;
-    let key = proxy
+    let keys = proxy
         .credentials
-        .executor_key(
+        .executor_keys(
             ProviderKind::OpenAi,
             grant.organization_id,
             grant.initiated_by.as_deref(),
         )
-        .await?
-        .ok_or(ProxyError::forbidden(
+        .await?;
+    if keys.is_empty() {
+        return Err(ProxyError::forbidden(
             run_id,
             "no OpenAI key is configured for the run's initiator or the organization",
-        ))?;
-
-    let mut upstream_headers = forward::copy_allowed(headers, &KEPT);
-    let mut credential = HeaderValue::from_str(&format!("Bearer {}", key.expose()))
-        .map_err(|_| ProxyError::forbidden(run_id, "the organization's OpenAI key is unusable"))?;
-    credential.set_sensitive(true);
-    upstream_headers.insert(header::AUTHORIZATION, credential);
+        ));
+    }
 
     let url = format!("{}/{ALLOWED_PATH}", proxy.config.openai_base);
-    let upstream = proxy
-        .http
-        .post(url)
-        .headers(upstream_headers)
-        .body(body)
-        .send()
-        .await
-        .map_err(|error| ProxyError::Upstream(error.without_url().to_string()))?;
+    let body = Bytes::from(body);
+    let upstream = failover::send(proxy, run_id, keys, |key| {
+        let mut upstream_headers = forward::copy_allowed(headers, &KEPT);
+        let mut credential =
+            HeaderValue::from_str(&format!("Bearer {}", key.expose())).map_err(|_| {
+                ProxyError::forbidden(run_id, "the organization's OpenAI key is unusable")
+            })?;
+        credential.set_sensitive(true);
+        upstream_headers.insert(header::AUTHORIZATION, credential);
+        Ok(proxy
+            .http
+            .post(&url)
+            .headers(upstream_headers)
+            .body(body.clone()))
+    })
+    .await?;
     Ok(forward::relay(upstream, permit))
 }
 

@@ -105,6 +105,7 @@ async fn receive(
 
 fn access(kind: ProviderKind, secret: &str, base: &str) -> ProviderAccess {
     ProviderAccess {
+        key: None,
         kind,
         secret: SecretToken::new(secret),
         base_url: Some(base.to_owned()),
@@ -264,6 +265,7 @@ async fn anthropic_and_a_missing_base_url_never_reach_the_network() {
         .unwrap_err();
     let no_base = factory
         .bind(&ProviderAccess {
+            key: None,
             kind: ProviderKind::OpenAiCompatible,
             secret: SecretToken::new(""),
             base_url: None,

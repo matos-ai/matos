@@ -44,6 +44,7 @@ fn target(cli: &Cli) -> Result<ModelTarget, Box<dyn std::error::Error>> {
     let access = match (kind, key) {
         (ProviderKind::OpenAiCompatible, _) => None,
         (kind, Some(key)) => Some(ProviderAccess {
+            key: None,
             kind,
             secret: SecretToken::new(key),
             base_url: None,
@@ -56,6 +57,7 @@ fn target(cli: &Cli) -> Result<ModelTarget, Box<dyn std::error::Error>> {
             model: cli.llm.model.clone(),
         },
         access,
+        fallbacks: Vec::new(),
     })
 }
 

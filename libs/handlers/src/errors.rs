@@ -131,6 +131,7 @@ impl From<CoreError> for ApiError {
             CoreError::Forbidden { reason } => Self::Forbidden(reason),
             CoreError::Database(message) => Self::Unavailable(message),
             CoreError::Internal(message) => Self::Internal(message),
+            CoreError::Unavailable { reason, .. } => Self::Unavailable(reason.to_string()),
         }
     }
 }
@@ -190,6 +191,13 @@ mod tests {
             (
                 CoreError::Internal("boom".into()),
                 StatusCode::INTERNAL_SERVER_ERROR,
+            ),
+            (
+                CoreError::Unavailable {
+                    reason: matos_common::UnavailableReason::RateLimited,
+                    retry_after: None,
+                },
+                StatusCode::SERVICE_UNAVAILABLE,
             ),
         ];
         for (core, status) in cases {

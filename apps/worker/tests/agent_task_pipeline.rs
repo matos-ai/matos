@@ -6,7 +6,7 @@ use std::sync::{
 };
 
 use chrono::{Duration, Utc};
-use matos_common::{CoreError, OrganizationId, RunId};
+use matos_common::{CoreError, OrganizationId, RunId, UnavailableReason};
 use matos_core::{
     AgentTaskConfig, AgentTaskPipeline, MatosUseCase,
     domain::{
@@ -35,7 +35,11 @@ use matos_core::{
             ports::{McpGateway, McpOAuth},
             service::CreateConnector,
         },
-        provider::{ModelAssignments, ProviderKind, service::PutProvider},
+        provider::{
+            KeyPriority, ModelAssignments, ProviderKind,
+            keys::{AddKey, KeyOwner},
+            service::PutProvider,
+        },
         skill::service::CreateSkill,
         user_provider::service::PutUserProvider,
     },
@@ -436,11 +440,15 @@ async fn world(options: Options, oauth: &OAuth) -> Option<World> {
         )
         .await
         .unwrap();
+    let mut own_key = None;
     if !options.without_own_provider {
-        usecase
-            .put_user_provider(own_provider(organization_id))
-            .await
-            .unwrap();
+        own_key = Some(
+            usecase
+                .put_user_provider(own_provider(organization_id))
+                .await
+                .unwrap()
+                .id,
+        );
     }
     if options.other_users_provider {
         let mut other = own_provider(organization_id);
@@ -478,7 +486,11 @@ async fn world(options: Options, oauth: &OAuth) -> Option<World> {
     };
     if options.revoke_own_provider {
         usecase
-            .delete_user_provider(human(organization_id), ProviderKind::OpenAiCompatible)
+            .delete_provider_key(
+                human(organization_id),
+                matos_core::domain::provider::keys::KeyOwner::Member,
+                own_key.unwrap(),
+            )
             .await
             .unwrap();
     }
@@ -2348,4 +2360,114 @@ async fn delegating_what_the_agent_does_not_hold_or_to_a_stranger_creates_nothin
     assert!(answers.iter().all(|answer| !answer.succeeded));
     assert!(answers[0].text.contains("acme/api"), "{}", answers[0].text);
     assert!(subtasks(&world).await.is_empty());
+}
+
+#[derive(Clone)]
+struct RateLimitedFirstKey {
+    refused: &'static str,
+    attempts: Arc<Mutex<Vec<String>>>,
+}
+
+impl TaskRuntime for RateLimitedFirstKey {
+    async fn run_task<T: IntegratorTools>(
+        &self,
+        _: &str,
+        request: &IntegratorRequest,
+        _: &T,
+    ) -> Result<IntegratorReport, CoreError> {
+        let secret = request.target.access.as_ref().unwrap().secret.expose();
+        self.attempts.lock().unwrap().push(secret.to_owned());
+        if secret == self.refused {
+            return Err(CoreError::Unavailable {
+                reason: UnavailableReason::RateLimited,
+                retry_after: Some(std::time::Duration::from_secs(30)),
+            });
+        }
+        Ok(IntegratorReport {
+            text: "Fait.".into(),
+            ..IntegratorReport::default()
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limited_key_hands_the_agent_task_to_the_next_key_and_the_step_says_which() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(
+        Options {
+            without_own_provider: true,
+            organization_provider: true,
+            model: "claude-sonnet-5-5",
+            ..Options::default()
+        },
+        &oauth,
+    )
+    .await
+    else {
+        return;
+    };
+    let second = world
+        .usecase
+        .add_provider_key(AddKey {
+            subject: Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
+            owner: KeyOwner::Organization,
+            kind: ProviderKind::Anthropic,
+            label: "second".into(),
+            secret: SecretToken::new("sk-ant-org-key-0001"),
+            base_url: None,
+            priority: KeyPriority::try_from(1).unwrap(),
+        })
+        .await
+        .unwrap();
+    let first: Uuid = sqlx::query_scalar(
+        "SELECT id FROM provider_credentials WHERE organization_id = $1 AND priority = 0",
+    )
+    .bind(world.organization_id.0)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    let runtime = RateLimitedFirstKey {
+        refused: "sk-ant-org-key-0000",
+        attempts: Arc::default(),
+    };
+
+    AgentTaskPipeline::new(
+        world.usecase.clone(),
+        runtime.clone(),
+        oauth.clone(),
+        Gateway::default(),
+        None::<GithubApps>,
+        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None),
+    )
+    .execute(world.run_id, None)
+    .await
+    .unwrap();
+
+    assert_eq!(run_row(&world).await.0, "succeeded");
+    assert_eq!(
+        *runtime.attempts.lock().unwrap(),
+        ["sk-ant-org-key-0000", "sk-ant-org-key-0001"]
+    );
+    let (used, skipped): (Option<Uuid>, Option<Value>) = sqlx::query_as(
+        "SELECT provider_key_id, skipped_keys FROM run_steps WHERE run_id = $1 AND seq = 0",
+    )
+    .bind(world.run_id.0)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!(used, Some(second.id.0));
+    assert_eq!(
+        skipped,
+        Some(json!([{ "key_id": first, "reason": "rate_limited" }]))
+    );
+    let paused: Option<chrono::DateTime<Utc>> =
+        sqlx::query_scalar("SELECT cooldown_until FROM provider_credentials WHERE id = $1")
+            .bind(first)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    assert!(paused.is_some_and(|until| until > Utc::now()));
 }

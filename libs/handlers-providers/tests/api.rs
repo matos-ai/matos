@@ -119,7 +119,7 @@ async fn a_non_admin_cannot_put_a_provider_and_the_denial_is_audited() {
     let base = serve(&pool, caller(&organization, &[])).await;
 
     let response = reqwest::Client::new()
-        .put(format!("{base}/api/v1/providers/anthropic"))
+        .post(format!("{base}/api/v1/providers/anthropic/keys"))
         .json(&json!({ "api_key": SECRET }))
         .send()
         .await
@@ -152,7 +152,7 @@ async fn an_admin_stores_a_key_and_no_response_ever_shows_it() {
     let client = reqwest::Client::new();
 
     let put = client
-        .put(format!("{admin}/api/v1/providers/anthropic"))
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
         .json(&json!({ "api_key": SECRET }))
         .send()
         .await
@@ -168,14 +168,17 @@ async fn an_admin_stores_a_key_and_no_response_ever_shows_it() {
         .await
         .unwrap();
 
-    assert_eq!(put_status, 200);
+    assert_eq!(put_status, 201);
     for body in [&put_body, &listed] {
         assert!(!body.contains("topsecret"), "{body}");
         assert!(body.contains("…wxyz"), "{body}");
     }
     let listed: Value = serde_json::from_str(&listed).unwrap();
     assert_eq!(listed["providers"][0]["kind"], "anthropic");
-    assert_eq!(listed["providers"][0]["created_by"], "user-1");
+    assert_eq!(listed["providers"][0]["strategy"], "priority");
+    assert_eq!(listed["providers"][0]["keys"][0]["created_by"], "user-1");
+    assert_eq!(listed["providers"][0]["keys"][0]["priority"], 0);
+    assert_eq!(listed["providers"][0]["keys"][0]["enabled"], true);
 }
 
 #[tokio::test]
@@ -185,16 +188,22 @@ async fn models_assignments_and_test_follow_the_providers() {
     let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
     let member = serve(&pool, caller(&organization, &[])).await;
     let client = reqwest::Client::new();
-    client
-        .put(format!("{admin}/api/v1/providers/anthropic"))
+    let anthropic_key: Value = client
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
         .json(&json!({ "api_key": SECRET }))
         .send()
         .await
+        .unwrap()
+        .json()
+        .await
         .unwrap();
-    client
-        .put(format!("{admin}/api/v1/providers/openai_compatible"))
+    let local_key: Value = client
+        .post(format!("{admin}/api/v1/providers/openai_compatible/keys"))
         .json(&json!({ "base_url": "http://localhost:11434/v1" }))
         .send()
+        .await
+        .unwrap()
+        .json()
         .await
         .unwrap();
 
@@ -207,7 +216,10 @@ async fn models_assignments_and_test_follow_the_providers() {
         .await
         .unwrap();
     let tested: Value = client
-        .post(format!("{admin}/api/v1/providers/anthropic/test"))
+        .post(format!(
+            "{admin}/api/v1/providers/keys/{}/test",
+            anthropic_key["id"].as_str().unwrap()
+        ))
         .send()
         .await
         .unwrap()
@@ -215,7 +227,10 @@ async fn models_assignments_and_test_follow_the_providers() {
         .await
         .unwrap();
     let tested_down: Value = client
-        .post(format!("{admin}/api/v1/providers/openai_compatible/test"))
+        .post(format!(
+            "{admin}/api/v1/providers/keys/{}/test",
+            local_key["id"].as_str().unwrap()
+        ))
         .send()
         .await
         .unwrap()
@@ -223,7 +238,10 @@ async fn models_assignments_and_test_follow_the_providers() {
         .await
         .unwrap();
     let member_test = client
-        .post(format!("{member}/api/v1/providers/anthropic/test"))
+        .post(format!(
+            "{member}/api/v1/providers/keys/{}/test",
+            anthropic_key["id"].as_str().unwrap()
+        ))
         .send()
         .await
         .unwrap();
@@ -286,7 +304,7 @@ async fn an_anthropic_transcriber_is_a_422() {
     let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
     let client = reqwest::Client::new();
     client
-        .put(format!("{admin}/api/v1/providers/anthropic"))
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
         .json(&json!({ "api_key": SECRET }))
         .send()
         .await
@@ -330,7 +348,7 @@ async fn a_reader_outside_mistral_is_a_422() {
     let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
     let client = reqwest::Client::new();
     client
-        .put(format!("{admin}/api/v1/providers/anthropic"))
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
         .json(&json!({ "api_key": SECRET }))
         .send()
         .await
@@ -364,4 +382,167 @@ async fn a_reader_outside_mistral_is_a_422() {
         .await
         .unwrap();
     assert_eq!(stored["assignments"], Value::Null);
+}
+
+#[tokio::test]
+async fn an_admin_adds_two_keys_and_the_list_shows_both_with_a_preview_and_never_the_secret() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
+    let member = serve(&pool, caller(&organization, &[])).await;
+    let client = reqwest::Client::new();
+    let first = client
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
+        .json(
+            &json!({ "label": "main", "api_key": "sk-ant-api03-firstsecret-1111", "priority": 0 }),
+        )
+        .send()
+        .await
+        .unwrap();
+    let second = client
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "label": "spare", "api_key": "sk-ant-api03-secondsecret-2222", "priority": 7 }))
+        .send()
+        .await
+        .unwrap();
+    let (first_status, first_body) = (first.status(), first.text().await.unwrap());
+    let second: Value = second.json().await.unwrap();
+    let listed = client
+        .get(format!("{member}/api/v1/providers"))
+        .send()
+        .await
+        .unwrap()
+        .text()
+        .await
+        .unwrap();
+
+    assert_eq!(first_status, 201);
+    for body in [&first_body, &listed] {
+        assert!(!body.contains("firstsecret"), "{body}");
+        assert!(!body.contains("secondsecret"), "{body}");
+    }
+    let listed: Value = serde_json::from_str(&listed).unwrap();
+    let keys = listed["providers"][0]["keys"].as_array().unwrap();
+    assert_eq!(keys.len(), 2);
+    assert_eq!(keys[0]["label"], "main");
+    assert_eq!(keys[0]["preview"], "…1111");
+    assert_eq!(keys[1]["label"], "spare");
+    assert_eq!(keys[1]["preview"], "…2222");
+    assert_eq!(keys[1]["id"], second["id"]);
+}
+
+#[tokio::test]
+async fn a_key_is_patched_routed_and_deleted_by_an_admin_only() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
+    let member = serve(&pool, caller(&organization, &[])).await;
+    let client = reqwest::Client::new();
+    let key: Value = client
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "api_key": SECRET }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let url = format!("/api/v1/providers/keys/{}", key["id"].as_str().unwrap());
+
+    let patched: Value = client
+        .patch(format!("{admin}{url}"))
+        .json(&json!({ "label": "backup", "priority": 40, "enabled": false }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let out_of_range = client
+        .patch(format!("{admin}{url}"))
+        .json(&json!({ "priority": 101 }))
+        .send()
+        .await
+        .unwrap();
+    let member_patch = client
+        .patch(format!("{member}{url}"))
+        .json(&json!({ "enabled": true }))
+        .send()
+        .await
+        .unwrap();
+    let routing = client
+        .put(format!("{admin}/api/v1/providers/anthropic/routing"))
+        .json(&json!({ "strategy": "round_robin" }))
+        .send()
+        .await
+        .unwrap();
+    let bad_routing = client
+        .put(format!("{admin}/api/v1/providers/anthropic/routing"))
+        .json(&json!({ "strategy": "sticky" }))
+        .send()
+        .await
+        .unwrap();
+    let listed: Value = client
+        .get(format!("{admin}/api/v1/providers"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let member_delete = client
+        .delete(format!("{member}{url}"))
+        .send()
+        .await
+        .unwrap();
+    let deleted = client.delete(format!("{admin}{url}")).send().await.unwrap();
+    let again = client.delete(format!("{admin}{url}")).send().await.unwrap();
+
+    assert_eq!(patched["label"], "backup");
+    assert_eq!(patched["priority"], 40);
+    assert_eq!(patched["enabled"], false);
+    assert_eq!(out_of_range.status(), 422);
+    assert_eq!(member_patch.status(), 403);
+    assert_eq!(routing.status(), 204);
+    assert!(bad_routing.status().is_client_error());
+    assert_eq!(listed["providers"][0]["strategy"], "round_robin");
+    assert_eq!(listed["providers"][0]["keys"][0]["label"], "backup");
+    assert_eq!(member_delete.status(), 403);
+    assert_eq!(deleted.status(), 204);
+    assert_eq!(again.status(), 404);
+}
+
+#[tokio::test]
+async fn a_key_of_another_organization_is_a_404() {
+    let Some(pool) = pool().await else { return };
+    let acme = organization(&pool).await;
+    let other = organization(&pool).await;
+    let acme_admin = serve(&pool, caller(&acme, &["matos-admin"])).await;
+    let other_admin = serve(&pool, caller(&other, &["matos-admin"])).await;
+    let client = reqwest::Client::new();
+    let key: Value = client
+        .post(format!("{acme_admin}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "api_key": SECRET }))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = key["id"].as_str().unwrap();
+
+    let patched = client
+        .patch(format!("{other_admin}/api/v1/providers/keys/{id}"))
+        .json(&json!({ "enabled": false }))
+        .send()
+        .await
+        .unwrap();
+    let tested = client
+        .post(format!("{other_admin}/api/v1/providers/keys/{id}/test"))
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(patched.status(), 404);
+    assert_eq!(tested.status(), 404);
 }

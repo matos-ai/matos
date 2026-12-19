@@ -20,6 +20,7 @@ use crate::{
     anthropic, attachments, auth,
     credentials::Credentials,
     error::ProxyError,
+    failover::Pauses,
     git, google, mistral, openai,
     registry::{self, RegistryConfig},
 };
@@ -67,6 +68,7 @@ pub struct Proxy<C> {
     cache: Mutex<HashMap<[u8; 32], (TaskGrant, Instant)>>,
     unknown: Mutex<HashMap<[u8; 32], Instant>>,
     in_flight: InFlight,
+    pub(crate) pauses: Pauses,
 }
 
 impl<C: Credentials> Proxy<C> {
@@ -97,6 +99,7 @@ impl<C: Credentials> Proxy<C> {
             cache: Mutex::new(HashMap::new()),
             unknown: Mutex::new(HashMap::new()),
             in_flight: Arc::new(Mutex::new(HashMap::new())),
+            pauses: Pauses::default(),
         }
     }
 

@@ -1,5 +1,6 @@
 pub mod active;
 pub mod event;
+pub mod failover;
 pub mod locate;
 pub mod ports;
 pub mod service;

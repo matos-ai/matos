@@ -16,6 +16,7 @@ use super::{
 };
 use crate::{
     anthropic::{Api, http_failure, log_refusal},
+    refusal,
     usage::truncate_chars,
 };
 
@@ -234,7 +235,11 @@ impl Provider for AnthropicStream {
                 self.api.key().expose(),
                 &text,
             );
-            return Err(http_failure(status.as_u16(), &text));
+            return Err(http_failure(
+                status.as_u16(),
+                &text,
+                refusal::retry_after(response.headers()),
+            ));
         }
         let mut decoder = SseDecoder::default();
         let mut assembly = Assembly::default();
