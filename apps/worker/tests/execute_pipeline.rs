@@ -897,6 +897,71 @@ async fn without_changes_no_pull_request_is_opened_and_the_card_says_so() {
     assert_closed(&world).await;
 }
 
+fn checkpoint_lines(seq: u32, patch: &str, damage: bool) -> Vec<TaskLine> {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, patch.as_bytes());
+    let encoded = STANDARD.encode(patch);
+    let mut lines: Vec<TaskLine> = encoded
+        .as_bytes()
+        .chunks(24)
+        .enumerate()
+        .filter(|(index, _)| !(damage && *index == 1))
+        .map(|(_, piece)| {
+            TaskLine::Matos(TaskMarker::CheckpointChunk {
+                seq,
+                data: String::from_utf8(piece.to_vec()).unwrap(),
+            })
+        })
+        .collect();
+    lines.push(TaskLine::Matos(TaskMarker::CheckpointEnd {
+        seq,
+        tool: "Edit".into(),
+        files: vec!["CHANGELOG.md".into()],
+        insertions: 3,
+        deletions: 1,
+        sha256: digest.as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+        bytes: patch.len() as u64,
+        truncated: false,
+    }));
+    lines
+}
+
+#[tokio::test]
+async fn spec_ckpt_4_the_checkpoints_of_a_run_are_stored_and_a_damaged_one_is_not() {
+    let Some(world) = world().await else { return };
+    let seen = Seen::default();
+    let mut lines = lines_of(SAMPLE);
+    lines.pop();
+    let last = lines.len();
+    lines.splice(
+        last..last,
+        checkpoint_lines(1, "+un\n-zero\n", false)
+            .into_iter()
+            .chain(checkpoint_lines(2, &"+deux\n".repeat(40), true))
+            .chain(checkpoint_lines(3, "+trois\n", false)),
+    );
+    lines.push(TaskLine::Matos(TaskMarker::NoChanges));
+    let runner = runner_ending(&seen, lines, TaskOutcome::Succeeded);
+    let pipeline = pipeline(&world, runner, without_config());
+
+    pipeline.execute(world.run_id, None).await.unwrap();
+
+    let stored: Vec<(i32, String, String, i32, i32)> = sqlx::query_as(
+        "SELECT seq, tool, patch, insertions, deletions FROM execution_checkpoints WHERE run_id = $1 ORDER BY seq",
+    )
+    .bind(world.run_id.0)
+    .fetch_all(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        stored,
+        vec![
+            (1, "Edit".to_owned(), "+un\n-zero\n".to_owned(), 3, 1),
+            (3, "Edit".to_owned(), "+trois\n".to_owned(), 3, 1),
+        ]
+    );
+}
+
 #[tokio::test]
 async fn a_task_past_its_deadline_fails_the_run_and_revokes_the_token() {
     let Some(world) = world().await else { return };

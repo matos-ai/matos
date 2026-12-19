@@ -5,6 +5,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/guard.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/companions.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/repositories.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/attachments.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/checkpoint.sh"
 
 : "${GIT_REMOTE:?}" "${BASE_BRANCH:?}" "${BRANCH:?}" "${MODEL:?}" "${MAX_TURNS:?}" "${PROMPT:?}"
 : "${MATOS_TASK_TOKEN:?}"
@@ -57,7 +58,11 @@ attachments_fetch
 
 write_codex_config() {
   mkdir -p "$CODEX_HOME"
-  cat >"$CODEX_HOME/config.toml" <<CODEX_CONFIG
+  {
+    if [ "$mode" = change ]; then
+      checkpoint_codex_notify
+    fi
+    cat <<CODEX_CONFIG
 model_provider = "matos"
 web_search = "disabled"
 check_for_update_on_startup = false
@@ -75,6 +80,12 @@ api_key_model_discovery = false
 [analytics]
 enabled = false
 CODEX_CONFIG
+  } >"$CODEX_HOME/config.toml"
+}
+
+write_claude_settings() {
+  mkdir -p "$HOME/.claude"
+  checkpoint_claude_settings >"$HOME/.claude/settings.json"
 }
 
 write_antigravity_config() {
@@ -207,7 +218,12 @@ rm -rf "$CONTRIBUTION_PATH" "$(dirname "$CONTRIBUTION_PATH")/contribution"
 mkdir -p "$(dirname "$CONTRIBUTION_PATH")/contribution"
 base_sha="$(git rev-parse HEAD)"
 git switch -c "$BRANCH" >&2
+checkpoint_mark_base "$base_sha"
+if [ "$harness" = claude-code ]; then
+  write_claude_settings
+fi
 run_agent change || agent_status=$?
+checkpoint_emit || echo "checkpoints not sent" >&2
 
 # Commits the agent made itself are folded into one per repository, with its
 # message; nothing is pushed unless every changed repository passes the guard.

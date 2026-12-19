@@ -41,7 +41,7 @@ Une PR par ligne, chacune partant de `main`. Les PR passent l'une après l'autre
 | 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | mergée (#81) |
 | 3 | `feat/per-call-budget` | Estimation et réservation avant chaque appel, alerte, pause, dérogation | PR 2 (handlers du proxy) | en revue |
 | 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | spécifiée |
-| 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | spécifiée |
+| 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | en revue |
 
 Défaut connu repris par la PR 3 : un modèle sans prix connu coûte 0 (`libs/runtime-rig/src/integrator/mod.rs:191`), donc il échappe au budget.
 

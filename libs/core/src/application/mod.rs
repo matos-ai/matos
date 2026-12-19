@@ -7,6 +7,7 @@ mod attachment;
 mod audit;
 mod budget;
 mod card;
+mod checkpoint;
 mod client;
 mod conversation;
 mod crew;

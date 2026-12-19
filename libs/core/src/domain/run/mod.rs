@@ -1,4 +1,5 @@
 pub mod active;
+pub mod checkpoint;
 pub mod event;
 pub mod failover;
 pub mod locate;
