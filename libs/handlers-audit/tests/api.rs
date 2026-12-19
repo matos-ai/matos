@@ -731,3 +731,94 @@ async fn day_costs_return_the_daily_spend() {
     assert_eq!(rows[0]["cost_micros"], 1_500);
     assert_eq!(report["total"]["cost_micros"], 1_500);
 }
+
+#[tokio::test]
+async fn spec_budget_6_a_member_asking_for_an_override_gets_403_and_the_decision_is_audited() {
+    let Some(fixture) = fixture(Who::Member).await else {
+        return;
+    };
+    let budget_id = Uuid::now_v7();
+    sqlx::query("INSERT INTO budgets (id, organization_id, monthly_limit_cents, updated_by, updated_at) VALUES ($1, $2, 100, 'admin-1', now())")
+        .bind(budget_id)
+        .bind(fixture.organization.id.0)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+
+    let (status, _) = fixture
+        .call(
+            Method::POST,
+            &format!("/api/v1/budgets/{budget_id}/overrides"),
+            Some(json!({ "extra_cents": 100, "reason": "launch" })),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let audited: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM authorization_decisions WHERE organization_id = $1 AND action = 'budget.manage' AND subject = $2 AND NOT allowed",
+    )
+    .bind(fixture.organization.id.0)
+    .bind(USER)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(audited, 1);
+    let overrides: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM budget_overrides WHERE budget_id = $1")
+            .bind(budget_id)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    assert_eq!(overrides, 0);
+}
+
+#[tokio::test]
+async fn an_admin_grants_an_override_and_the_budgets_show_it() {
+    let Some(fixture) = fixture(Who::Admin).await else {
+        return;
+    };
+    let (status, saved) = fixture
+        .put(
+            "/api/v1/budgets",
+            json!({ "organization": { "monthly_limit_cents": 100 } }),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    let budget_id = saved["items"][0]["id"].as_str().unwrap().to_owned();
+
+    let (status, granted) = fixture
+        .call(
+            Method::POST,
+            &format!("/api/v1/budgets/{budget_id}/overrides"),
+            Some(json!({ "extra_cents": 250, "reason": "  launch week  " })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(granted["extra_cents"], 250);
+    assert_eq!(granted["reason"], "launch week");
+    assert_eq!(granted["granted_by"], USER);
+    assert_eq!(granted["resumed_run_ids"], json!([]));
+
+    let (status, listed) = fixture.get("/api/v1/budgets").await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(listed["items"][0]["override_cents"], 250);
+    assert_eq!(listed["overrides"][0]["reason"], "launch week");
+    assert_eq!(listed["reserved_micros"], 0);
+
+    let (status, _) = fixture
+        .call(
+            Method::POST,
+            &format!("/api/v1/budgets/{budget_id}/overrides"),
+            Some(json!({ "extra_cents": 0, "reason": "none" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = fixture
+        .call(
+            Method::POST,
+            &format!("/api/v1/budgets/{}/overrides", Uuid::now_v7()),
+            Some(json!({ "extra_cents": 5, "reason": "ghost" })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}

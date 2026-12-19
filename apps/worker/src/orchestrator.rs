@@ -7,7 +7,10 @@ use std::{
 use crate::dispatch::RunPipelines;
 use matos_bus_iggy::IggyEventBus;
 use matos_common::{CoreError, RunId};
-use matos_events::{Topic, run::RunQueued};
+use matos_events::{
+    Topic,
+    run::{RunQueued, RunResumed},
+};
 use tokio::{
     sync::{Semaphore, watch},
     task::JoinSet,
@@ -115,6 +118,15 @@ impl<P: RunPipelines> Orchestrator<P> {
                 }
                 Some(Err(error)) => {
                     tracing::warn!(%error, event_id = %envelope.id, "undecodable run.queued")
+                }
+                None => {}
+            }
+            match envelope.open::<RunResumed>() {
+                Some(Ok(resumed)) => {
+                    self.spawn(tasks, RunId(resumed.run_id), envelope.traceparent.clone())
+                }
+                Some(Err(error)) => {
+                    tracing::warn!(%error, event_id = %envelope.id, "undecodable run.resumed")
                 }
                 None => {}
             }

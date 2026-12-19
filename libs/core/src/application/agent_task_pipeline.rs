@@ -17,7 +17,7 @@ use super::{
     intervene_pipeline::{
         carried_calls, fenced, format_cost, is_interruption, output_of, reason_of,
     },
-    pipeline::{Failover, claim_decision, new_step},
+    pipeline::{CallSize, Failover, Hold, claim_decision, new_step},
 };
 use crate::domain::{
     agent::Usage,
@@ -30,6 +30,7 @@ use crate::domain::{
     artifact::{Artifact, ReportOrigin},
     attachment::Attachment,
     authorization::{Decision, Subject},
+    budget::prices::PriceBook,
     card::{Card, CardComment},
     conversation::{ToolRecord, turn::ToolSpec},
     crew::CrewAgent,
@@ -83,15 +84,21 @@ pub struct AgentTaskConfig {
     pub default_models: ModelAssignments,
     pub deadline: Duration,
     pub console_url: Option<String>,
+    pub prices: PriceBook,
 }
 
 impl AgentTaskConfig {
-    pub fn new(default_models: ModelAssignments, console_url: Option<String>) -> Self {
+    pub fn new(
+        default_models: ModelAssignments,
+        console_url: Option<String>,
+        prices: PriceBook,
+    ) -> Self {
         Self {
             stale_after: AGENT_TASK_DEADLINE + Duration::from_secs(5 * 60),
             default_models,
             deadline: AGENT_TASK_DEADLINE,
             console_url,
+            prices,
         }
     }
 }
@@ -171,6 +178,7 @@ struct Prepared {
 enum TaskEnd {
     Finished(Result<(), String>),
     Cancelled,
+    Paused,
 }
 
 struct Finished {
@@ -180,6 +188,7 @@ struct Finished {
     stopped: Option<String>,
     usage: Usage,
     cost_micros: i64,
+    price_estimated: bool,
 }
 
 impl Finished {
@@ -191,6 +200,7 @@ impl Finished {
             stopped: None,
             usage: Usage::default(),
             cost_micros: 0,
+            price_estimated: false,
         }
     }
 
@@ -206,6 +216,7 @@ impl Finished {
             stopped: report.stopped,
             usage: report.usage,
             cost_micros: report.cost_micros,
+            price_estimated: report.price_estimated,
         }
     }
 }
@@ -277,6 +288,11 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             Ok(TaskEnd::Cancelled) => {
                 self.usecase.finish_cancelled(run_id).await?;
                 tracing::info!(%run_id, "agent task cancelled");
+                return Ok(());
+            }
+            Ok(TaskEnd::Paused) => {
+                let paused = self.usecase.pause_run_for_budget(run_id).await?;
+                tracing::warn!(%run_id, paused, "agent task paused: the budget is spent");
                 return Ok(());
             }
             Err(error) => {
@@ -430,9 +446,28 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             Some(reason) => Err(reason),
             None => {
                 let runner =
-                    Failover::new(&self.usecase, &self.runtime, run.organization_id, &trail);
+                    Failover::new(&self.usecase, &self.runtime, run.organization_id, &trail)
+                        .holding(Hold {
+                            run_id: run.id,
+                            seq: AGENT_TASK_SEQ,
+                            pricing: self
+                                .config
+                                .prices
+                                .price_of(target.model.provider, &target.model.model)
+                                .pricing,
+                        });
+                let size = CallSize {
+                    request_bytes: system.len()
+                        + request.prompt.len()
+                        + request
+                            .attachments
+                            .iter()
+                            .map(|attachment| attachment.bytes.len())
+                            .sum::<usize>(),
+                    max_output_tokens: request.limits.max_output_tokens,
+                };
                 tokio::select! {
-                    reported = runner.attempt(&target, |candidate| {
+                    reported = runner.attempt(&target, size, |candidate| {
                         let request = IntegratorRequest { target: candidate, ..request.clone() };
                         let (runtime, system, tools) = (&self.runtime, &system, &tools);
                         async move { runtime.run_task(system, &request, tools).await }
@@ -457,6 +492,9 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
                     .await;
             }
         };
+        if matches!(reported, Err(CoreError::BudgetSpent(_))) {
+            return Ok(TaskEnd::Paused);
+        }
         let finished = match reported {
             Ok(report) => Finished::reported(report),
             Err(error) => Finished::failed(reason_of(&error), records),
@@ -695,6 +733,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             output_tokens: finished.usage.output_tokens,
         };
         step.cost_micros = finished.cost_micros;
+        step.price_estimated = finished.price_estimated;
         step.latency_ms = Some(i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX));
         step.finished_at = Some(Utc::now());
         match &finished.result {

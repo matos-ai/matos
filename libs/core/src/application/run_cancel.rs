@@ -69,7 +69,7 @@ impl MatosUseCase {
             RunStatus::Succeeded | RunStatus::Failed => {
                 return Err(CoreError::Conflict("run_already_finished".into()));
             }
-            RunStatus::Queued | RunStatus::Running => {}
+            RunStatus::Queued | RunStatus::Running | RunStatus::Paused => {}
         }
         let name = member_repository
             .find(organization_id, &subject.id)

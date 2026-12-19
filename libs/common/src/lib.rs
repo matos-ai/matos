@@ -23,6 +23,9 @@ pub enum CoreError {
     #[error("internal error: {0}")]
     Internal(String),
 
+    #[error("budget spent: {0}")]
+    BudgetSpent(String),
+
     #[error("unavailable: {reason}")]
     Unavailable {
         reason: UnavailableReason,

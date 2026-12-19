@@ -27,6 +27,7 @@ pub struct Step {
     pub output: Option<serde_json::Value>,
     pub usage: Usage,
     pub cost_micros: i64,
+    pub price_estimated: bool,
     pub latency_ms: Option<i64>,
     pub error: Option<String>,
     pub started_at: DateTime<Utc>,

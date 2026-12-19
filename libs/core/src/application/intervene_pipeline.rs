@@ -195,6 +195,7 @@ struct Finished {
     stopped: Option<String>,
     usage: Usage,
     cost_micros: i64,
+    price_estimated: bool,
 }
 
 impl Finished {
@@ -206,6 +207,7 @@ impl Finished {
             stopped: None,
             usage: Usage::default(),
             cost_micros: 0,
+            price_estimated: false,
         }
     }
 
@@ -221,6 +223,7 @@ impl Finished {
             stopped: report.stopped,
             usage: report.usage,
             cost_micros: report.cost_micros,
+            price_estimated: report.price_estimated,
         }
     }
 }
@@ -503,6 +506,7 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
             output_tokens: finished.usage.output_tokens,
         };
         step.cost_micros = finished.cost_micros;
+        step.price_estimated = finished.price_estimated;
         step.latency_ms = Some(i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX));
         step.finished_at = Some(Utc::now());
         match &finished.result {

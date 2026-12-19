@@ -219,6 +219,7 @@ use utoipa::{
         audit::events::handler,
         audit::budgets::get_handler,
         audit::budgets::put_handler,
+        audit::budgets::override_handler,
         audit::costs::projects_handler,
         audit::costs::agents_handler,
         audit::costs::tasks_handler,
@@ -749,6 +750,7 @@ mod tests {
         assert!(paths["/api/v1/audit/events"]["get"].is_object());
         assert!(paths["/api/v1/budgets"]["get"].is_object());
         assert!(paths["/api/v1/budgets"]["put"].is_object());
+        assert!(paths["/api/v1/budgets/{budget_id}/overrides"]["post"].is_object());
         for route in ["projects", "agents", "tasks", "users", "days"] {
             assert!(paths[format!("/api/v1/analytics/costs/{route}")]["get"].is_object());
         }
@@ -759,6 +761,8 @@ mod tests {
         let schemas = &spec["components"]["schemas"];
         assert!(schemas["AuditEventResponse"]["properties"]["summary"].is_object());
         assert!(schemas["BudgetsResponse"]["properties"]["spent_micros"].is_object());
+        assert!(schemas["BudgetsResponse"]["properties"]["overrides"].is_object());
+        assert!(schemas["GrantOverrideRequest"]["properties"]["extra_cents"].is_object());
         assert!(schemas["ProjectCostsResponse"]["properties"]["rows"].is_object());
         assert!(schemas["InboxResponse"]["properties"]["unread"].is_object());
         assert!(schemas["ArtifactListResponse"]["properties"]["next_cursor"].is_object());

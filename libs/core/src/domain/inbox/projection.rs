@@ -9,6 +9,7 @@ use matos_common::{CardId, CoreError, OrganizationId, RunId};
 use matos_events::{
     DomainEvent, EventEnvelope,
     approval::ApprovalRequested,
+    budget::BudgetAlerted,
     card::{CardCommented, CardUpdated},
     inbox::InboxItemCreated,
     routine::RoutineRunSkipped,
@@ -73,6 +74,39 @@ pub fn run_finished(event: &RunFinished, run: &RunFacts) -> Option<Notification>
         card_id: run.card_id.map(CardId),
         run_id: Some(RunId(event.run_id)),
     })
+}
+
+/// Whoever manages a budget hears it crossed its alert threshold or its limit.
+pub fn budget_alerted(event: &BudgetAlerted) -> Vec<Notification> {
+    let holder = match event.agent_name.as_deref() {
+        Some(agent) => format!("de l'agent {agent}"),
+        None => "de l'organisation".to_owned(),
+    };
+    let (title, body) = if event.level >= 100 {
+        (
+            format!("Budget {holder} atteint"),
+            "Les runs concernés sont mis en pause tant qu'une dérogation n'est pas accordée"
+                .to_owned(),
+        )
+    } else {
+        (
+            format!("Budget {holder} à {} %", event.percent),
+            "Accordez une dérogation avant que les runs ne soient mis en pause".to_owned(),
+        )
+    };
+    event
+        .recipients
+        .iter()
+        .map(|recipient| Notification {
+            member_subject: recipient.clone(),
+            kind: InboxKind::Budget,
+            title: title.clone(),
+            body: body.clone(),
+            link: Some("/audit/budgets".into()),
+            card_id: None,
+            run_id: None,
+        })
+        .collect()
 }
 
 /// The new assignee hears of it, unless they assigned the card themselves.
@@ -249,6 +283,11 @@ impl<'a, F: InboxFeed, E: EventEmitter> InboxProjection<'a, F, E> {
                     .and_then(|routine| routine_failed(&event, &routine)),
                 _ => None,
             },
+            BudgetAlerted::KIND => {
+                return Ok(open::<BudgetAlerted>(envelope)
+                    .map(|event| budget_alerted(&event))
+                    .unwrap_or_default());
+            }
             _ => None,
         };
         Ok(found.into_iter().collect())
@@ -361,6 +400,41 @@ mod tests {
             subject: subject.into(),
             actor: actor.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn a_budget_alert_reaches_every_manager_with_a_link_to_the_budgets() {
+        let event = BudgetAlerted {
+            budget_id: Uuid::now_v7(),
+            organization_id: Uuid::now_v7(),
+            agent_id: None,
+            agent_name: Some("Iris".into()),
+            level: 80,
+            percent: 84,
+            spent_micros: 840_000,
+            limit_micros: 1_000_000,
+            recipients: vec!["admin-1".into(), "admin-2".into()],
+        };
+
+        let warned = budget_alerted(&event);
+        assert_eq!(
+            warned
+                .iter()
+                .map(|note| note.member_subject.as_str())
+                .collect::<Vec<_>>(),
+            ["admin-1", "admin-2"]
+        );
+        assert_eq!(warned[0].kind, InboxKind::Budget);
+        assert_eq!(warned[0].title, "Budget de l'agent Iris à 84 %");
+        assert_eq!(warned[0].link.as_deref(), Some("/audit/budgets"));
+
+        let spent = budget_alerted(&BudgetAlerted {
+            level: 100,
+            percent: 100,
+            agent_name: None,
+            ..event
+        });
+        assert_eq!(spent[0].title, "Budget de l'organisation atteint");
     }
 
     #[test]

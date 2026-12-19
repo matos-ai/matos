@@ -131,6 +131,11 @@ impl From<CoreError> for ApiError {
             CoreError::Forbidden { reason } => Self::Forbidden(reason),
             CoreError::Database(message) => Self::Unavailable(message),
             CoreError::Internal(message) => Self::Internal(message),
+            CoreError::BudgetSpent(holder) => Self::Coded {
+                status: StatusCode::PAYMENT_REQUIRED,
+                code: "budget_spent",
+                message: format!("budget spent: {holder}"),
+            },
             CoreError::Unavailable { reason, .. } => Self::Unavailable(reason.to_string()),
         }
     }
@@ -198,6 +203,10 @@ mod tests {
                     retry_after: None,
                 },
                 StatusCode::SERVICE_UNAVAILABLE,
+            ),
+            (
+                CoreError::BudgetSpent("organization".into()),
+                StatusCode::PAYMENT_REQUIRED,
             ),
         ];
         for (core, status) in cases {

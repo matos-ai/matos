@@ -15,6 +15,7 @@ use matos_core::{
         approval::Verdict,
         attachment::{MediaType, Upload},
         authorization::Subject,
+        budget::{BudgetSettings, Limit, prices::PriceBook},
         card::{
             Card, Column,
             edit::EditCard,
@@ -40,6 +41,7 @@ use matos_core::{
             keys::{AddKey, KeyOwner},
             service::PutProvider,
         },
+        run::step::Pricing,
         skill::service::CreateSkill,
         user_provider::service::PutUserProvider,
     },
@@ -213,6 +215,7 @@ struct Script {
     calls: Vec<(&'static str, Value)>,
     text: &'static str,
     seen: Seen,
+    price_estimated: bool,
 }
 
 impl TaskRuntime for Script {
@@ -257,6 +260,7 @@ impl TaskRuntime for Script {
                 output_tokens: 5,
             },
             cost_micros: 0,
+            price_estimated: self.price_estimated,
             stopped: None,
         })
     }
@@ -522,7 +526,11 @@ fn pipeline(
         oauth.clone(),
         gateway.clone(),
         None,
-        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None),
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
     )
 }
 
@@ -531,6 +539,7 @@ fn script(calls: Vec<(&'static str, Value)>, text: &'static str) -> Script {
         calls,
         text,
         seen: Seen::default(),
+        price_estimated: false,
     }
 }
 
@@ -989,7 +998,11 @@ async fn a_provider_refusal_about_a_file_is_shown_on_the_card() {
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
-        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None),
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
     )
     .execute(world.run_id, None)
     .await
@@ -1953,7 +1966,11 @@ async fn cancelled_while_parked<R: TaskRuntime, G: McpGateway>(
         oauth.clone(),
         gateway,
         None::<GithubApps>,
-        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None),
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
     );
     let stopper = async {
         tokio::time::sleep(std::time::Duration::from_millis(500)).await;
@@ -2312,7 +2329,11 @@ async fn delegating_with_a_repository_the_agent_holds_runs_the_subtask_on_it_alo
         oauth.clone(),
         Gateway::default(),
         Some(FakeHost),
-        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None),
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
     );
 
     pipeline.execute(world.run_id, None).await.unwrap();
@@ -2440,7 +2461,11 @@ async fn a_rate_limited_key_hands_the_agent_task_to_the_next_key_and_the_step_sa
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
-        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None),
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
     )
     .execute(world.run_id, None)
     .await
@@ -2470,4 +2495,115 @@ async fn a_rate_limited_key_hands_the_agent_task_to_the_next_key_and_the_step_sa
             .await
             .unwrap();
     assert!(paused.is_some_and(|until| until > Utc::now()));
+}
+
+async fn price_estimated_of_step(world: &World) -> bool {
+    sqlx::query_scalar("SELECT price_estimated FROM run_steps WHERE run_id = $1 AND seq = 0")
+        .bind(world.run_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_budget_8_a_model_without_a_price_marks_its_step_as_estimated() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let gateway = Gateway::default();
+    let mut unpriced = script(vec![], "Fait.");
+    unpriced.price_estimated = true;
+
+    pipeline(&world, &unpriced, &oauth, &gateway)
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    assert!(price_estimated_of_step(&world).await);
+    assert_eq!(run_row(&world).await, ("succeeded".into(), None));
+}
+
+#[tokio::test]
+async fn a_run_over_the_budget_pauses_without_calling_the_model_and_resumes_after_an_override() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let gateway = Gateway::default();
+    let admin = Subject {
+        is_admin: true,
+        ..human(world.organization_id)
+    };
+    world
+        .usecase
+        .save_budgets(
+            admin.clone(),
+            BudgetSettings::new(Some(Limit::new(100, None).unwrap()), vec![]).unwrap(),
+        )
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO run_steps (id, run_id, organization_id, seq, kind, status, attempt, cost_micros, started_at) VALUES ($1, $2, $3, 5, 'write', 'succeeded', 1, 999000, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(world.run_id.0)
+    .bind(world.organization_id.0)
+    .execute(&world.pool)
+    .await
+    .unwrap();
+    let prices = PriceBook::new(vec![(
+        ProviderKind::OpenAiCompatible,
+        "chat".into(),
+        Pricing {
+            input_per_million_micros: 1_000_000,
+            output_per_million_micros: 10_000_000,
+        },
+    )]);
+    let script = script(vec![], "Fait.");
+    let pipeline = AgentTaskPipeline::new(
+        world.usecase.clone(),
+        script.clone(),
+        oauth.clone(),
+        gateway.clone(),
+        None::<GithubApps>,
+        AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None, prices),
+    );
+
+    pipeline.execute(world.run_id, None).await.unwrap();
+
+    assert_eq!(script.seen.runs.load(Ordering::SeqCst), 0);
+    let paused: (String, Option<String>) =
+        sqlx::query_as("SELECT status, paused_reason FROM runs WHERE id = $1")
+            .bind(world.run_id.0)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!(paused, ("paused".into(), Some("budget".into())));
+
+    let budget_id: Uuid = sqlx::query_scalar("SELECT id FROM budgets WHERE organization_id = $1")
+        .bind(world.organization_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    let granted = world
+        .usecase
+        .grant_budget_override(admin, budget_id, 100, "month end".into())
+        .await
+        .unwrap();
+    assert_eq!(granted.resumed, [world.run_id]);
+
+    pipeline.execute(world.run_id, None).await.unwrap();
+
+    assert_eq!(script.seen.runs.load(Ordering::SeqCst), 1);
+    assert_eq!(run_row(&world).await, ("succeeded".into(), None));
+    assert!(!price_estimated_of_step(&world).await);
+    let held: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM budget_reservations WHERE run_id = $1 AND status <> 'released'",
+    )
+    .bind(world.run_id.0)
+    .fetch_one(&world.pool)
+    .await
+    .unwrap();
+    assert_eq!(held, 0, "the recorded step released its hold");
 }

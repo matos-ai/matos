@@ -13,6 +13,7 @@ pub fn router() -> Router<AppState> {
         .typed_get(events::handler)
         .typed_get(budgets::get_handler)
         .typed_put(budgets::put_handler)
+        .typed_post(budgets::override_handler)
         .typed_get(costs::projects_handler)
         .typed_get(costs::agents_handler)
         .typed_get(costs::tasks_handler)

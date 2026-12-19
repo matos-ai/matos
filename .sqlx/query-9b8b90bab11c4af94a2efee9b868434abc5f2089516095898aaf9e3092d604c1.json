@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, run_id, organization_id, seq, kind, agent, status, attempt, output, model,\n                   input_tokens, output_tokens, cost_micros, latency_ms, error, started_at, finished_at\n            FROM run_steps\n            WHERE run_id = $1\n            ORDER BY seq\n            ",
+  "query": "\n            SELECT id, run_id, organization_id, seq, kind, agent, status, attempt, output, model,\n                   input_tokens, output_tokens, cost_micros, price_estimated, latency_ms, error, started_at, finished_at\n            FROM run_steps\n            WHERE run_id = $1\n            ORDER BY seq\n            ",
   "describe": {
     "columns": [
       {
@@ -70,21 +70,26 @@
       },
       {
         "ordinal": 13,
+        "name": "price_estimated",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 14,
         "name": "latency_ms",
         "type_info": "Int8"
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "error",
         "type_info": "Text"
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "started_at",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "finished_at",
         "type_info": "Timestamptz"
       }
@@ -108,11 +113,12 @@
       false,
       false,
       false,
+      false,
       true,
       true,
       false,
       true
     ]
   },
-  "hash": "6b165de728c707b4f1e7125ab38c8802a31dcfd477c3a5bed95576988b6ee72b"
+  "hash": "9b8b90bab11c4af94a2efee9b868434abc5f2089516095898aaf9e3092d604c1"
 }

@@ -1,5 +1,11 @@
 pub mod ports;
+pub mod prices;
+pub mod reservation;
 pub mod service;
+
+pub use reservation::{
+    BudgetOverride, BudgetReservation, PAUSE_REASON_BUDGET, ReservationStatus, estimate,
+};
 
 use std::collections::{HashMap, HashSet};
 
@@ -82,8 +88,17 @@ pub struct Budget {
     pub agent_id: Option<AgentId>,
     pub agent_name: Option<String>,
     pub limit: Limit,
+    /// Cents the active overrides add to the limit until the end of the month.
+    pub override_cents: i64,
     pub updated_by: String,
     pub updated_at: DateTime<Utc>,
+}
+
+impl Budget {
+    pub fn limit_micros(&self) -> i128 {
+        (i128::from(self.limit.monthly_limit_cents) + i128::from(self.override_cents))
+            * MICROS_PER_CENT
+    }
 }
 
 /// What the organization spent over a window, in micro-dollars.
@@ -109,7 +124,7 @@ impl BudgetStatus {
             None => spend.total_micros,
             Some(agent) => spend.by_agent.get(&agent).copied().unwrap_or_default(),
         };
-        let limit_micros = i128::from(budget.limit.monthly_limit_cents) * MICROS_PER_CENT;
+        let limit_micros = budget.limit_micros();
         let percent = i64::try_from(i128::from(spent_micros.max(0)) * 100 / limit_micros.max(1))
             .unwrap_or(i64::MAX);
         let exceeded = i128::from(spent_micros) > limit_micros;
@@ -143,6 +158,22 @@ pub fn spent_budget(budgets: Vec<Budget>, spend: &Spend, agent: AgentId) -> Opti
         .find(BudgetStatus::is_spent)
 }
 
+impl BudgetStatus {
+    /// The levels, in percent, the budget has crossed: its alert threshold,
+    /// then the whole limit.
+    pub fn crossed_levels(&self) -> Vec<i16> {
+        let threshold = self.budget.limit.alert_threshold_percent;
+        let mut levels = Vec::new();
+        if self.percent >= i64::from(threshold) {
+            levels.push(threshold);
+        }
+        if self.percent >= 100 && threshold < 100 {
+            levels.push(100);
+        }
+        levels
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BudgetOverview {
     pub month_start: DateTime<Utc>,
@@ -151,6 +182,10 @@ pub struct BudgetOverview {
     pub spent_micros: i64,
     /// The organization's budget first, then the agents' by name.
     pub items: Vec<BudgetStatus>,
+    /// What running calls hold back, already counted in `spent_micros`.
+    pub reserved_micros: i64,
+    /// The overrides that still raise a limit, newest first.
+    pub overrides: Vec<BudgetOverride>,
 }
 
 /// The calendar month (UTC) `now` falls in, as `[start, end)`.
@@ -180,6 +215,7 @@ mod tests {
             agent_id,
             agent_name: None,
             limit: Limit::new(cents, Some(alert)).unwrap(),
+            override_cents: 0,
             updated_by: "user-1".into(),
             updated_at: Utc::now(),
         }
@@ -227,6 +263,21 @@ mod tests {
     }
 
     #[test]
+    fn an_override_raises_the_limit_the_status_compares_to() {
+        let spend = Spend {
+            total_micros: 4_000_000,
+            by_agent: HashMap::new(),
+        };
+        let mut raised = budget(None, 400, 80);
+        assert!(BudgetStatus::of(raised.clone(), &spend).is_spent());
+        raised.override_cents = 100;
+        let status = BudgetStatus::of(raised, &spend);
+        assert_eq!(status.percent, 80);
+        assert!(!status.is_spent());
+        assert!(!status.exceeded);
+    }
+
+    #[test]
     fn a_budget_is_spent_once_the_limit_is_reached() {
         let agent = AgentId::new();
         let other = AgentId::new();
@@ -252,6 +303,28 @@ mod tests {
             Some(None)
         );
         assert_eq!(spent_budget(vec![], &spend, agent), None);
+    }
+
+    #[test]
+    fn a_budget_crosses_its_threshold_then_its_limit() {
+        let at = |percent_micros: i64| {
+            let spend = Spend {
+                total_micros: percent_micros,
+                by_agent: HashMap::new(),
+            };
+            BudgetStatus::of(budget(None, 100, 80), &spend).crossed_levels()
+        };
+        assert_eq!(at(790_000), Vec::<i16>::new());
+        assert_eq!(at(800_000), vec![80]);
+        assert_eq!(at(1_000_000), vec![80, 100]);
+        let spend = Spend {
+            total_micros: 1_000_000,
+            by_agent: HashMap::new(),
+        };
+        assert_eq!(
+            BudgetStatus::of(budget(None, 100, 100), &spend).crossed_levels(),
+            vec![100]
+        );
     }
 
     #[test]

@@ -217,6 +217,7 @@ impl IntegratorRuntime for Script {
                 output_tokens: 20,
             },
             cost_micros: 1_234,
+            price_estimated: false,
             stopped: self.stopped.clone(),
         })
     }
@@ -904,6 +905,7 @@ async fn a_run_resumed_after_its_step_was_recorded_only_finishes_and_comments() 
                 output: Some(json!({"tool_calls": [], "stopped": null, "report": "Fait."})),
                 usage: Usage::default(),
                 cost_micros: 4_200,
+                price_estimated: false,
                 latency_ms: Some(10),
                 error: None,
                 started_at: Utc::now(),

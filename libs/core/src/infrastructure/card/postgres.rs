@@ -34,7 +34,7 @@ impl CardRepository for PgCardRepository<'_> {
         let mut tx = self.tx.lock().await;
         let active = sqlx::query_scalar!(
             r#"SELECT count(*) AS "count!" FROM runs
-               WHERE card_id = $1 AND status IN ('queued', 'running')"#,
+               WHERE card_id = $1 AND status IN ('queued', 'running', 'paused')"#,
             id.0,
         )
         .fetch_one(&mut ***tx)
