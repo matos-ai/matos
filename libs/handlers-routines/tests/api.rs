@@ -436,6 +436,73 @@ async fn a_webhook_trigger_runs_the_routine_and_follows_if_open() {
 }
 
 #[tokio::test]
+async fn a_webhook_call_counts_the_passages_of_a_call_still_holding_the_trigger() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let agent = fixture.agent("agathe").await;
+    let created = fixture
+        .create(json!({"name": "Relance", "prompt": "Relance.", "agent_id": agent.id}))
+        .await;
+    let routine_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
+    let (status, issued) = fixture
+        .post(
+            &format!("/api/v1/routines/{routine_id}/triggers"),
+            json!({"kind": "webhook"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let token = issued["token"].as_str().unwrap().to_owned();
+    let trigger_id: Uuid = issued["trigger_id"].as_str().unwrap().parse().unwrap();
+    let mut holder = fixture.pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM routine_triggers WHERE id = $1 FOR UPDATE")
+        .bind(trigger_id)
+        .execute(&mut *holder)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO routine_runs (id, organization_id, routine_id, trigger_id, origin, scheduled_for, started_at, status)
+         SELECT gen_random_uuid(), $1, $2, $3, 'webhook', now(), now(), 'skipped'
+         FROM generate_series(1, $4)",
+    )
+    .bind(fixture.organization.id.0)
+    .bind(routine_id)
+    .bind(trigger_id)
+    .bind(HOOKS_PER_MINUTE as i32)
+    .execute(&mut *holder)
+    .await
+    .unwrap();
+
+    let url = format!("{}/hooks/routines/{token}", fixture.base);
+    let call = tokio::spawn(async move {
+        reqwest::Client::new()
+            .post(url)
+            .body("{}")
+            .send()
+            .await
+            .unwrap()
+            .status()
+    });
+    let mut waiting = 0_i64;
+    for _ in 0..10_000 {
+        waiting = sqlx::query_scalar(
+            "SELECT count(*) FROM pg_locks WHERE NOT granted AND locktype IN ('transactionid', 'tuple')",
+        )
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+        if waiting > 0 {
+            break;
+        }
+        tokio::task::yield_now().await;
+    }
+    holder.commit().await.unwrap();
+
+    assert!(waiting > 0, "the call never waited for the trigger");
+    assert_eq!(call.await.unwrap(), StatusCode::TOO_MANY_REQUESTS);
+}
+
+#[tokio::test]
 async fn a_webhook_over_its_rate_is_refused_and_creates_nothing() {
     let Some(fixture) = fixture(None).await else {
         return;
