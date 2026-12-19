@@ -38,10 +38,10 @@ Une PR par ligne, chacune partant de `main`. Les PR passent l'une après l'autre
 |---|---|---|---|---|
 | 0 | `fix/approval-owner-and-offsets` | Offsets Iggy validés après traitement, doc de la clé de `run_steps` | — | mergée (#79) |
 | 1 | `feat/command-receipts` | `Idempotency-Key` sur les requêtes qui modifient | — | mergée (#80) |
-| 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | en cours |
+| 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | en revue |
 | 3 | `feat/per-call-budget` | Estimation et réservation avant chaque appel, alerte, pause, dérogation | PR 2 (handlers du proxy) | à spécifier |
-| 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | à spécifier |
-| 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | à spécifier |
+| 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | spécifiée |
+| 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | spécifiée |
 
 Défaut connu repris par la PR 3 : un modèle sans prix connu coûte 0 (`libs/runtime-rig/src/integrator/mod.rs:191`), donc il échappe au budget.
 
