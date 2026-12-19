@@ -1604,7 +1604,22 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             progress.reader.accept(&line);
         }
         self.flush_events(context, progress).await;
+        self.flush_checkpoints(context, progress).await;
         result
+    }
+
+    async fn flush_checkpoints(&self, context: &ExecutionContext, progress: &Progress) {
+        let checkpoints = progress.reader.checkpoints();
+        if checkpoints.is_empty() {
+            return;
+        }
+        if let Err(error) = self
+            .usecase
+            .store_run_checkpoints(context.run.organization_id, context.run.id, checkpoints)
+            .await
+        {
+            tracing::warn!(run_id = %context.run.id, %error, "saving the run checkpoints failed");
+        }
     }
 
     async fn flush_events(&self, context: &ExecutionContext, progress: &mut Progress) {

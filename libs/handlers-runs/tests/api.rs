@@ -616,6 +616,90 @@ async fn another_organizations_run_events_are_a_404() {
 }
 
 impl Fixture {
+    async fn checkpoint(&self, run: RunId, seq: i32, tool: &str, patch: &str, truncated: bool) {
+        sqlx::query(
+            "INSERT INTO execution_checkpoints (run_id, seq, tool, files, insertions, deletions, patch, truncated, sha256) \
+             VALUES ($1, $2, $3, ARRAY['a.txt'], 2, 1, $4, $5, repeat('0', 64))",
+        )
+        .bind(run.0)
+        .bind(seq)
+        .bind(tool)
+        .bind(patch)
+        .bind(truncated)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn checkpoints(&self, path: &str) -> (reqwest::StatusCode, Value) {
+        let response = reqwest::get(format!("{}/api/v1/runs/{path}", self.base))
+            .await
+            .unwrap();
+        let status = response.status();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+}
+
+#[tokio::test]
+async fn spec_ckpt_6_the_checkpoints_of_a_run_are_listed_in_order_without_their_patch() {
+    let Some(f) = fixture().await else { return };
+    let run = f.submit(f.organization.id, "Run").await;
+    f.checkpoint(run, 2, "Bash", "diff two\n", false).await;
+    f.checkpoint(run, 1, "Edit", "diff one\n", false).await;
+    f.checkpoint(run, 3, "Write", "", true).await;
+
+    let (status, list) = f.checkpoints(&format!("{}/checkpoints", run.0)).await;
+
+    assert_eq!(status, 200);
+    let items = list["checkpoints"].as_array().unwrap();
+    assert_eq!(
+        items
+            .iter()
+            .map(|item| item["seq"].as_i64().unwrap())
+            .collect::<Vec<_>>(),
+        [1, 2, 3]
+    );
+    assert_eq!(items[0]["tool"], "Edit");
+    assert_eq!(items[0]["files"], json!(["a.txt"]));
+    assert_eq!(items[0]["insertions"], 2);
+    assert_eq!(items[0]["deletions"], 1);
+    assert_eq!(items[0]["patch_bytes"], 9);
+    assert_eq!(items[2]["truncated"], true);
+    assert!(items[0].get("patch").is_none());
+    assert!(items[0]["created_at"].is_string());
+}
+
+#[tokio::test]
+async fn spec_ckpt_6_one_checkpoint_comes_back_with_its_patch() {
+    let Some(f) = fixture().await else { return };
+    let run = f.submit(f.organization.id, "Run").await;
+    f.checkpoint(run, 1, "Edit", "diff one\n", false).await;
+
+    let (status, one) = f.checkpoints(&format!("{}/checkpoints/1", run.0)).await;
+    let (missing, _) = f.checkpoints(&format!("{}/checkpoints/9", run.0)).await;
+
+    assert_eq!(status, 200);
+    assert_eq!(one["seq"], 1);
+    assert_eq!(one["patch"], "diff one\n");
+    assert_eq!(one["sha256"], "0".repeat(64));
+    assert_eq!(missing, 404);
+}
+
+#[tokio::test]
+async fn spec_ckpt_6_another_organizations_checkpoints_are_a_404() {
+    let Some(f) = fixture().await else { return };
+    let other = organization(&f.pool).await;
+    let foreign = f.submit(other.id, "Autre organisation").await;
+    f.checkpoint(foreign, 1, "Edit", "secret diff", false).await;
+
+    let (list, _) = f.checkpoints(&format!("{}/checkpoints", foreign.0)).await;
+    let (one, _) = f.checkpoints(&format!("{}/checkpoints/1", foreign.0)).await;
+
+    assert_eq!(list, 404);
+    assert_eq!(one, 404);
+}
+
+impl Fixture {
     async fn cancel(&self, run: RunId) -> (reqwest::StatusCode, Value) {
         let response = reqwest::Client::new()
             .post(format!("{}/api/v1/runs/{}/cancel", self.base, run.0))

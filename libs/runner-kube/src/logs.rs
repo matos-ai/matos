@@ -137,6 +137,32 @@ mod tests {
     }
 
     #[test]
+    fn the_checkpoint_markers_are_parsed() {
+        assert_eq!(
+            parse_line(r#"{"type":"matos","event":"checkpoint_chunk","seq":2,"data":"YQ=="}"#),
+            Some(TaskLine::Matos(TaskMarker::CheckpointChunk {
+                seq: 2,
+                data: "YQ==".into()
+            }))
+        );
+        assert_eq!(
+            parse_line(
+                r#"{"type":"matos","event":"checkpoint_end","seq":2,"tool":"Bash","files":["a b.txt"],"insertions":3,"deletions":1,"sha256":"ab","bytes":1,"truncated":true}"#
+            ),
+            Some(TaskLine::Matos(TaskMarker::CheckpointEnd {
+                seq: 2,
+                tool: "Bash".into(),
+                files: vec!["a b.txt".into()],
+                insertions: 3,
+                deletions: 1,
+                sha256: "ab".into(),
+                bytes: 1,
+                truncated: true
+            }))
+        );
+    }
+
+    #[test]
     fn the_guard_and_quality_markers_are_parsed() {
         assert_eq!(
             parse_line(

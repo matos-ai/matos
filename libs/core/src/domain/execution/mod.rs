@@ -564,6 +564,27 @@ pub enum TaskMarker {
         #[serde(default)]
         repository: Option<String>,
     },
+    /// A piece of one checkpoint's patch, base64.
+    CheckpointChunk {
+        seq: u32,
+        data: String,
+    },
+    /// One checkpoint is complete: what it changed, and the SHA-256 (hex) and
+    /// size of the patch the chunks decode to.
+    CheckpointEnd {
+        seq: u32,
+        tool: String,
+        #[serde(default)]
+        files: Vec<String>,
+        #[serde(default)]
+        insertions: u64,
+        #[serde(default)]
+        deletions: u64,
+        sha256: String,
+        bytes: u64,
+        #[serde(default)]
+        truncated: bool,
+    },
     AuditDone,
     /// The checks refused the diff: nothing was committed or pushed.
     GuardBlocked {

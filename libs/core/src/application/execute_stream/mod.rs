@@ -3,7 +3,10 @@ mod claude_code;
 mod codex;
 mod vibe;
 
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::{BTreeMap, HashMap},
+    time::Instant,
+};
 
 use serde_json::Value;
 
@@ -15,6 +18,7 @@ use crate::domain::{
         report::{ReportAssembler, ReportOutcome},
     },
     run::{
+        checkpoint::{self, CheckpointAssembler, CheckpointEnd, NewCheckpoint},
         event::{
             EVENTS_MAX_PER_RUN, RunEventDraft, SequencedRunEvent, TEXT_MAX_CHARS,
             TOOL_FIELD_MAX_CHARS,
@@ -140,6 +144,7 @@ pub(super) struct StreamReader {
     issues: ReportAssembler,
     triage: ReportAssembler,
     contributions: HashMap<Option<String>, ReportAssembler>,
+    checkpoints: BTreeMap<u32, CheckpointAssembler>,
     blocked: Option<Vec<String>>,
     qualities: HashMap<Option<String>, Quality>,
     pushed: Vec<PushedBranch>,
@@ -186,6 +191,7 @@ impl StreamReader {
             issues: ReportAssembler::default(),
             triage: ReportAssembler::default(),
             contributions: HashMap::new(),
+            checkpoints: BTreeMap::new(),
             blocked: None,
             qualities: HashMap::new(),
             pushed: Vec::new(),
@@ -210,6 +216,7 @@ impl StreamReader {
         self.issues = ReportAssembler::default();
         self.triage = ReportAssembler::default();
         self.contributions.clear();
+        self.checkpoints.clear();
         self.blocked = None;
         self.qualities.clear();
         self.pushed.clear();
@@ -412,6 +419,43 @@ impl StreamReader {
             .and_then(|assembler| self.document(assembler, "contribution text"))
     }
 
+    /// The checkpoints the task sent whole and intact, in order, redacted and
+    /// within the caps; one that arrived damaged is dropped and logged.
+    pub(super) fn checkpoints(&self) -> Vec<NewCheckpoint> {
+        let mut built: Vec<NewCheckpoint> = self
+            .checkpoints
+            .iter()
+            .filter_map(|(seq, assembler)| {
+                let seq = i32::try_from(*seq).ok()?;
+                match assembler.build(seq) {
+                    Ok(mut checkpoint) => {
+                        checkpoint.patch = self.redactor.apply(&checkpoint.patch);
+                        checkpoint.files = checkpoint
+                            .files
+                            .iter()
+                            .map(|path| self.redactor.apply(path))
+                            .collect();
+                        Some(checkpoint)
+                    }
+                    Err(reason) => {
+                        tracing::warn!(seq, %reason, "a checkpoint the task sent is unusable");
+                        None
+                    }
+                }
+            })
+            .collect();
+        checkpoint::cap_total(&mut built);
+        built
+    }
+
+    fn checkpoint_slot(&mut self, seq: u32) -> Option<&mut CheckpointAssembler> {
+        if !self.checkpoints.contains_key(&seq) && self.checkpoints.len() >= checkpoint::PER_RUN_MAX
+        {
+            return None;
+        }
+        Some(self.checkpoints.entry(seq).or_default())
+    }
+
     fn contribution_slot(&mut self, repository: &Option<String>) -> Option<&mut ReportAssembler> {
         if !self.contributions.contains_key(repository)
             && self.contributions.len() >= CONTRIBUTIONS_MAX
@@ -451,6 +495,33 @@ impl StreamReader {
                     slot.end(sha256, *bytes, *truncated);
                 }
                 self.dirty = true;
+            }
+            TaskLine::Matos(TaskMarker::CheckpointChunk { seq, data }) => {
+                if let Some(slot) = self.checkpoint_slot(*seq) {
+                    slot.chunk(data);
+                }
+            }
+            TaskLine::Matos(TaskMarker::CheckpointEnd {
+                seq,
+                tool,
+                files,
+                insertions,
+                deletions,
+                sha256,
+                bytes,
+                truncated,
+            }) => {
+                if let Some(slot) = self.checkpoint_slot(*seq) {
+                    slot.end(CheckpointEnd {
+                        tool: tool.clone(),
+                        files: files.clone(),
+                        insertions: *insertions,
+                        deletions: *deletions,
+                        sha256: sha256.clone(),
+                        bytes: *bytes,
+                        truncated: *truncated,
+                    });
+                }
             }
             TaskLine::Matos(TaskMarker::IssuesChunk { data }) => self.issues.chunk(data),
             TaskLine::Matos(TaskMarker::IssuesEnd {
@@ -1307,6 +1378,62 @@ mod tests {
             reader.accept(&line);
         }
         assert_eq!(reader.finish().tool_calls.len(), 3);
+    }
+
+    fn checkpoint_lines(seq: u32, patch: &str, chunk: usize, damage: bool) -> Vec<TaskLine> {
+        use base64::{Engine, engine::general_purpose::STANDARD};
+        let digest = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA256, patch.as_bytes());
+        let mut lines: Vec<TaskLine> = STANDARD
+            .encode(patch)
+            .as_bytes()
+            .chunks(chunk)
+            .enumerate()
+            .filter(|(index, _)| !(damage && *index == 1))
+            .map(|(_, piece)| {
+                TaskLine::Matos(TaskMarker::CheckpointChunk {
+                    seq,
+                    data: String::from_utf8(piece.to_vec()).unwrap(),
+                })
+            })
+            .collect();
+        lines.push(TaskLine::Matos(TaskMarker::CheckpointEnd {
+            seq,
+            tool: "Edit".into(),
+            files: vec!["a.txt".into()],
+            insertions: 1,
+            deletions: 0,
+            sha256: digest.as_ref().iter().map(|b| format!("{b:02x}")).collect(),
+            bytes: patch.len() as u64,
+            truncated: false,
+        }));
+        lines
+    }
+
+    #[test]
+    fn spec_ckpt_4_checkpoints_are_rebuilt_in_order_and_a_damaged_one_is_dropped() {
+        let mut reader = StreamReader::new(Harness::ClaudeCode, Redactor::new("hunter2hunter2"));
+        let second = "+token hunter2hunter2\n".repeat(20);
+        for line in checkpoint_lines(2, &second, 32, false)
+            .into_iter()
+            .chain(checkpoint_lines(1, "+un\n", 4, false))
+            .chain(checkpoint_lines(3, &"+trois\n".repeat(30), 16, true))
+        {
+            reader.accept(&line);
+        }
+
+        let checkpoints = reader.checkpoints();
+
+        assert_eq!(
+            checkpoints.iter().map(|c| c.seq).collect::<Vec<_>>(),
+            [1, 2]
+        );
+        assert_eq!(checkpoints[0].patch, "+un\n");
+        assert_eq!(checkpoints[0].tool, "Edit");
+        assert!(!checkpoints[1].patch.contains("hunter2"));
+        assert_eq!(reader.marker(), None);
+
+        reader.reset();
+        assert!(reader.checkpoints().is_empty());
     }
 
     fn report_lines(text: &str, chunk: usize, sha: Option<String>) -> Vec<TaskLine> {
