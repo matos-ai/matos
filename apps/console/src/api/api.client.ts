@@ -269,6 +269,18 @@ export namespace Schemas {
     server_version?: (string | null) | undefined;
     warning?: (string | null) | undefined;
   };
+  export type CheckpointSummaryResponse = {
+    created_at: string;
+    deletions: number;
+    files: Array<string>;
+    insertions: number;
+    patch_bytes: number;
+    seq: number;
+    tool: string;
+    truncated: boolean;
+  };
+  export type CheckpointListResponse = { checkpoints: Array<CheckpointSummaryResponse> };
+  export type CheckpointResponse = CheckpointSummaryResponse & { patch: string; sha256: string };
   export type ColumnCountResponse = { cards: number; column: ColumnDto };
   export type ClientResponse = {
     aliases: Array<string>;
@@ -2667,6 +2679,24 @@ export namespace Endpoints {
       409: Schemas.ApiErrorResponse;
     };
   };
+  export type get_ListRunCheckpoints = {
+    method: "GET";
+    path: "/api/v1/runs/{run_id}/checkpoints";
+    requestFormat: "json";
+    parameters: {
+      path: { run_id: string };
+    };
+    responses: { 200: Schemas.CheckpointListResponse; 401: Schemas.ApiErrorResponse; 404: Schemas.ApiErrorResponse };
+  };
+  export type get_GetRunCheckpoint = {
+    method: "GET";
+    path: "/api/v1/runs/{run_id}/checkpoints/{seq}";
+    requestFormat: "json";
+    parameters: {
+      path: { run_id: string; seq: number };
+    };
+    responses: { 200: Schemas.CheckpointResponse; 401: Schemas.ApiErrorResponse; 404: Schemas.ApiErrorResponse };
+  };
   export type get_ListRunEvents = {
     method: "GET";
     path: "/api/v1/runs/{run_id}/events";
@@ -3118,6 +3148,8 @@ export type EndpointByMethod = {
     "/api/v1/runs": Endpoints.get_ListRuns;
     "/api/v1/runs/active": Endpoints.get_ListActiveRuns;
     "/api/v1/runs/{run_id}": Endpoints.get_GetRun;
+    "/api/v1/runs/{run_id}/checkpoints": Endpoints.get_ListRunCheckpoints;
+    "/api/v1/runs/{run_id}/checkpoints/{seq}": Endpoints.get_GetRunCheckpoint;
     "/api/v1/runs/{run_id}/events": Endpoints.get_ListRunEvents;
     "/api/v1/runs/{run_id}/integration-actions": Endpoints.get_ListRunIntegrationActions;
     "/api/v1/runs/{run_id}/timeline": Endpoints.get_GetRunTimeline;

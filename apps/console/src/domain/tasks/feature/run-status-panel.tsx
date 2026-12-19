@@ -15,6 +15,7 @@ import {
 	groupLabel,
 	toolBlocks,
 } from '#/domain/tasks/ui/agent-turn-model'
+import { RunCheckpoints } from '#/domain/tasks/ui/run-checkpoints'
 import { useRealtimeState } from '#/hooks/use-realtime'
 import { cn } from '#/lib/utils'
 
@@ -202,6 +203,7 @@ export function RunDetails({
 					/>
 				)
 			) : null}
+			{open ? <RunCheckpoints runId={run.id} enabled /> : null}
 			{reason && run.status === 'cancelled' ? (
 				<InterruptedSeparator reason={reason} />
 			) : null}
