@@ -576,6 +576,15 @@ describe('RoutineDetailPage', () => {
 	})
 })
 
+async function fill(
+	user: ReturnType<typeof userEvent.setup>,
+	field: HTMLElement,
+	text: string,
+) {
+	await user.click(field)
+	await user.paste(text)
+}
+
 describe('RoutineNewPage', () => {
 	async function open(routes: Routes = {}) {
 		const fetchMock = mockApi({
@@ -605,8 +614,8 @@ describe('RoutineNewPage', () => {
 		const fetchMock = await open()
 		await user.click(screen.getByRole('button', { name: 'Créer la routine' }))
 		expect(screen.getByText('Donne un nom à la routine.')).toBeTruthy()
-		await user.type(screen.getByLabelText('Nom'), 'Test')
-		await user.type(screen.getByLabelText('Consigne'), 'Faire')
+		await fill(user, screen.getByLabelText('Nom'), 'Test')
+		await fill(user, screen.getByLabelText('Consigne'), 'Faire')
 		await user.click(screen.getByRole('button', { name: 'Créer la routine' }))
 		expect(screen.getByText(/Choisis l'agent/)).toBeTruthy()
 		expect(calls(fetchMock, 'POST')).toHaveLength(0)
@@ -615,8 +624,8 @@ describe('RoutineNewPage', () => {
 	it('requires a weekday for weekly schedules', async () => {
 		const user = userEvent.setup()
 		await open()
-		await user.type(screen.getByLabelText('Nom'), 'Test')
-		await user.type(screen.getByLabelText('Consigne'), 'Faire')
+		await fill(user, screen.getByLabelText('Nom'), 'Test')
+		await fill(user, screen.getByLabelText('Consigne'), 'Faire')
 		await pickOption(screen.getByLabelText('Agent'), DEV.id)
 		await user.click(screen.getByRole('checkbox', { name: 'Lun' }))
 		await user.click(screen.getByRole('button', { name: 'Créer la routine' }))
@@ -626,11 +635,11 @@ describe('RoutineNewPage', () => {
 	it('creates the routine and opens it', async () => {
 		const user = userEvent.setup()
 		const fetchMock = await open()
-		await user.type(screen.getByLabelText('Nom'), 'Bilan été')
+		await fill(user, screen.getByLabelText('Nom'), 'Bilan été')
 		expect((screen.getByLabelText('Slug') as HTMLInputElement).value).toBe(
 			'bilan-ete',
 		)
-		await user.type(screen.getByLabelText('Consigne'), 'Faire le bilan')
+		await fill(user, screen.getByLabelText('Consigne'), 'Faire le bilan')
 		await pickOption(screen.getByLabelText('Agent'), DEV.id)
 		await pickOption(screen.getByLabelText('Priorité'), 'high')
 		await user.click(screen.getByRole('checkbox', { name: 'Mer' }))
@@ -667,8 +676,8 @@ describe('RoutineNewPage', () => {
 				body: { code: 'conflict', message: 'slug taken' },
 			},
 		})
-		await user.type(screen.getByLabelText('Nom'), 'Bilan')
-		await user.type(screen.getByLabelText('Consigne'), 'Faire')
+		await fill(user, screen.getByLabelText('Nom'), 'Bilan')
+		await fill(user, screen.getByLabelText('Consigne'), 'Faire')
 		await pickOption(screen.getByLabelText('Agent'), DEV.id)
 		await user.click(screen.getByRole('switch', { name: 'Planifier' }))
 		expect(screen.queryByLabelText('Fréquence')).toBeNull()
