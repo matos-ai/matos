@@ -101,14 +101,14 @@ impl<P: RunPipelines> Orchestrator<P> {
     }
 
     async fn consume(&self, tasks: &mut JoinSet<()>) {
-        let envelopes = match self.bus.poll(Topic::Runs, CONSUMER_GROUP, 10).await {
-            Ok(envelopes) => envelopes,
+        let polled = match self.bus.poll(Topic::Runs, CONSUMER_GROUP, 10).await {
+            Ok(polled) => polled,
             Err(error) => {
                 tracing::warn!(%error, "polling runs failed");
                 return;
             }
         };
-        for envelope in envelopes {
+        for envelope in polled.envelopes {
             match envelope.open::<RunQueued>() {
                 Some(Ok(queued)) => {
                     self.spawn(tasks, RunId(queued.run_id), envelope.traceparent.clone())
@@ -118,6 +118,13 @@ impl<P: RunPipelines> Orchestrator<P> {
                 }
                 None => {}
             }
+        }
+        if let Err(error) = self
+            .bus
+            .commit(Topic::Runs, CONSUMER_GROUP, &polled.offsets)
+            .await
+        {
+            tracing::warn!(%error, "committing run offsets failed");
         }
     }
 

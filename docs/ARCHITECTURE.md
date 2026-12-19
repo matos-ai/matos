@@ -46,7 +46,7 @@ Dépendances : `apps → handlers-* → core ← {bus-iggy, runtime-rig, vector-
 |---|---|---|
 | `Transcript` | `id`, `org_id`, `submitted_by`, `title`, `body`, `created_at` | Texte brut, immuable. |
 | `Run` | `id`, `org_id`, `transcript_id`, `initiated_by`, `status`, `pipeline`, `created_at`, `finished_at` | Machine à états persistée. |
-| `Step` | `id`, `run_id`, `agent_id`, `seq`, `attempt`, `status`, `input`, `output`, `tokens_in`, `tokens_out`, `cost_micros`, `latency_ms`, `trace_id` | Une exécution d'agent. Idempotente par `(run_id, seq, attempt)`. |
+| `Step` | `id`, `run_id`, `agent_id`, `seq`, `attempt`, `status`, `input`, `output`, `tokens_in`, `tokens_out`, `cost_micros`, `latency_ms`, `trace_id` | Une exécution d'agent. Une ligne par `(run_id, seq)` : un nouvel essai réécrit la ligne. |
 | `Agent` | `id`, `org_id`, `kind`, `client_id` (FerrisKey), `model`, `prompt_version` | Un client FerrisKey par agent. |
 | `Card` | `id`, `org_id`, `title`, `description`, `column`, `version`, `provenance`, `created_by_run` | `provenance = { transcript_id, start, end, quote }` : le passage exact. |
 
@@ -123,7 +123,7 @@ Outbox (A1, en place) : `with_tx_emitting` écrit les événements émis dans `o
 
 Autorisation (en place) : le port `Authorizer` est de forme AuthZEN (sujet, action, ressource, acteur). `evaluate_all` vérifie plusieurs écritures en une fois. Le seul moteur de production est `AuthzenAuthorizer` (enum `PolicyEngine`), qui interroge le PDP AuthZEN du realm de l'organisation (`{issuer}/authzen/access/v1/evaluation`, ou `evaluations` pour un lot), authentifié par un jeton `client_credentials` du client `matos-api` (rôle `matos-pdp`, jeton gardé jusqu'à son expiration). Un PDP injoignable ou une réponse invalide donnent un refus `pdp_unavailable`, sans moteur de repli et sans cache de décisions. `AuditedAuthorizer` enregistre chaque décision, refus compris. Le schéma et les politiques Cedar vivent dans `deploy/ferriskey/authz/` ; `deploy/ferriskey/authz/push.sh` les pousse dans le realm de façon idempotente (étiquette `managed_by=matos`, seules les politiques ainsi étiquetées sont créées, mises à jour ou supprimées), appelé par `scripts/bootstrap-ferriskey.sh`. Les variantes `DenyAll` (le proxy de sortie, qui ne décide rien) et `Cedar` (`CedarPolicyEngine`, feature `test-policies`, évalue ces mêmes politiques en processus pour les tests) ne servent pas en production ; `libs/core/tests/fixtures/authz_parity.jsonl` fige les décisions attendues. Il est vérifié avant chaque écriture et chaque lecture dans les services de domaine.
 
-Durabilité : Postgres est la source de vérité de l'état du `Run`. Iggy transporte chaque transition. Au redémarrage, le worker relit les runs `Running` et reprend au premier step non terminé. Rejouer un run revient à relire son topic depuis l'offset 0 ; les steps sont idempotents par `(run_id, seq, attempt)`.
+Durabilité : Postgres est la source de vérité de l'état du `Run`. Iggy transporte chaque transition. Au redémarrage, le worker relit les runs `Running` et reprend au premier step non terminé. Rejouer un run revient à relire son topic depuis l'offset 0 ; les steps sont idempotents par `(run_id, seq)` (contrainte `UNIQUE`, écriture en `ON CONFLICT DO UPDATE`).
 
 Agents d'itération : ils consomment `CardEvent` (`CardApproved`, `CardRefineRequested`) et créent un `Run` dont le pipeline ne contient qu'un step. Le mécanisme est le même.
 

@@ -6,7 +6,7 @@ use anyhow::Context;
 use clap::Parser;
 use matos_analytics::{AnalyticsArgs, Dataset, EventRecord, ParquetEventWriter};
 use matos_args::{LogArgs, ObservabilityArgs};
-use matos_bus_iggy::{IggyArgs, IggyEventBus};
+use matos_bus_iggy::{IggyArgs, IggyEventBus, Offsets};
 use matos_events::Topic;
 use tokio::sync::watch;
 
@@ -53,6 +53,7 @@ async fn main() -> anyhow::Result<()> {
         .await
         .context("connecting to iggy")?;
     let mut batcher = Batcher::new(args.flush_events, Duration::from_secs(args.flush_secs));
+    let mut unflushed = Offsets::default();
 
     let (stop, mut stopped) = watch::channel(false);
     tokio::spawn(async move {
@@ -68,10 +69,10 @@ async fn main() -> anyhow::Result<()> {
 
     while !*stopped.borrow() {
         let idle = match bus.poll(Topic::Runs, CONSUMER_GROUP, POLL_BATCH).await {
-            Ok(envelopes) => {
+            Ok(polled) => {
                 let now = Instant::now();
-                let idle = envelopes.is_empty();
-                for envelope in &envelopes {
+                let idle = polled.envelopes.is_empty();
+                for envelope in &polled.envelopes {
                     match EventRecord::from_envelope(envelope) {
                         Ok(Some(record)) => batcher.push(record, now),
                         Ok(None) => {}
@@ -80,6 +81,7 @@ async fn main() -> anyhow::Result<()> {
                         }
                     }
                 }
+                unflushed.merge(polled.offsets);
                 idle
             }
             Err(error) => {
@@ -91,8 +93,8 @@ async fn main() -> anyhow::Result<()> {
                 false
             }
         };
-        if batcher.is_due(Instant::now()) {
-            flush(&mut batcher, &writer).await;
+        if batcher.is_due(Instant::now()) && flush(&mut batcher, &writer).await {
+            commit(&bus, &mut unflushed).await;
         }
         if idle {
             tokio::select! {
@@ -103,13 +105,26 @@ async fn main() -> anyhow::Result<()> {
     }
 
     tracing::info!(buffered = batcher.len(), "exporter stopping");
-    flush(&mut batcher, &writer).await;
+    if flush(&mut batcher, &writer).await {
+        commit(&bus, &mut unflushed).await;
+    }
     Ok(())
 }
 
-async fn flush(batcher: &mut Batcher, writer: &ParquetEventWriter) {
-    if batcher.is_empty() {
+async fn commit(bus: &IggyEventBus, unflushed: &mut Offsets) {
+    if unflushed.is_empty() {
         return;
+    }
+    match bus.commit(Topic::Runs, CONSUMER_GROUP, unflushed).await {
+        Ok(()) => *unflushed = Offsets::default(),
+        Err(error) => tracing::warn!(%error, "committing exported offsets failed"),
+    }
+}
+
+/// Writes the buffered events; true when nothing is left buffered.
+async fn flush(batcher: &mut Batcher, writer: &ParquetEventWriter) -> bool {
+    if batcher.is_empty() {
+        return true;
     }
     let records = batcher.take();
     let writer = writer.clone();
@@ -128,12 +143,17 @@ async fn flush(batcher: &mut Batcher, writer: &ParquetEventWriter) {
             for file in &files {
                 tracing::debug!(file = %file.display(), "parquet file written");
             }
+            true
         }
         Ok((records, Err(error))) => {
             tracing::error!(%error, events = records.len(), "flush failed, keeping the events for the next attempt");
             batcher.restore(records, Instant::now());
+            false
         }
-        Err(error) => tracing::error!(%error, "flush task failed"),
+        Err(error) => {
+            tracing::error!(%error, "flush task failed");
+            false
+        }
     }
 }
 
