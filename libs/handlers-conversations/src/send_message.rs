@@ -283,6 +283,7 @@ async fn run_turn<R, H, X>(
             let message: String = error.to_string().chars().take(ERROR_MAX_CHARS).collect();
             error_event("provider_error", &message)
         }
+        (Closing::BudgetSpent(message), Ok(())) => error_event("budget_spent", &message),
         (Closing::TimedOut, Ok(())) => error_event(
             "turn_timeout",
             "the Captain took too long to answer; what it produced is kept",
@@ -304,6 +305,30 @@ where
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
 {
+    match state
+        .usecase
+        .spent_organization_budget(subject.organization_id)
+        .await
+    {
+        Ok(None) => {}
+        Ok(Some(_)) => {
+            return Finished {
+                state: TurnState::default(),
+                status: MessageStatus::Failed,
+                closing: Closing::BudgetSpent(
+                    "le budget mensuel de l'organisation est épuisé".into(),
+                ),
+            };
+        }
+        Err(error) => {
+            tracing::warn!(%error, "the budget could not be read, the turn is refused");
+            return Finished {
+                state: TurnState::default(),
+                status: MessageStatus::Failed,
+                closing: Closing::Failed(error),
+            };
+        }
+    }
     let sink = ChannelSink(sender);
     let tools = ApiTools {
         usecase: state.usecase.clone(),
@@ -344,6 +369,7 @@ enum Closing {
     Done,
     Silent,
     TimedOut,
+    BudgetSpent(String),
     Failed(CoreError),
 }
 

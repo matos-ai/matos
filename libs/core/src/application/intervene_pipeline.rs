@@ -14,12 +14,13 @@ use super::{
     execute_pipeline::defang_mentions,
     execute_stream::truncate_chars,
     execution::COMMENT_ID_FIELD,
-    pipeline::{claim_decision, new_step, target_of},
+    pipeline::{CallSize, Failover, Hold, claim_decision, new_step, target_of},
 };
 use crate::{
     domain::{
         agent::Usage,
         authorization::Subject,
+        budget::prices::PriceBook,
         card::Card,
         conversation::{ToolRecord, turn::ToolSpec},
         event::ports::EventEmitter,
@@ -37,6 +38,7 @@ use crate::{
         provider::{AgentRole, ModelAssignments, ModelTarget},
         run::{
             Run, RunStatus, RunSubject, StepKind,
+            failover::KeyTrail,
             ports::{RunRepository, StepRepository},
             step::{Step, StepStatus},
         },
@@ -179,6 +181,7 @@ pub struct InterventionPipeline<R, C> {
     runtime: R,
     connector: C,
     config: InterventionConfig,
+    prices: PriceBook,
 }
 
 struct Prepared {
@@ -293,7 +296,13 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
             runtime,
             connector,
             config,
+            prices: PriceBook::default(),
         }
+    }
+
+    pub fn with_prices(mut self, prices: PriceBook) -> Self {
+        self.prices = prices;
+        self
     }
 
     pub fn usecase(&self) -> &MatosUseCase {
@@ -332,6 +341,11 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
         tracing::info!(%run_id, resumed = context.resumed, "intervention claimed");
         let result = match self.run_intervention(&context).await {
             Ok(result) => result,
+            Err(CoreError::BudgetSpent(_)) => {
+                let paused = self.usecase.pause_run_for_budget(run_id).await?;
+                tracing::warn!(%run_id, paused, "intervention paused: the budget is spent");
+                return Ok(());
+            }
             Err(error) => {
                 tracing::warn!(%run_id, %error, "intervention interrupted, a later sweep resumes it");
                 return Err(error);
@@ -436,8 +450,46 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
                 records: Vec::new(),
             }),
         };
-        let reported = self.runtime.intervene(&request, &tools).await;
+        let trail = KeyTrail::default();
+        let runner = Failover::new(&self.usecase, &self.runtime, run.organization_id, &trail)
+            .holding(Hold {
+                run_id: run.id,
+                seq: INTERVENE_SEQ,
+                pricing: self
+                    .prices
+                    .price_of(request.target.model.provider, &request.target.model.model)
+                    .pricing,
+            });
+        let size = CallSize {
+            request_bytes: request.prompt.len()
+                + request
+                    .attachments
+                    .iter()
+                    .map(|attachment| attachment.bytes.len())
+                    .sum::<usize>(),
+            max_output_tokens: request.limits.max_output_tokens,
+        };
+        let reported = runner
+            .attempt(&request.target, size, |candidate| {
+                let request = IntegratorRequest {
+                    target: candidate,
+                    ..request.clone()
+                };
+                let (runtime, tools) = (&self.runtime, &tools);
+                async move { runtime.intervene(&request, tools).await }
+            })
+            .await;
+        if let Err(error) = self
+            .usecase
+            .record_step_keys(run.id, INTERVENE_SEQ, trail.keys())
+            .await
+        {
+            tracing::warn!(run_id = %run.id, %error, "the keys of the step were not recorded");
+        }
         let Progress { step, records } = tools.progress.into_inner();
+        if let Err(error @ CoreError::BudgetSpent(_)) = reported {
+            return Err(error);
+        }
         let finished = match reported {
             Ok(report) => Finished::reported(report),
             Err(error) => Finished::failed(reason_of(&error), records),
