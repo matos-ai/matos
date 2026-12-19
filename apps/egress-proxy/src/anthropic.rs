@@ -10,7 +10,7 @@ use matos_core::domain::provider::{AnthropicAuth, ProviderKind};
 use serde_json::Value;
 
 use crate::{
-    auth,
+    auth, budget,
     credentials::Credentials,
     error::ProxyError,
     failover,
@@ -191,6 +191,9 @@ async fn run<C: Credentials>(
             run_id,
             "no Anthropic key is configured for the run's initiator or the organization",
         ));
+    }
+    if path == "v1/messages" {
+        budget::hold(proxy, &grant, ProviderKind::Anthropic, &body).await?;
     }
 
     let url = format!(

@@ -12,6 +12,7 @@ use axum::{
 use chrono::Utc;
 use matos_common::RunId;
 use matos_core::domain::{
+    budget::prices::PriceBook,
     execution::{TaskGrant, harness::Harness},
     provider::ProviderKind,
 };
@@ -69,6 +70,7 @@ pub struct Proxy<C> {
     unknown: Mutex<HashMap<[u8; 32], Instant>>,
     in_flight: InFlight,
     pub(crate) pauses: Pauses,
+    pub(crate) prices: PriceBook,
 }
 
 impl<C: Credentials> Proxy<C> {
@@ -100,6 +102,7 @@ impl<C: Credentials> Proxy<C> {
             unknown: Mutex::new(HashMap::new()),
             in_flight: Arc::new(Mutex::new(HashMap::new())),
             pauses: Pauses::default(),
+            prices: matos_runtime_rig::price_book(),
         }
     }
 

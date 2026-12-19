@@ -23,6 +23,7 @@ use futures_util::stream;
 use matos_common::{OrganizationId, ProviderKeyId, RunId};
 use matos_core::domain::{
     agent::SecretToken,
+    budget::ReservationStatus,
     execution::{ExecutionMode, RepositoryRef, TaskGrant},
     github_user::GitIdentity,
     provider::ProviderKind,
@@ -125,6 +126,8 @@ struct Fake {
     member_tokens: HashMap<&'static str, &'static str>,
     lookups: Arc<AtomicUsize>,
     token_modes: Arc<Mutex<Vec<ExecutionMode>>>,
+    reservation: Option<ReservationStatus>,
+    reserved: Arc<Mutex<Vec<(RunId, i64)>>>,
 }
 
 impl Fake {
@@ -141,6 +144,8 @@ impl Fake {
             member_tokens: HashMap::new(),
             lookups: Arc::new(AtomicUsize::new(0)),
             token_modes: Arc::default(),
+            reservation: Some(ReservationStatus::Reserved),
+            reserved: Arc::default(),
         }
     }
 }
@@ -202,6 +207,20 @@ impl Credentials for Fake {
             .get(subject)
             .copied()
             .map(SecretToken::new))
+    }
+
+    async fn reserve(
+        &self,
+        run_id: RunId,
+        _: OrganizationId,
+        estimate_micros: i64,
+    ) -> Result<ReservationStatus, CredentialsError> {
+        self.reserved
+            .lock()
+            .unwrap()
+            .push((run_id, estimate_micros));
+        self.reservation
+            .ok_or_else(|| CredentialsError("the database is down".into()))
     }
 }
 
@@ -3062,4 +3081,108 @@ async fn an_oauth_key_as_second_key_still_gets_bearer_and_its_beta() {
             .unwrap()
             .contains("oauth")
     );
+}
+
+fn refusing() -> Fake {
+    let mut fake = Fake::with(grant());
+    fake.reservation = Some(ReservationStatus::Refused);
+    fake
+}
+
+fn assert_budget_body(body: &serde_json::Value, wire: &str) {
+    let error = &body["error"];
+    match wire {
+        "anthropic" => {
+            assert_eq!(body["type"], "error");
+            assert_eq!(error["type"], "budget_exceeded");
+        }
+        "openai" => {
+            assert_eq!(error["type"], "budget_exceeded");
+            assert_eq!(error["code"], "budget_exceeded");
+        }
+        _ => {
+            assert_eq!(error["code"], 402);
+            assert_eq!(error["status"], "RESOURCE_EXHAUSTED");
+        }
+    }
+    let message = error["message"].as_str().unwrap();
+    assert!(message.contains("monthly budget"));
+    assert!(message.contains("override"));
+}
+
+#[tokio::test]
+async fn spec_budget_7_a_refused_reservation_is_a_402_and_no_upstream_call() {
+    let fake = refusing();
+    let reserved = fake.reserved.clone();
+    let h = harness_with(fake).await;
+    let response = h.messages("/v1/messages", TASK_TOKEN).await;
+    assert_eq!(response.status(), 402);
+    assert_budget_body(&response.json().await.unwrap(), "anthropic");
+    assert!(Harness::received(&h.anthropic).is_empty());
+    assert_eq!(reserved.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn spec_budget_7_every_provider_answers_402_in_its_own_format() {
+    let mut fake = refusing();
+    fake.grants.insert(sha256(TASK_TOKEN), codex_grant());
+    let h = harness_with(fake).await;
+    let response = h
+        .responses(
+            TASK_TOKEN,
+            serde_json::json!({"model": CODEX_MODEL, "store": false, "input": []}),
+        )
+        .await;
+    assert_eq!(response.status(), 402);
+    assert_budget_body(&response.json().await.unwrap(), "openai");
+    assert!(Harness::received(&h.openai).is_empty());
+
+    let mut fake = refusing();
+    fake.grants.insert(sha256(TASK_TOKEN), agy_grant());
+    let h = harness_with(fake).await;
+    let response = h.agy(AGY_BODY).await;
+    assert_eq!(response.status(), 402);
+    assert_budget_body(&response.json().await.unwrap(), "google");
+    assert!(Harness::received(&h.google).is_empty());
+
+    let mut fake = refusing();
+    fake.grants.insert(sha256(TASK_TOKEN), vibe_grant());
+    let h = harness_with(fake).await;
+    let response = h.vibe(VIBE_BODY).await;
+    assert_eq!(response.status(), 402);
+    assert_budget_body(&response.json().await.unwrap(), "openai");
+    assert!(Harness::received(&h.mistral).is_empty());
+}
+
+#[tokio::test]
+async fn a_reservation_with_room_is_made_before_the_call_is_relayed() {
+    let fake = Fake::with(grant());
+    let reserved = fake.reserved.clone();
+    let h = harness_with(fake).await;
+    let response = h.messages("/v1/messages", TASK_TOKEN).await;
+    assert_eq!(response.status(), 200);
+    assert_eq!(Harness::received(&h.anthropic).len(), 1);
+    let holds = reserved.lock().unwrap().clone();
+    assert_eq!(holds.len(), 1);
+    assert!(holds[0].1 > 0);
+}
+
+#[tokio::test]
+async fn counting_tokens_reserves_nothing() {
+    let fake = refusing();
+    let reserved = fake.reserved.clone();
+    let h = harness_with(fake).await;
+    let response = h.messages("/v1/messages/count_tokens", TASK_TOKEN).await;
+    assert_eq!(response.status(), 200);
+    assert!(reserved.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_failing_budget_check_refuses_with_503_and_relays_nothing() {
+    let mut fake = Fake::with(grant());
+    fake.reservation = None;
+    let h = harness_with(fake).await;
+    let response = h.messages("/v1/messages", TASK_TOKEN).await;
+    assert_eq!(response.status(), 503);
+    assert!(Harness::received(&h.anthropic).is_empty());
 }

@@ -10,7 +10,7 @@ use matos_core::domain::{execution::harness::Harness, provider::ProviderKind};
 use serde_json::{Map, Value};
 
 use crate::{
-    auth,
+    auth, budget,
     credentials::Credentials,
     error::ProxyError,
     failover,
@@ -242,6 +242,7 @@ async fn run<C: Credentials>(
             "no Mistral key is configured for the run's initiator or the organization",
         ));
     }
+    budget::hold(proxy, &grant, ProviderKind::Mistral, &body).await?;
 
     let url = format!("{}{UPSTREAM_PATH}", proxy.config.mistral_base);
     let body = Bytes::from(body);

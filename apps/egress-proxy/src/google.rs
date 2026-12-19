@@ -10,7 +10,7 @@ use matos_core::domain::{execution::harness::Harness, provider::ProviderKind};
 use serde_json::Value;
 
 use crate::{
-    auth,
+    auth, budget,
     credentials::Credentials,
     error::ProxyError,
     failover,
@@ -174,6 +174,7 @@ async fn run<C: Credentials>(
             "no Google key is configured for the run's initiator or the organization",
         ));
     }
+    budget::hold(proxy, &grant, ProviderKind::Google, &body).await?;
 
     let mut url = format!("{}/{MODELS_PREFIX}{wire}:{call}", proxy.config.google_base);
     if wants_sse(uri.query()) {

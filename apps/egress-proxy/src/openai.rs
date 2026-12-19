@@ -10,7 +10,7 @@ use matos_core::domain::provider::ProviderKind;
 use serde_json::Value;
 
 use crate::{
-    auth,
+    auth, budget,
     credentials::Credentials,
     error::ProxyError,
     failover,
@@ -146,6 +146,7 @@ async fn run<C: Credentials>(
             "no OpenAI key is configured for the run's initiator or the organization",
         ));
     }
+    budget::hold(proxy, &grant, ProviderKind::OpenAi, &body).await?;
 
     let url = format!("{}/{ALLOWED_PATH}", proxy.config.openai_base);
     let body = Bytes::from(body);

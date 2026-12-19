@@ -1,6 +1,7 @@
 mod anthropic;
 mod attachments;
 mod auth;
+mod budget;
 pub mod config;
 mod credentials;
 mod error;
