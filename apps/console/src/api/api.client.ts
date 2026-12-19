@@ -49,6 +49,7 @@ export namespace Schemas {
   };
   export type ActiveRunListResponse = { items: Array<ActiveRunResponse> };
   export type ActorKindDto = "member" | "agent" | "system";
+  export type AddKeyRequest = Partial<{ api_key: string; base_url: string | null; label: string; priority: number }>;
   export type TriggerKindDto = "planning" | "webhook";
   export type FrequencyDto = "every_hours" | "daily" | "weekly" | "monthly" | "cron";
   export type ScheduleDto = {
@@ -663,6 +664,20 @@ export namespace Schemas {
     trigger_id: RoutineTriggerId;
     webhook_url?: (string | null) | undefined;
   };
+  export type ProviderKeyId = string;
+  export type KeyResponse = {
+    base_url?: (string | null) | undefined;
+    cooldown_until?: (string | null) | undefined;
+    created_by: string;
+    enabled: boolean;
+    id: ProviderKeyId;
+    kind: ProviderKindDto;
+    label: string;
+    last_used_at?: (string | null) | undefined;
+    preview: string;
+    priority: number;
+    updated_at: string;
+  };
   export type LaunchWorksitesRequest = {
     issues?: Array<number> | undefined;
     prompts?: Array<string> | undefined;
@@ -754,6 +769,8 @@ export namespace Schemas {
   };
   export type PatchedCardResponse = CardResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
   export type PostedCommentResponse = CommentResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
+  export type PreferencesRequest = { default_model: string; is_default?: (boolean | null) | undefined };
+  export type PreferencesResponse = { default_model: string; is_default: boolean; kind: ProviderKindDto };
   export type ProjectSpendResponse = {
     agents: Array<AgentSpendResponse>;
     cost_micros: number;
@@ -771,22 +788,10 @@ export namespace Schemas {
   export type ProjectDetailResponse = { cards: Array<ColumnCountResponse>; project: ProjectResponse };
   export type ProjectListItemResponse = { open_cards: number; project: ProjectResponse };
   export type ProjectListResponse = { items: Array<ProjectListItemResponse> };
-  export type ProviderResponse = {
-    base_url?: (string | null) | undefined;
-    created_by: string;
-    kind: ProviderKindDto;
-    preview: string;
-    updated_at: string;
-  };
-  export type ProviderListResponse = { providers: Array<ProviderResponse> };
+  export type RoutingStrategyDto = "priority" | "round_robin";
+  export type ProviderGroupResponse = { keys: Array<KeyResponse>; kind: ProviderKindDto; strategy: RoutingStrategyDto };
+  export type ProviderListResponse = { providers: Array<ProviderGroupResponse> };
   export type PutGithubPersonalTokenRequest = { token: string };
-  export type PutProviderRequest = Partial<{ api_key: string; base_url: string | null }>;
-  export type PutUserProviderRequest = {
-    api_key?: (string | null) | undefined;
-    base_url?: (string | null) | undefined;
-    default_model: string;
-    is_default?: (boolean | null) | undefined;
-  };
   export type ReadDocumentRequest = { file: string };
   export type RepositoryResponse = {
     full_name: string;
@@ -799,6 +804,7 @@ export namespace Schemas {
   export type RevertIntegrationActionRequest = Partial<{ confirm_production: boolean }>;
   export type RoutineListResponse = { items: Array<RoutineResponse> };
   export type RoutineRunListResponse = { items: Array<RoutineRunResponse>; total: number };
+  export type RoutingRequest = { strategy: RoutingStrategyDto };
   export type RunAgentRequest = {
     allow_writes?: boolean | undefined;
     base_branch?: (string | null) | undefined;
@@ -922,9 +928,8 @@ export namespace Schemas {
   export type TeamAgentListResponse = { items: Array<TeamAgentResponse> };
   export type TeamAgentRevisionResponse = { author: string; changed: string; created_at: string; revision: number };
   export type TeamAgentRevisionListResponse = { items: Array<TeamAgentRevisionResponse> };
+  export type TestKeyResponse = { error?: (string | null) | undefined; models: Array<ModelResponse>; ok: boolean };
   export type TestMcpConnectorResponse = { tools: Array<McpToolResponse> };
-  export type TestProviderResponse = { error?: (string | null) | undefined; models: Array<ModelResponse>; ok: boolean };
-  export type TestUserProviderResponse = { error?: (string | null) | undefined; ok: boolean };
   export type TranscriptionResponse = { model: string; text: string };
   export type UpdateClientRequest = Partial<{
     aliases: Array<string> | null;
@@ -941,6 +946,7 @@ export namespace Schemas {
     name: string | null;
     secret: string | null;
   }>;
+  export type UpdateKeyRequest = Partial<{ enabled: boolean | null; label: string | null; priority: number | null }>;
   export type UpdateMcpConnectorRequest = Partial<{ archived: boolean | null; name: string | null }>;
   export type UpdateProjectRequest = Partial<{
     aliases: Array<string> | null;
@@ -1012,14 +1018,14 @@ export namespace Schemas {
     user: string;
   };
   export type UserCostsResponse = { from: string; rows: Array<UserSpendResponse>; to: string; total: SpentResponse };
-  export type UserProviderResponse = {
-    base_url?: (string | null) | undefined;
-    default_model: string;
+  export type UserProviderGroupResponse = {
+    default_model?: (string | null) | undefined;
     is_default: boolean;
+    keys: Array<KeyResponse>;
     kind: ProviderKindDto;
-    preview: string;
-    updated_at: string;
+    strategy: RoutingStrategyDto;
   };
+  export type UserProviderListResponse = { providers: Array<UserProviderGroupResponse> };
   export type WorksiteResponse = {
     card_id: CardId;
     column: string;
@@ -2090,34 +2096,14 @@ export namespace Endpoints {
     path: "/api/v1/me/providers";
     requestFormat: "json";
     parameters: never;
-    responses: {
-      200: Array<Schemas.UserProviderResponse>;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-    };
+    responses: { 200: Schemas.UserProviderListResponse; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
-  export type put_PutMyProvider = {
-    method: "PUT";
-    path: "/api/v1/me/providers/{kind}";
-    requestFormat: "json";
-    parameters: {
-      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
-
-      body: Schemas.PutUserProviderRequest;
-    };
-    responses: {
-      200: Schemas.UserProviderResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
-    };
-  };
-  export type delete_DeleteMyProvider = {
+  export type delete_DeleteMyProviderKey = {
     method: "DELETE";
-    path: "/api/v1/me/providers/{kind}";
+    path: "/api/v1/me/providers/keys/{key_id}";
     requestFormat: "json";
     parameters: {
-      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+      path: { key_id: string };
     };
     responses: {
       204: unknown;
@@ -2126,19 +2112,80 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
-  export type post_TestMyProvider = {
-    method: "POST";
-    path: "/api/v1/me/providers/{kind}/test";
+  export type patch_UpdateMyProviderKey = {
+    method: "PATCH";
+    path: "/api/v1/me/providers/keys/{key_id}";
     requestFormat: "json";
     parameters: {
-      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+      path: { key_id: string };
+
+      body: Schemas.UpdateKeyRequest;
     };
     responses: {
-      200: Schemas.TestUserProviderResponse;
+      200: Schemas.KeyResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_TestMyProviderKey = {
+    method: "POST";
+    path: "/api/v1/me/providers/keys/{key_id}/test";
+    requestFormat: "json";
+    parameters: {
+      path: { key_id: string };
+    };
+    responses: {
+      200: Schemas.TestKeyResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
     };
+  };
+  export type post_AddMyProviderKey = {
+    method: "POST";
+    path: "/api/v1/me/providers/{kind}/keys";
+    requestFormat: "json";
+    parameters: {
+      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+
+      body: Schemas.AddKeyRequest;
+    };
+    responses: {
+      201: Schemas.KeyResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type put_PutMyProviderPreferences = {
+    method: "PUT";
+    path: "/api/v1/me/providers/{kind}/preferences";
+    requestFormat: "json";
+    parameters: {
+      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+
+      body: Schemas.PreferencesRequest;
+    };
+    responses: {
+      200: Schemas.PreferencesResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type put_PutMyProviderRouting = {
+    method: "PUT";
+    path: "/api/v1/me/providers/{kind}/routing";
+    requestFormat: "json";
+    parameters: {
+      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+
+      body: Schemas.RoutingRequest;
+    };
+    responses: { 204: unknown; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
   export type get_ListMembers = {
     method: "GET";
@@ -2307,28 +2354,12 @@ export namespace Endpoints {
     parameters: never;
     responses: { 200: Schemas.ProviderListResponse; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
-  export type put_PutProvider = {
-    method: "PUT";
-    path: "/api/v1/providers/{kind}";
-    requestFormat: "json";
-    parameters: {
-      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
-
-      body: Schemas.PutProviderRequest;
-    };
-    responses: {
-      200: Schemas.ProviderResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
-    };
-  };
-  export type delete_DeleteProvider = {
+  export type delete_DeleteProviderKey = {
     method: "DELETE";
-    path: "/api/v1/providers/{kind}";
+    path: "/api/v1/providers/keys/{key_id}";
     requestFormat: "json";
     parameters: {
-      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+      path: { key_id: string };
     };
     responses: {
       204: unknown;
@@ -2337,19 +2368,63 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
-  export type post_TestProvider = {
-    method: "POST";
-    path: "/api/v1/providers/{kind}/test";
+  export type patch_UpdateProviderKey = {
+    method: "PATCH";
+    path: "/api/v1/providers/keys/{key_id}";
     requestFormat: "json";
     parameters: {
-      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+      path: { key_id: string };
+
+      body: Schemas.UpdateKeyRequest;
     };
     responses: {
-      200: Schemas.TestProviderResponse;
+      200: Schemas.KeyResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_TestProviderKey = {
+    method: "POST";
+    path: "/api/v1/providers/keys/{key_id}/test";
+    requestFormat: "json";
+    parameters: {
+      path: { key_id: string };
+    };
+    responses: {
+      200: Schemas.TestKeyResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
     };
+  };
+  export type post_AddProviderKey = {
+    method: "POST";
+    path: "/api/v1/providers/{kind}/keys";
+    requestFormat: "json";
+    parameters: {
+      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+
+      body: Schemas.AddKeyRequest;
+    };
+    responses: {
+      201: Schemas.KeyResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type put_PutProviderRouting = {
+    method: "PUT";
+    path: "/api/v1/providers/{kind}/routing";
+    requestFormat: "json";
+    parameters: {
+      path: { kind: "anthropic" | "mistral" | "openai" | "google" | "openai_compatible" };
+
+      body: Schemas.RoutingRequest;
+    };
+    responses: { 204: unknown; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
   export type get_ListRoutines = {
     method: "GET";
@@ -3051,10 +3126,12 @@ export type EndpointByMethod = {
     "/api/v1/mcp-connectors/{connector_id}/authorize": Endpoints.post_AuthorizeMcpConnector;
     "/api/v1/mcp-connectors/{connector_id}/test": Endpoints.post_TestMcpConnector;
     "/api/v1/me/github/callback": Endpoints.post_ConnectMyGithub;
-    "/api/v1/me/providers/{kind}/test": Endpoints.post_TestMyProvider;
+    "/api/v1/me/providers/keys/{key_id}/test": Endpoints.post_TestMyProviderKey;
+    "/api/v1/me/providers/{kind}/keys": Endpoints.post_AddMyProviderKey;
     "/api/v1/projects": Endpoints.post_CreateProject;
     "/api/v1/projects/{project_id}/worksites": Endpoints.post_LaunchWorksites;
-    "/api/v1/providers/{kind}/test": Endpoints.post_TestProvider;
+    "/api/v1/providers/keys/{key_id}/test": Endpoints.post_TestProviderKey;
+    "/api/v1/providers/{kind}/keys": Endpoints.post_AddProviderKey;
     "/api/v1/routines": Endpoints.post_CreateRoutine;
     "/api/v1/routines/{routine_id}/archive": Endpoints.post_ArchiveRoutine;
     "/api/v1/routines/{routine_id}/launch": Endpoints.post_LaunchRoutine;
@@ -3083,18 +3160,19 @@ export type EndpointByMethod = {
     "/api/v1/mcp-connectors/{connector_id}/connection": Endpoints.delete_DisconnectMcpConnector;
     "/api/v1/me/github": Endpoints.delete_DisconnectMyGithub;
     "/api/v1/me/github/token": Endpoints.delete_DeleteMyGithubToken;
-    "/api/v1/me/providers/{kind}": Endpoints.delete_DeleteMyProvider;
-    "/api/v1/providers/{kind}": Endpoints.delete_DeleteProvider;
+    "/api/v1/me/providers/keys/{key_id}": Endpoints.delete_DeleteMyProviderKey;
+    "/api/v1/providers/keys/{key_id}": Endpoints.delete_DeleteProviderKey;
     "/api/v1/routines/{routine_id}/triggers/{trigger_id}": Endpoints.delete_RemoveRoutineTrigger;
   };
   put: {
     "/api/v1/budgets": Endpoints.put_SaveBudgets;
     "/api/v1/me/github/token": Endpoints.put_PutMyGithubToken;
-    "/api/v1/me/providers/{kind}": Endpoints.put_PutMyProvider;
+    "/api/v1/me/providers/{kind}/preferences": Endpoints.put_PutMyProviderPreferences;
+    "/api/v1/me/providers/{kind}/routing": Endpoints.put_PutMyProviderRouting;
     "/api/v1/model-assignments": Endpoints.put_PutModelAssignments;
     "/api/v1/organization/attachment-limit": Endpoints.put_SetAttachmentLimit;
     "/api/v1/organization/default-agent": Endpoints.put_SetDefaultAgent;
-    "/api/v1/providers/{kind}": Endpoints.put_PutProvider;
+    "/api/v1/providers/{kind}/routing": Endpoints.put_PutProviderRouting;
   };
   patch: {
     "/api/v1/cards/{card_id}": Endpoints.patch_PatchCard;
@@ -3103,7 +3181,9 @@ export type EndpointByMethod = {
     "/api/v1/integration-instances/{id}": Endpoints.patch_UpdateIntegrationInstance;
     "/api/v1/mcp-connectors/{connector_id}": Endpoints.patch_UpdateMcpConnector;
     "/api/v1/me/github/token": Endpoints.patch_SetMyGithubTokenActive;
+    "/api/v1/me/providers/keys/{key_id}": Endpoints.patch_UpdateMyProviderKey;
     "/api/v1/projects/{project_id}": Endpoints.patch_UpdateProject;
+    "/api/v1/providers/keys/{key_id}": Endpoints.patch_UpdateProviderKey;
     "/api/v1/routines/{routine_id}": Endpoints.patch_UpdateRoutine;
     "/api/v1/routines/{routine_id}/triggers/{trigger_id}": Endpoints.patch_UpdateRoutineTrigger;
     "/api/v1/skills/{skill_id}": Endpoints.patch_UpdateSkill;
