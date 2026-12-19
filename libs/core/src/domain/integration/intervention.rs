@@ -158,6 +158,7 @@ pub struct IntegratorReport {
     pub tool_calls: Vec<ToolRecord>,
     pub usage: Usage,
     pub cost_micros: i64,
+    pub price_estimated: bool,
     pub stopped: Option<String>,
 }
 

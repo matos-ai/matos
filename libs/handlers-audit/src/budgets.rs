@@ -1,15 +1,24 @@
-use axum::{Extension, Json, extract::State};
+use axum::{Extension, Json, extract::State, http::StatusCode};
 use axum_extra::routing::TypedPath;
 use chrono::{DateTime, Utc};
 use matos_common::{AgentId, CoreError};
-use matos_core::domain::budget::{BudgetOverview, BudgetSettings, BudgetStatus, Limit};
+use matos_core::domain::budget::{
+    BudgetOverride, BudgetOverview, BudgetSettings, BudgetStatus, Limit,
+};
 use matos_handlers::{ApiError, AppState, Caller};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 #[derive(TypedPath)]
 #[typed_path("/api/v1/budgets")]
 pub struct BudgetsPath;
+
+#[derive(TypedPath, Deserialize)]
+#[typed_path("/api/v1/budgets/{budget_id}/overrides")]
+pub struct BudgetOverridesPath {
+    pub budget_id: Uuid,
+}
 
 #[derive(Debug, Clone, Copy, Serialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -20,14 +29,17 @@ pub enum BudgetScopeDto {
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct BudgetResponse {
+    pub id: Uuid,
     pub scope: BudgetScopeDto,
     /// Null for the organization's budget.
     pub agent_id: Option<AgentId>,
     pub agent_name: Option<String>,
     /// In US cents.
     pub monthly_limit_cents: i64,
+    /// What the active overrides add to the limit until the end of the month, in cents.
+    pub override_cents: i64,
     pub alert_threshold_percent: i16,
-    /// Spent this month, in micro-dollars.
+    /// Spent this month, in micro-dollars, running calls' reservations included.
     pub spent_micros: i64,
     /// Share of the limit spent, rounded down; above 100 once exceeded.
     pub percent: i64,
@@ -47,12 +59,60 @@ pub struct BudgetsResponse {
     pub spent_micros: i64,
     /// The organization's budget first, then the agents' by name.
     pub items: Vec<BudgetResponse>,
+    /// What running calls hold back this month, already counted in `spent_micros`, in micro-dollars.
+    pub reserved_micros: i64,
+    /// The overrides that still raise a limit, newest first.
+    pub overrides: Vec<BudgetOverrideResponse>,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct BudgetOverrideResponse {
+    pub id: Uuid,
+    pub budget_id: Uuid,
+    /// In US cents, added to the limit until `expires_at`.
+    pub extra_cents: i64,
+    pub reason: String,
+    pub granted_by: String,
+    pub created_at: DateTime<Utc>,
+    /// The end of the month the override was granted in.
+    pub expires_at: DateTime<Utc>,
+}
+
+impl From<BudgetOverride> for BudgetOverrideResponse {
+    fn from(grant: BudgetOverride) -> Self {
+        Self {
+            id: grant.id,
+            budget_id: grant.budget_id,
+            extra_cents: grant.extra_cents,
+            reason: grant.reason,
+            granted_by: grant.granted_by,
+            created_at: grant.created_at,
+            expires_at: grant.expires_at,
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct GrantOverrideRequest {
+    /// In US cents, 1 to 100 000 000 000.
+    pub extra_cents: i64,
+    /// Why the limit is raised, 1 to 500 characters.
+    pub reason: String,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct GrantOverrideResponse {
+    #[serde(flatten)]
+    pub grant: BudgetOverrideResponse,
+    /// The paused runs the override let go on.
+    pub resumed_run_ids: Vec<Uuid>,
 }
 
 impl From<BudgetStatus> for BudgetResponse {
     fn from(status: BudgetStatus) -> Self {
         let budget = status.budget;
         Self {
+            id: budget.id,
             scope: match budget.agent_id {
                 None => BudgetScopeDto::Organization,
                 Some(_) => BudgetScopeDto::Agent,
@@ -60,6 +120,7 @@ impl From<BudgetStatus> for BudgetResponse {
             agent_id: budget.agent_id,
             agent_name: budget.agent_name,
             monthly_limit_cents: budget.limit.monthly_limit_cents,
+            override_cents: budget.override_cents,
             alert_threshold_percent: budget.limit.alert_threshold_percent,
             spent_micros: status.spent_micros,
             percent: status.percent,
@@ -78,6 +139,8 @@ impl From<BudgetOverview> for BudgetsResponse {
             month_end: overview.month_end,
             spent_micros: overview.spent_micros,
             items: overview.items.into_iter().map(Into::into).collect(),
+            reserved_micros: overview.reserved_micros,
+            overrides: overview.overrides.into_iter().map(Into::into).collect(),
         }
     }
 }
@@ -174,4 +237,44 @@ pub async fn put_handler(
         .save_budgets(caller.subject(), settings)
         .await?;
     Ok(Json(overview.into()))
+}
+
+#[utoipa::path(
+    post,
+    path = "/api/v1/budgets/{budget_id}/overrides",
+    operation_id = "grantBudgetOverride",
+    tag = super::TAG,
+    params(("budget_id" = Uuid, Path, description = "The budget to raise")),
+    request_body = GrantOverrideRequest,
+    responses(
+        (status = 201, description = "The override, and the paused runs it let go on", body = GrantOverrideResponse),
+        (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 403, description = "Only an organization admin grants an override; the refusal is audited", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 404, description = "No such budget in the organization", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "An amount out of bounds or a missing reason", body = matos_handlers::errors::ApiErrorResponse),
+    ),
+    security(("bearer_auth" = []))
+)]
+pub async fn override_handler(
+    path: BudgetOverridesPath,
+    State(state): State<AppState>,
+    Extension(caller): Extension<Caller>,
+    Json(request): Json<GrantOverrideRequest>,
+) -> Result<(StatusCode, Json<GrantOverrideResponse>), ApiError> {
+    let granted = state
+        .usecase
+        .grant_budget_override(
+            caller.subject(),
+            path.budget_id,
+            request.extra_cents,
+            request.reason,
+        )
+        .await?;
+    Ok((
+        StatusCode::CREATED,
+        Json(GrantOverrideResponse {
+            grant: granted.grant.into(),
+            resumed_run_ids: granted.resumed.into_iter().map(|run| run.0).collect(),
+        }),
+    ))
 }

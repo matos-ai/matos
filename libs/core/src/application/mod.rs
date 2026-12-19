@@ -5,6 +5,7 @@ mod approval;
 mod artifact;
 mod attachment;
 mod audit;
+mod budget;
 mod card;
 mod client;
 mod conversation;
@@ -61,6 +62,7 @@ pub use agent_run::{
 };
 pub use agent_task_pipeline::{AgentTaskConfig, AgentTaskPipeline};
 pub use approval::DecidedApproval;
+pub use budget::{BudgetSweep, OverrideGranted, STALE_RESERVATION_AFTER};
 pub use client::RunCardLinks;
 pub use delegation::DelegateSubtask;
 pub use document::PreparedDocumentReading;

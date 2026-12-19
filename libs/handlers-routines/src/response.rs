@@ -44,7 +44,7 @@ dto!(IfMissedDto from IfMissed { Skip, RunOnce, RunAll });
 dto!(RunOriginDto from RunOrigin { Planning, Manual, Webhook });
 dto!(RoutineRunStatusDto from RoutineRunStatus { Pending, Queued, Created, Skipped, Failed });
 dto!(CardColumnDto from Column { Proposed, Todo, InProgress, Done, Rejected });
-dto!(AgentRunStatusDto from RunStatus { Queued, Running, Succeeded, Failed, Cancelled });
+dto!(AgentRunStatusDto from RunStatus { Queued, Running, Paused, Succeeded, Failed, Cancelled });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]

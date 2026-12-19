@@ -7,6 +7,7 @@ use matos_common::{OrganizationId, RunId};
 use matos_core::{
     MatosUseCase,
     domain::{
+        budget::ReservationStatus,
         execution::{ExecutionMode, TaskGrant},
         github_user::GitIdentity,
         provider::ProviderKind,
@@ -147,4 +148,87 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
             "{statement}"
         );
     }
+}
+
+#[tokio::test]
+async fn spec_budget_9_the_proxy_role_reserves_budget_without_reading_budgets() {
+    let Some(url) = database_url() else {
+        eprintln!("skipped: DATABASE_URL is unset");
+        return;
+    };
+    let owner = PgPool::connect(&url).await.unwrap();
+    let proxy = as_proxy(&url).await;
+    let organization = OrganizationId(Uuid::now_v7());
+    let transcript = Uuid::now_v7();
+    let run = RunId::new();
+    sqlx::query(
+        "INSERT INTO organizations (id, slug, name, issuer_url) VALUES ($1, $2, 'Test', $3)",
+    )
+    .bind(organization.0)
+    .bind(format!("test-{}", organization.0.simple()))
+    .bind(format!("http://idp.test/realms/{}", organization.0))
+    .execute(&owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO transcripts (id, organization_id, submitted_by, title, body, created_at) VALUES ($1, $2, 'u', 't', 'b', now())")
+        .bind(transcript)
+        .bind(organization.0)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO runs (id, organization_id, transcript_id, initiated_by, status, pipeline, created_at) VALUES ($1, $2, $3, 'u', 'running', '{extract}', now())")
+        .bind(run.0)
+        .bind(organization.0)
+        .bind(transcript)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO budgets (id, organization_id, monthly_limit_cents, updated_by, updated_at) VALUES ($1, $2, 100, 'admin', now())")
+        .bind(Uuid::now_v7())
+        .bind(organization.0)
+        .execute(&owner)
+        .await
+        .unwrap();
+
+    assert!(
+        sqlx::query("SELECT monthly_limit_cents FROM budgets")
+            .execute(&proxy)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("SELECT extra_cents FROM budget_overrides")
+            .execute(&proxy)
+            .await
+            .is_err()
+    );
+    assert!(
+        sqlx::query("SELECT estimate_micros FROM budget_reservations")
+            .execute(&proxy)
+            .await
+            .is_err()
+    );
+    let usecase = MatosUseCase::with_test_policies(proxy.clone());
+    assert_eq!(
+        usecase
+            .reserve_for_run(run, organization, 600_000)
+            .await
+            .unwrap(),
+        ReservationStatus::Reserved
+    );
+    assert_eq!(
+        usecase
+            .reserve_for_run(run, organization, 600_000)
+            .await
+            .unwrap(),
+        ReservationStatus::Refused
+    );
+    let privileges: (bool, bool, bool) = sqlx::query_as(
+        "SELECT has_table_privilege($1, 'budget_reservations', 'INSERT'), has_table_privilege($1, 'budget_reservations', 'UPDATE'), has_table_privilege($1, 'budget_reservations', 'DELETE')",
+    )
+    .bind(ROLE)
+    .fetch_one(&owner)
+    .await
+    .unwrap();
+    assert_eq!(privileges, (true, true, false));
 }

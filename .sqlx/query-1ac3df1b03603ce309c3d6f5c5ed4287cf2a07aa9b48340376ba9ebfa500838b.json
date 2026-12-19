@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE budget_reservations r\n            SET status = 'released', released_at = $2\n            FROM runs\n            WHERE runs.id = r.run_id\n              AND r.status = 'reserved'\n              AND r.created_at < $1\n              AND runs.status IN ('succeeded', 'failed', 'cancelled')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1ac3df1b03603ce309c3d6f5c5ed4287cf2a07aa9b48340376ba9ebfa500838b"
+}

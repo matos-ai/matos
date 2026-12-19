@@ -159,7 +159,9 @@ fn model(
     chat: bool,
     context_window: Option<u64>,
 ) -> CatalogModel {
-    let price = price_of(provider, id);
+    let price = Some(price_of(provider, id))
+        .filter(|(_, estimated)| !estimated)
+        .map(|(price, _)| price);
     let ocr = provider == ProviderKind::Mistral && is_ocr_model(id);
     CatalogModel {
         provider,

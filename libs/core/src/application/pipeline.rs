@@ -8,6 +8,7 @@ use matos_events::run::{RunFinished, RunStarted, StepFinished};
 use matos_macros::transactional;
 use serde_json::json;
 use tracing::Instrument;
+use uuid::Uuid;
 
 use super::{MatosUseCase, RunCardLinks};
 use crate::{
@@ -16,6 +17,8 @@ use crate::{
             DuplicateAction, Extraction, Judgement, LocatedAction, SecretToken, Usage, WriteReport,
             WriteRequest, ports::AgentRuntime,
         },
+        budget::ports::BudgetRepository,
+        budget::{ReservationStatus, estimate},
         card::{Card, attributes::CardFilter, ports::CardRepository},
         client::catalog::{Catalog, Shown},
         delegation::ports::{DelegationVault, TokenExchanger},
@@ -126,11 +129,17 @@ impl MatosUseCase {
     }
 
     /// Records a step and keeps the run's heartbeat fresh.
-    #[transactional(run, step, emitter)]
+    #[transactional(run, step, budget, emitter)]
     pub async fn record_step(&self, run: Run, step: Step) -> Result<(), CoreError> {
         let mut run_repository = run_repository;
         let mut step_repository = step_repository;
+        let mut budget_repository = budget_repository;
         step_repository.save(&step).await?;
+        if step.status != StepStatus::Running {
+            budget_repository
+                .release_step(step.run_id, step.seq, Utc::now())
+                .await?;
+        }
         let cancelled = run_repository
             .find(run.organization_id, run.id)
             .await?
@@ -154,6 +163,12 @@ impl MatosUseCase {
             })?;
         }
         Ok(())
+    }
+
+    #[transactional(step)]
+    pub async fn reopen_step(&self, run_id: RunId, seq: i32) -> Result<(), CoreError> {
+        let mut step_repository = step_repository;
+        step_repository.reopen(run_id, seq).await
     }
 
     #[transactional(step)]
@@ -356,9 +371,13 @@ pub(super) fn claim_decision(
         RunStatus::Queued => Some(false),
         RunStatus::Running if heartbeat.is_some_and(|at| at >= stale_before) => None,
         RunStatus::Running => Some(true),
-        RunStatus::Succeeded | RunStatus::Failed | RunStatus::Cancelled => None,
+        RunStatus::Paused | RunStatus::Succeeded | RunStatus::Failed | RunStatus::Cancelled => None,
     }
 }
+
+const EXTRACT_MAX_OUTPUT_TOKENS: u32 = 8_192;
+const JUDGE_MAX_OUTPUT_TOKENS: u32 = 1_024;
+const WRITE_MAX_OUTPUT_TOKENS: u32 = 4_096;
 
 pub(super) async fn retry_transient<T, F, Fut>(
     max_attempts: u32,
@@ -386,11 +405,28 @@ where
     }
 }
 
+/// What a call asks of the model, for pricing the hold it takes on the budget.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct CallSize {
+    pub request_bytes: usize,
+    pub max_output_tokens: u32,
+}
+
+/// The step a call belongs to and what its model costs: every call holds its
+/// estimate on the month's budget until the step is recorded.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Hold {
+    pub run_id: RunId,
+    pub seq: i32,
+    pub pricing: Pricing,
+}
+
 pub(super) struct Failover<'a, T> {
     usecase: &'a MatosUseCase,
     inner: &'a T,
     organization_id: OrganizationId,
     trail: &'a KeyTrail,
+    hold: Option<Hold>,
     refused: std::sync::Mutex<Vec<(ProviderKeyId, UnavailableReason, Option<Duration>)>>,
     marked: std::sync::Mutex<Vec<ProviderKeyId>>,
 }
@@ -407,16 +443,60 @@ impl<'a, T> Failover<'a, T> {
             inner,
             organization_id,
             trail,
+            hold: None,
             refused: Default::default(),
             marked: Default::default(),
+        }
+    }
+
+    pub(super) fn holding(mut self, hold: Hold) -> Self {
+        self.hold = Some(hold);
+        self
+    }
+
+    async fn reserve(&self, size: CallSize) -> Result<Option<Uuid>, CoreError> {
+        let Some(hold) = self.hold else {
+            return Ok(None);
+        };
+        let reservation = self
+            .usecase
+            .reserve_for_step(
+                hold.run_id,
+                self.organization_id,
+                hold.seq,
+                estimate(&hold.pricing, size.request_bytes, size.max_output_tokens),
+            )
+            .await?;
+        match reservation.status {
+            ReservationStatus::Refused => Err(CoreError::BudgetSpent(
+                "the monthly budget leaves no room for this call".into(),
+            )),
+            ReservationStatus::Reserved | ReservationStatus::Released => Ok(Some(reservation.id)),
         }
     }
 
     pub(super) async fn attempt<V, F, Fut>(
         &self,
         target: &ModelTarget,
+        size: CallSize,
         call: F,
     ) -> Result<V, CoreError>
+    where
+        F: Fn(ModelTarget) -> Fut,
+        Fut: Future<Output = Result<V, CoreError>>,
+    {
+        let reservation = self.reserve(size).await?;
+        let outcome = self.attempt_keys(target, call).await;
+        if outcome.is_err()
+            && let Some(id) = reservation
+            && let Err(error) = self.usecase.release_reservation(id).await
+        {
+            tracing::warn!(%error, "a failed call kept its budget hold, the sweep releases it");
+        }
+        outcome
+    }
+
+    async fn attempt_keys<V, F, Fut>(&self, target: &ModelTarget, call: F) -> Result<V, CoreError>
     where
         F: Fn(ModelTarget) -> Fut,
         Fut: Future<Output = Result<V, CoreError>>,
@@ -530,7 +610,11 @@ impl<T: AgentRuntime> AgentRuntime for Failover<'_, T> {
         target: &ModelTarget,
         transcript: &str,
     ) -> Result<Extraction, CoreError> {
-        self.attempt(target, |single| async move {
+        let size = CallSize {
+            request_bytes: transcript.len(),
+            max_output_tokens: EXTRACT_MAX_OUTPUT_TOKENS,
+        };
+        self.attempt(target, size, |single| async move {
             self.inner.extract(&single, transcript).await
         })
         .await
@@ -541,7 +625,11 @@ impl<T: AgentRuntime> AgentRuntime for Failover<'_, T> {
         target: &ModelTarget,
         request: WriteRequest,
     ) -> Result<WriteReport, CoreError> {
-        self.attempt(target, |single| {
+        let size = CallSize {
+            request_bytes: serde_json::to_vec(&request.actions).map_or(0, |bytes| bytes.len()),
+            max_output_tokens: WRITE_MAX_OUTPUT_TOKENS,
+        };
+        self.attempt(target, size, |single| {
             let request = request.clone();
             async move { self.inner.write(&single, request).await }
         })
@@ -554,7 +642,12 @@ impl<T: AgentRuntime> AgentRuntime for Failover<'_, T> {
         action: &LocatedAction,
         candidate: &SimilarCard,
     ) -> Result<Judgement, CoreError> {
-        self.attempt(target, |single| async move {
+        let size = CallSize {
+            request_bytes: serde_json::to_vec(action).map_or(0, |bytes| bytes.len())
+                + candidate.text.len(),
+            max_output_tokens: JUDGE_MAX_OUTPUT_TOKENS,
+        };
+        self.attempt(target, size, |single| async move {
             self.inner.judge_duplicate(&single, action, candidate).await
         })
         .await
@@ -567,7 +660,11 @@ impl<T: Embedder> Embedder for Failover<'_, T> {
         target: &ModelTarget,
         texts: &[String],
     ) -> Result<(Vec<Embedding>, Usage), CoreError> {
-        self.attempt(target, |single| async move {
+        let size = CallSize {
+            request_bytes: texts.iter().map(String::len).sum(),
+            max_output_tokens: 0,
+        };
+        self.attempt(target, size, |single| async move {
             self.inner.embed(&single, texts).await
         })
         .await
@@ -593,6 +690,7 @@ pub(super) fn new_step(
         output: None,
         usage: Default::default(),
         cost_micros: 0,
+        price_estimated: false,
         latency_ms: None,
         error: None,
         started_at: Utc::now(),
@@ -705,6 +803,11 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         };
         tracing::info!(%run_id, resumed = context.resumed, "run claimed");
         let outcome = self.run_steps(&context).await;
+        if matches!(outcome, Err(CoreError::BudgetSpent(_))) {
+            let paused = self.usecase.pause_run_for_budget(run_id).await?;
+            tracing::warn!(%run_id, paused, "run paused: the budget is spent");
+            return Ok(());
+        }
         let verdict = match &outcome {
             Ok(()) => Ok(()),
             Err(CoreError::Internal(message)) => Err(message.clone()),
@@ -787,6 +890,14 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         ))
     }
 
+    fn hold(&self, context: &RunContext, seq: i32) -> Hold {
+        Hold {
+            run_id: context.run.id,
+            seq,
+            pricing: self.config.pricing,
+        }
+    }
+
     fn new_step(
         &self,
         context: &RunContext,
@@ -808,6 +919,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
     ) -> Result<Step, CoreError> {
         step.latency_ms = Some(i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX));
         step.finished_at = Some(Utc::now());
+        let mut spent = None;
         match result {
             Ok((output, usage, status)) => {
                 step.cost_micros = self.config.pricing.cost_micros(&usage);
@@ -818,6 +930,9 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             Err(error) => {
                 step.status = StepStatus::Failed;
                 step.error = Some(error.to_string());
+                if matches!(error, CoreError::BudgetSpent(_)) {
+                    spent = Some(error);
+                }
             }
         }
         self.usecase
@@ -828,7 +943,10 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                 .record_step_keys(context.run.id, step.seq, trail.keys())
                 .await?;
         }
-        Ok(step)
+        match spent {
+            Some(error) => Err(error),
+            None => Ok(step),
+        }
     }
 
     /// Retries what may be transient (the model or the identity provider
@@ -879,6 +997,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                         context.run.organization_id,
                         &trail,
                     )
+                    .holding(self.hold(context, seq))
                     .extract(&target, &prompt)
                     .await
                 })
@@ -1060,9 +1179,11 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                 self.with_retries(|_| async {
                     let organization_id = context.run.organization_id;
                     let runtime =
-                        Failover::new(&self.usecase, &self.runtime, organization_id, &trail);
+                        Failover::new(&self.usecase, &self.runtime, organization_id, &trail)
+                            .holding(self.hold(context, seq));
                     let embedder =
-                        Failover::new(&self.usecase, &self.embedder, organization_id, &trail);
+                        Failover::new(&self.usecase, &self.embedder, organization_id, &trail)
+                            .holding(self.hold(context, seq));
                     self.usecase
                         .ensure_indexed(&embedder, &self.vectors, &embedding, organization_id)
                         .await?;
@@ -1129,7 +1250,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         let trail = KeyTrail::default();
         let result = match self.target(context, AgentRole::Writer).await {
             Ok(target) => {
-                self.write_attempts(context, &target, &writer, &actions, &duplicates, &trail)
+                self.write_attempts(context, seq, &target, &actions, &duplicates, &trail)
                     .await
             }
             Err(error) => Err(error),
@@ -1149,12 +1270,13 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
     async fn write_attempts(
         &self,
         context: &RunContext,
+        seq: i32,
         target: &ModelTarget,
-        writer: &str,
         actions: &[LocatedAction],
         duplicates: &[DuplicateAction],
         trail: &KeyTrail,
     ) -> Result<(serde_json::Value, crate::domain::agent::Usage, StepStatus), CoreError> {
+        let writer = self.config.writer_agent.as_str();
         let delegation = self
             .usecase
             .delegation_for(context.run.id, writer)
@@ -1181,6 +1303,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                     context.run.organization_id,
                     trail,
                 )
+                .holding(self.hold(context, seq))
                 .write(
                     target,
                     WriteRequest {

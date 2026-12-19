@@ -174,8 +174,8 @@ impl MatosUseCase {
         agent: &CrewAgent,
     ) -> Result<Option<BudgetStatus>, CoreError> {
         let mut budgets = PgBudgetRepository::new(tx);
-        let (from, to) = month_of(Utc::now());
-        let spend = budgets.spend(agent.organization_id, from, to).await?;
+        let (month, _) = month_of(Utc::now());
+        let spend = budgets.spend(agent.organization_id, month).await?;
         let listed = budgets.list(agent.organization_id).await?;
         Ok(spent_budget(listed, &spend, agent.id))
     }

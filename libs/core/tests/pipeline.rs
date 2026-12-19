@@ -72,6 +72,31 @@ struct FakeRuntime {
     late_client: bool,
     refusals: Arc<std::sync::Mutex<Vec<Refusal>>>,
     attempts: Arc<std::sync::Mutex<Vec<String>>>,
+    ballast: Option<Ballast>,
+}
+
+/// Spends `micros` on another run of the organization once an extraction ends.
+#[derive(Clone)]
+struct Ballast {
+    pool: PgPool,
+    organization_id: OrganizationId,
+    run_id: Uuid,
+    micros: i64,
+}
+
+impl Ballast {
+    async fn spend(&self) {
+        sqlx::query(
+            "INSERT INTO run_steps (id, run_id, organization_id, seq, kind, status, attempt, cost_micros, started_at) VALUES ($1, $2, $3, 0, 'extract', 'succeeded', 1, $4, now()) ON CONFLICT (run_id, seq) DO UPDATE SET cost_micros = EXCLUDED.cost_micros",
+        )
+        .bind(Uuid::now_v7())
+        .bind(self.run_id)
+        .bind(self.organization_id.0)
+        .bind(self.micros)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
 }
 
 #[derive(Clone)]
@@ -201,6 +226,9 @@ impl AgentRuntime for FakeRuntime {
         self.reached(target)?;
         self.prompts.lock().unwrap().push(transcript.to_owned());
         self.extractions.fetch_add(1, Ordering::SeqCst);
+        if let Some(ballast) = &self.ballast {
+            ballast.spend().await;
+        }
         let mut refs = self.refs.clone();
         if self.late_client
             && let Some((usecase, organization_id)) = &self.cards_for
@@ -1831,4 +1859,158 @@ async fn a_bad_request_does_not_move_to_the_next_key() {
     assert_eq!(status(&pool, run_id).await, "failed");
     assert_eq!(*runtime.attempts.lock().unwrap(), [FIRST_KEY]);
     assert_eq!(step_keys(&pool, run_id, "extract").await, (None, None));
+}
+
+async fn paused_status(pool: &PgPool, run_id: Uuid) -> (String, Option<String>) {
+    sqlx::query_as("SELECT status, paused_reason FROM runs WHERE id = $1")
+        .bind(run_id)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+async fn limit_budget(
+    pool: &PgPool,
+    usecase: &MatosUseCase,
+    organization_id: OrganizationId,
+    cents: i64,
+) -> Uuid {
+    usecase
+        .save_budgets(
+            Subject {
+                id: "admin-1".into(),
+                organization_id,
+                actor: None,
+                is_admin: true,
+            },
+            matos_core::domain::budget::BudgetSettings::new(
+                Some(matos_core::domain::budget::Limit::new(cents, None).unwrap()),
+                vec![],
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap();
+    sqlx::query_scalar("SELECT id FROM budgets WHERE organization_id = $1")
+        .bind(organization_id.0)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_budget_1_a_call_over_the_budget_never_leaves_and_the_run_pauses() {
+    let Some((pool, usecase, organization_id)) = setup().await else {
+        return;
+    };
+    let ballast = submit(&usecase, organization_id).await;
+    let submitted = submit(&usecase, organization_id).await;
+    limit_budget(&pool, &usecase, organization_id, 100).await;
+    Ballast {
+        pool: pool.clone(),
+        organization_id,
+        run_id: ballast.run_id.0,
+        micros: 990_000,
+    }
+    .spend()
+    .await;
+
+    let runtime = FakeRuntime::default();
+    let pipeline = pipeline_for(
+        &usecase,
+        &runtime,
+        &FakeVectors::knowing(CardId::new(), 0.5),
+    );
+    pipeline.execute(submitted.run_id, None).await.unwrap();
+
+    assert_eq!(runtime.extractions.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        paused_status(&pool, submitted.run_id.0).await,
+        ("paused".into(), Some("budget".into()))
+    );
+    let held: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM budget_reservations WHERE run_id = $1 AND status <> 'released'",
+    )
+    .bind(submitted.run_id.0)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(held, 0, "a paused run holds nothing back");
+    assert_eq!(
+        delegations(&pool, submitted.run_id.0).await,
+        1,
+        "the delegation outlives the pause, the resume needs it"
+    );
+}
+
+#[tokio::test]
+async fn spec_budget_5_an_override_resumes_the_paused_run_at_the_step_it_stopped() {
+    let Some((pool, usecase, organization_id)) = setup().await else {
+        return;
+    };
+    let ballast = submit(&usecase, organization_id).await;
+    let submitted = submit(&usecase, organization_id).await;
+    let budget_id = limit_budget(&pool, &usecase, organization_id, 100).await;
+
+    let first = FakeRuntime {
+        ballast: Some(Ballast {
+            pool: pool.clone(),
+            organization_id,
+            run_id: ballast.run_id.0,
+            micros: 999_000,
+        }),
+        ..FakeRuntime::default()
+    };
+    let vectors = FakeVectors::knowing(CardId::new(), 0.5);
+    pipeline_for(&usecase, &first, &vectors)
+        .execute(submitted.run_id, None)
+        .await
+        .unwrap();
+
+    assert_eq!(first.extractions.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        paused_status(&pool, submitted.run_id.0).await,
+        ("paused".into(), Some("budget".into()))
+    );
+    assert_eq!(
+        steps(&pool, submitted.run_id.0).await[0],
+        ("extract".to_owned(), "succeeded".to_owned(), 1_400)
+    );
+
+    let granted = usecase
+        .grant_budget_override(
+            Subject {
+                id: "admin-1".into(),
+                organization_id,
+                actor: None,
+                is_admin: true,
+            },
+            budget_id,
+            100,
+            "the meeting backlog".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(granted.resumed, [submitted.run_id]);
+    assert_eq!(status(&pool, submitted.run_id.0).await, "queued");
+
+    let second = FakeRuntime::default();
+    pipeline_for(&usecase, &second, &vectors)
+        .execute(submitted.run_id, None)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        second.extractions.load(Ordering::SeqCst),
+        0,
+        "the finished extraction is restored, not redone"
+    );
+    assert_eq!(second.writes.lock().unwrap().len(), 1);
+    assert_eq!(status(&pool, submitted.run_id.0).await, "succeeded");
+    assert_eq!(delegations(&pool, submitted.run_id.0).await, 0);
+    let steps = steps(&pool, submitted.run_id.0).await;
+    assert_eq!(
+        steps.iter().map(|step| step.1.as_str()).collect::<Vec<_>>(),
+        ["succeeded", "succeeded", "succeeded"]
+    );
 }

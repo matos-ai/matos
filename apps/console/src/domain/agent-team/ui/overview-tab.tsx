@@ -33,6 +33,7 @@ const RUN_STATUS: Record<
 > = {
 	queued: { label: 'en attente', tone: 'info' },
 	running: { label: 'en cours', tone: 'vio' },
+	paused: { label: 'en pause', tone: 'warn' },
 	succeeded: { label: 'réussie', tone: 'ok' },
 	failed: { label: 'échouée', tone: 'crit' },
 	cancelled: { label: 'annulée', tone: 'info' },

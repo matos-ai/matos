@@ -84,6 +84,7 @@ mod tests {
                 output_tokens: tokens.1,
             },
             cost_micros,
+            price_estimated: false,
             latency_ms: None,
             error: None,
             started_at: Utc::now(),

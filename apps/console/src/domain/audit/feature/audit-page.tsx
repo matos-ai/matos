@@ -13,15 +13,21 @@ import {
 	useAuditEvents,
 	useAuditRuns,
 	useBudgets,
+	useGrantOverride,
 	useSaveBudgets,
 } from '#/domain/audit/hooks/use-audit'
-import { describeBudgetError, RUN_STATUSES } from '#/domain/audit/model'
+import {
+	describeBudgetError,
+	describeOverrideError,
+	RUN_STATUSES,
+} from '#/domain/audit/model'
 import { AUDIT_TABS, type AuditTab } from '#/domain/audit/tabs'
 import { ActivityList } from '#/domain/audit/ui/activity-list'
 import { BudgetsList } from '#/domain/audit/ui/budgets-list'
 import { CostsPanel } from '#/domain/audit/ui/costs-panel'
 import { RunsTable } from '#/domain/audit/ui/runs-table'
 import { TimelineList } from '#/domain/audit/ui/timeline-list'
+import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
 
 interface Props {
 	tab: AuditTab
@@ -144,6 +150,8 @@ function CostsTab() {
 function BudgetsTab() {
 	const budgets = useBudgets()
 	const save = useSaveBudgets()
+	const grant = useGrantOverride()
+	const admin = useIsAdmin()
 	const agents = useTeamAgents().data?.items ?? []
 	if (budgets.isPending) return <Loading />
 	if (budgets.isError) {
@@ -164,6 +172,15 @@ function BudgetsTab() {
 			error={save.isError ? describeBudgetError(save.error) : null}
 			onSave={(request, done) =>
 				save.mutate({ body: request }, { onSuccess: done })
+			}
+			admin={admin}
+			granting={grant.isPending}
+			grantError={grant.isError ? describeOverrideError(grant.error) : null}
+			onGrant={(budgetId, request, done) =>
+				grant.mutate(
+					{ path: { budget_id: budgetId }, body: request },
+					{ onSuccess: done },
+				)
 			}
 		/>
 	)

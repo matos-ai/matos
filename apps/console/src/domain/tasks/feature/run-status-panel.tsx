@@ -8,7 +8,7 @@ import {
 } from '#/domain/tasks/hooks/use-agent-run'
 import { useIsCancelling } from '#/domain/tasks/hooks/use-cancel-run'
 import { useRunStream } from '#/domain/tasks/hooks/use-run-stream'
-import { isActiveRun, RUN_STATUS_LABEL } from '#/domain/tasks/run-agent'
+import { isActiveRun, runStatusLabel } from '#/domain/tasks/run-agent'
 import { AgentTurn, StopButton, TurnHeader } from '#/domain/tasks/ui/agent-turn'
 import {
 	formatElapsed,
@@ -43,6 +43,7 @@ export function RunStatusPanel({
 	const refresh = useRefreshCard()
 	const cancelling = useIsCancelling(runId)
 	const status = run.data?.status
+	const pausedReason = run.data?.paused_reason
 	const active = status === undefined || isActiveRun(status)
 	const finished = !active
 	const stream = useRunStream(runId, active)
@@ -82,7 +83,9 @@ export function RunStatusPanel({
 						agent={agent}
 						active
 						status={
-							status ? RUN_STATUS_LABEL[status] : 'Chargement de l’exécution…'
+							status
+								? runStatusLabel(status, pausedReason)
+								: 'Chargement de l’exécution…'
 						}
 						actions={
 							<StopButton cancelling={cancelling} onStop={onStop} showLabel />
@@ -167,7 +170,7 @@ export function RunDetails({
 				{run.status === 'succeeded' && took ? null : (
 					<>
 						<span aria-hidden="true">·</span>
-						<span>{RUN_STATUS_LABEL[run.status]}</span>
+						<span>{runStatusLabel(run.status, run.paused_reason)}</span>
 					</>
 				)}
 			</button>

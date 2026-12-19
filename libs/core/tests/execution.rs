@@ -641,6 +641,7 @@ async fn running_execute_step(usecase: &MatosUseCase, started: &matos_core::Star
         output: None,
         usage: Default::default(),
         cost_micros: 0,
+        price_estimated: false,
         latency_ms: None,
         error: None,
         started_at: Utc::now(),

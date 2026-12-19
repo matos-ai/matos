@@ -105,7 +105,8 @@ type Exchanges = Arc<Mutex<Vec<HashMap<String, String>>>>;
 async fn identity_provider() -> (String, Exchanges) {
     let exchanges = Exchanges::default();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let issuer = format!("http://{}/realms/acme", listener.local_addr().unwrap());
+    let realm = format!("acme-{}", Uuid::now_v7().simple());
+    let issuer = format!("http://{}/realms/{realm}", listener.local_addr().unwrap());
     let discovered = json!({
         "issuer": issuer,
         "token_endpoint": format!("{issuer}/protocol/openid-connect/token"),
@@ -113,11 +114,11 @@ async fn identity_provider() -> (String, Exchanges) {
     let recorded = exchanges.clone();
     let app = axum::Router::new()
         .route(
-            "/realms/acme/.well-known/openid-configuration",
+            &format!("/realms/{realm}/.well-known/openid-configuration"),
             axum::routing::get(move || async move { axum::Json(discovered) }),
         )
         .route(
-            "/realms/acme/protocol/openid-connect/token",
+            &format!("/realms/{realm}/protocol/openid-connect/token"),
             axum::routing::post(
                 move |axum::Form(form): axum::Form<HashMap<String, String>>| async move {
                     recorded.lock().unwrap().push(form);

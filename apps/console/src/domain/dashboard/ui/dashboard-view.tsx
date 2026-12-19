@@ -157,6 +157,7 @@ function runEvent(run: Schemas.RunResponse): string {
 	const verb: Readonly<Record<Schemas.RunStatusResponse, string>> = {
 		queued: 'en file',
 		running: 'en cours',
+		paused: 'en pause',
 		succeeded: 'terminée',
 		failed: 'en échec',
 		cancelled: 'annulée',

@@ -641,9 +641,16 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         {
             self.delete_job(runner, run_id).await;
         }
+        if self.usecase.pause_run_if_refused(run_id).await? {
+            self.usecase.reopen_step(run_id, EXECUTE_SEQ).await?;
+            self.usecase.finish_cancelled(run_id).await?;
+            tracing::info!(%run_id, "execution paused, the budget is spent");
+            return Ok(());
+        }
         self.usecase
             .finish_run(context.run.clone(), ended.result.clone())
             .await?;
+        self.usecase.release_run_reservations(run_id).await?;
         self.relaunch(&context.run).await;
         match ended.result {
             Ok(()) => tracing::info!(%run_id, "execution succeeded"),

@@ -1,4 +1,5 @@
 mod attachments;
+mod budgets;
 mod dispatch;
 mod identities;
 mod inbox;
@@ -39,14 +40,15 @@ use matos_integrations::{HttpConnector, McpHttp, NetworkPolicy};
 use matos_runner_kube::{KubeRunnerConfig, KubeTaskRunner};
 use matos_runtime_rig::{
     EmbeddingArgs, LlmArgs, RigAgentRuntime, RigEmbedder, RigIntegrator, executor_prices,
+    price_book,
 };
 use matos_vector_lancedb::LanceVectorStore;
 use tokio::sync::watch;
 
 use crate::{
-    attachments::AttachmentSweeper, dispatch::Dispatcher, identities::IdentitySweeper,
-    inbox::InboxProjector, indexer::CardIndexer, orchestrator::Orchestrator,
-    receipts::ReceiptSweeper, scheduler::RoutineScheduler,
+    attachments::AttachmentSweeper, budgets::BudgetSweeper, dispatch::Dispatcher,
+    identities::IdentitySweeper, inbox::InboxProjector, indexer::CardIndexer,
+    orchestrator::Orchestrator, receipts::ReceiptSweeper, scheduler::RoutineScheduler,
 };
 
 #[derive(Debug, Parser)]
@@ -264,7 +266,11 @@ async fn main() -> anyhow::Result<()> {
         mcp_http.clone(),
         mcp_http,
         code_host,
-        AgentTaskConfig::new(default_models.clone(), args.console_url.clone()),
+        AgentTaskConfig::new(
+            default_models.clone(),
+            args.console_url.clone(),
+            price_book(),
+        ),
     );
     let routines = RoutineScheduler::new(usecase.clone());
     let identities = match args.provisioner.provisioner(&args.exchange)? {
@@ -278,6 +284,7 @@ async fn main() -> anyhow::Result<()> {
     };
     let inbox = InboxProjector::new(usecase.clone());
     let receipts = ReceiptSweeper::new(usecase.clone());
+    let budget_sweeper = BudgetSweeper::new(usecase.clone());
     let attachment_sweep = usecase
         .attachments_enabled()
         .then(|| AttachmentSweeper::new(usecase.clone()));
@@ -315,7 +322,7 @@ async fn main() -> anyhow::Result<()> {
     let relay = OutboxRelay::new(pool, bus, OutboxRelayConfig::default());
     let mut relay_stop = stopped.clone();
     let identities_stopped = stopped.clone();
-    let (relayed, orchestrated, (), (), (), (), (), (), ()) = tokio::join!(
+    let (relayed, orchestrated, (), (), (), (), (), (), (), ()) = tokio::join!(
         relay.run(async move {
             let _ = relay_stop.wait_for(|stop| *stop).await;
         }),
@@ -329,6 +336,7 @@ async fn main() -> anyhow::Result<()> {
         },
         inbox.run(stopped.clone()),
         receipts.run(stopped.clone()),
+        budget_sweeper.run(stopped.clone()),
         async move {
             if let Some(sweeper) = attachment_sweep {
                 sweeper.run(stopped).await;

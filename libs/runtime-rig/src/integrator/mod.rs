@@ -173,10 +173,12 @@ async fn conduct<P: Provider, T: IntegratorTools>(
     } else {
         None
     };
+    let (cost_micros, price_estimated) = cost_micros(kind, model, &state.usage);
     Ok(IntegratorReport {
         text: state.text,
         tool_calls: state.tool_calls,
-        cost_micros: cost_micros(kind, model, &state.usage),
+        cost_micros,
+        price_estimated,
         usage: state.usage,
         stopped,
     })
@@ -187,13 +189,12 @@ fn budget_spent(state: &TurnState, limits: TurnLimits) -> bool {
         || state.usage.output_tokens >= u64::from(limits.max_output_tokens)
 }
 
-fn cost_micros(kind: ProviderKind, model: &str, usage: &Usage) -> i64 {
-    price_of(kind, model).map_or(0, |price| {
-        let micros = (u128::from(usage.input_tokens) * u128::from(price.input_per_mtok_micros)
-            + u128::from(usage.output_tokens) * u128::from(price.output_per_mtok_micros))
-            / 1_000_000;
-        i64::try_from(micros).unwrap_or(i64::MAX)
-    })
+fn cost_micros(kind: ProviderKind, model: &str, usage: &Usage) -> (i64, bool) {
+    let (price, estimated) = price_of(kind, model);
+    let micros = (u128::from(usage.input_tokens) * u128::from(price.input_per_mtok_micros)
+        + u128::from(usage.output_tokens) * u128::from(price.output_per_mtok_micros))
+        / 1_000_000;
+    (i64::try_from(micros).unwrap_or(i64::MAX), estimated)
 }
 
 #[cfg(test)]

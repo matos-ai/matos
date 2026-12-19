@@ -38,8 +38,8 @@ Une PR par ligne, chacune partant de `main`. Les PR passent l'une après l'autre
 |---|---|---|---|---|
 | 0 | `fix/approval-owner-and-offsets` | Offsets Iggy validés après traitement, doc de la clé de `run_steps` | — | mergée (#79) |
 | 1 | `feat/command-receipts` | `Idempotency-Key` sur les requêtes qui modifient | — | mergée (#80) |
-| 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | en revue |
-| 3 | `feat/per-call-budget` | Estimation et réservation avant chaque appel, alerte, pause, dérogation | PR 2 (handlers du proxy) | à spécifier |
+| 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | mergée (#81) |
+| 3 | `feat/per-call-budget` | Estimation et réservation avant chaque appel, alerte, pause, dérogation | PR 2 (handlers du proxy) | en revue |
 | 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | spécifiée |
 | 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | spécifiée |
 
@@ -377,6 +377,73 @@ SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings
 SQLX_OFFLINE=true cargo test --workspace --lib --bins
 DATABASE_URL=postgres://matos:matos@localhost:5442/matos_test REQUIRE_DATABASE_URL=1 \
   SQLX_OFFLINE=true cargo test -p matos-core -p matos-handlers-providers -p matos-egress-proxy -p matos-runtime-rig --tests -- --test-threads=1
+cd apps/console && corepack pnpm check && corepack pnpm test && corepack pnpm build
+```
+
+---
+
+## PR 3 : budget vérifié avant chaque appel
+
+Goal
+  Aucun appel au modèle ne part si son coût estimé dépasse le budget du mois ; à 80 % les admins sont prévenus dans leur boîte, à 100 % le run passe `Paused`, et une dérogation d'admin le relance.
+
+Context
+  Le budget (`budgets`, mensuel, organisation ou agent, en centimes) n'est contrôlé qu'au lancement d'un run (`application/agent_run.rs:354`, `delegation.rs:102`) : un run lancé à 99 % dépense sans limite. La dépense se calcule à la lecture depuis `run_steps.cost_micros` (`infrastructure/audit/budget.rs:119`). Le proxy de l'Exécutant ne lit ni l'usage ni le coût et n'a aucun droit d'écriture (`deploy/postgres/egress-proxy-role.sql`). Un modèle sans prix connu coûte 0 (`runtime-rig/src/integrator/mod.rs:191`, `Pricing::default()` dans `domain/run/step.rs`), et `OpenAiCompatible` n'a aucun prix (`runtime-rig/src/prices.rs:79`).
+
+Glossary
+  - Réservation (`BudgetReservation`) : le coût estimé d'un appel, retenu avant l'appel et compté dans la dépense tant que l'étape qui l'a fait n'est pas enregistrée.
+  - Estimation : `ceil(octets de la requête / 4)` jetons d'entrée au prix d'entrée, plus le plafond de sortie de la requête (`max_tokens`, sinon 16 000) au prix de sortie.
+  - Dérogation (`BudgetOverride`) : un montant que l'admin ajoute au plafond d'un budget jusqu'à la fin du mois, avec un motif.
+
+Invariants
+  - La dépense d'un mois vaut `run_steps.cost_micros` du mois plus les réservations ouvertes ; une seule fonction SQL `budget_spend(org, agent, month)` la calcule, pour le trigger comme pour `PgBudgetRepository::spend`. [test]
+  - Deux réservations concurrentes ne dépassent jamais ensemble le plafond : le trigger prend `pg_advisory_xact_lock` sur l'organisation. [test concurrent]
+  - Le rôle `matos_egress_proxy` reçoit `INSERT`/`UPDATE` sur `budget_reservations` et rien d'autre (G4) ; le contrôle vit dans un trigger `SECURITY DEFINER` qui lit `budgets`, `budget_overrides` et la dépense. [test : le rôle ne lit pas `budgets`]
+  - Une réservation refusée est enregistrée `refused`, jamais levée en erreur, pour que le worker sache pourquoi le run s'est arrêté. [test]
+  - Un modèle sans prix est estimé et facturé au prix le plus cher connu de la table, jamais 0 ; l'étape porte `price_estimated = true`. [test unitaire sur `price_of`]
+  - Une seule alerte par budget, par mois et par niveau (80, 100). [contrainte unique]
+  - Un run `Paused` ne reprend que par une dérogation qui couvre son budget, ou s'annule. [`transition`, test]
+
+Out of scope
+  - Le budget par membre et le budget par appel fixé à la main.
+  - Lire l'usage réel dans les réponses du proxy : la réservation de l'Exécutant reste ouverte jusqu'à la fin de l'exécution.
+  - Un prix par modèle saisi dans la console.
+
+Design
+  Migration `budget_reservations (id, organization_id, agent_id NULL, run_id, seq NULL, estimate_micros, status reserved|refused|released, created_at, released_at)`, `budget_overrides (id, budget_id, extra_cents, reason, granted_by, expires_at)`, `budget_alerts (budget_id, month, level)` clé unique, `runs.status` accepte `paused`, `runs.paused_reason`, `run_steps.price_estimated`. Fonctions `budget_spend` et `budget_reserve_check()` (trigger `BEFORE INSERT`, `SECURITY DEFINER`, `SET search_path`) : l'agent vient de `agent_tasks.run_id`, le plafond est celui du budget plus ses dérogations actives, et la ligne passe `refused` si la dépense plus l'estimation le dépasse.
+  Domain : `domain/budget/` gagne `BudgetReservation`, `ReservationStatus`, `BudgetOverride`, `estimate(price, request_bytes, max_output_tokens)` ; `RunStatus::Paused` avec `pause` et `resume` dans `domain/run/mod.rs`.
+  Worker : chaque appel de `Failover::attempt` (pipeline et tâche d'agent) réserve avant l'appel ; un refus rend `CoreError::BudgetSpent`, que le pipeline traduit en `Paused` au lieu de `Failed`. `finish_step` libère les réservations `(run_id, seq)` dans la même transaction que le coût de l'étape. Un balayage libère les réservations de plus de 2 h dont le run est terminé, et crée les alertes : événement `BudgetAlerted`, projeté dans la boîte des admins (nouveau `InboxKind::Budget`). À la fin d'une exécution, un run qui a une réservation `refused` passe `Paused`, et ses réservations sont libérées.
+  Proxy : avant de relayer, `INSERT … RETURNING status` avec le `run_id` et l'organisation du `task_grant` ; si `refused`, réponse 402 au format d'erreur du fournisseur, sans appel en amont.
+  Prix : `price_of` renvoie `(Price, estimated: bool)` ; sans entrée, le prix le plus cher de la table.
+  HTTP : `POST /api/v1/budgets/{id}/overrides` (`extra_cents`, `reason`), action PDP `budget.manage` déjà réservée aux admins ; la dérogation relance les runs `Paused` pour ce budget (événement `RunResumed`, repris par l'orchestrateur, les étapes déjà faites sont restaurées). `GET /api/v1/budgets` montre les réservations ouvertes et les dérogations.
+  Console : badge « En pause : budget atteint » sur un run ; sur la page Budgets, bouton admin « Accorder une dérogation » ; l'alerte dans la boîte renvoie vers la page Budgets.
+
+Acceptance
+  @spec-budget-1  Budget d'organisation de 1 $, 0,99 $ dépensés : un appel estimé à 0,02 $ est refusé, aucun appel ne part vers le fournisseur, le run passe `Paused` avec `paused_reason = budget`.
+  @spec-budget-2  Deux réservations concurrentes de 0,60 $ sur un budget de 1 $ vide : une seule est `reserved`.
+  @spec-budget-3  Une étape enregistrée libère ses réservations : la dépense compte son coût réel une fois, pas l'estimation.
+  @spec-budget-4  Le franchissement de 80 % crée une seule alerte dans la boîte de chaque admin, même après plusieurs appels.
+  @spec-budget-5  Une dérogation de 1 $ relance le run en pause, qui reprend à l'étape arrêtée et finit `Succeeded`.
+  @spec-budget-6  Un membre non admin qui demande une dérogation reçoit 403, et la décision est auditée.
+  @spec-budget-7  Le proxy répond 402 sans appel en amont quand la réservation est refusée ; l'exécution finit et le run passe `Paused`.
+  @spec-budget-8  Un modèle absent de la table est estimé au prix le plus cher, et son étape porte `price_estimated = true`.
+  @spec-budget-9  Avec le rôle `matos_egress_proxy`, `SELECT` sur `budgets` est refusé et `INSERT` sur `budget_reservations` passe.
+  @spec-budget-10 Sans budget configuré, une réservation est toujours `reserved`.
+
+Simulation
+  Non : la concurrence se réduit à un verrou consultatif Postgres, couvert par @spec-budget-2.
+
+Risks / open questions
+  - L'estimation de l'Exécutant cumule les plafonds de sortie de chaque appel jusqu'à la fin de l'exécution : un long run peut être mis en pause avant d'avoir vraiment atteint le plafond. Mieux vaut trop tôt que trop tard.
+  - Le trigger ajoute une somme sur `run_steps` du mois à chaque appel ; l'index `(organization_id, started_at)` existe. À mesurer si un mois dépasse 100 000 étapes.
+
+Verify (exit)
+```bash
+cargo fmt --all --check
+SQLX_OFFLINE=true cargo clippy --workspace --all-targets -- -D warnings
+SQLX_OFFLINE=true cargo test --workspace --lib --bins
+DATABASE_URL=postgres://matos:matos@localhost:5442/matos_test REQUIRE_DATABASE_URL=1 \
+  SQLX_OFFLINE=true cargo test -p matos-core -p matos-handlers -p matos-egress-proxy -p matos-runtime-rig -p matos-worker --tests -- --test-threads=1
 cd apps/console && corepack pnpm check && corepack pnpm test && corepack pnpm build
 ```
 

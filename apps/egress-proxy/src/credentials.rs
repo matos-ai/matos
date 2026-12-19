@@ -1,10 +1,11 @@
 use std::future::Future;
 
-use matos_common::{OrganizationId, ProviderKeyId};
+use matos_common::{OrganizationId, ProviderKeyId, RunId};
 use matos_core::{
     MatosUseCase,
     domain::{
         agent::SecretToken,
+        budget::ReservationStatus,
         execution::{ExecutionMode, RepositoryRef, TaskGrant},
         provider::ProviderKind,
     },
@@ -51,6 +52,15 @@ pub trait Credentials: Send + Sync + 'static {
         organization_id: OrganizationId,
         subject: &str,
     ) -> impl Future<Output = Result<Option<SecretToken>, CredentialsError>> + Send;
+
+    /// Holds the estimated cost of one call against the month's budgets; the
+    /// database decides, a refusal is an answer and not an error.
+    fn reserve(
+        &self,
+        run_id: RunId,
+        organization_id: OrganizationId,
+        estimate_micros: i64,
+    ) -> impl Future<Output = Result<ReservationStatus, CredentialsError>> + Send;
 }
 
 pub struct Live {
@@ -133,6 +143,18 @@ impl Credentials for Live {
     ) -> Result<Option<SecretToken>, CredentialsError> {
         self.usecase
             .member_git_access_token(organization_id, subject)
+            .await
+            .map_err(CredentialsError::from_display)
+    }
+
+    async fn reserve(
+        &self,
+        run_id: RunId,
+        organization_id: OrganizationId,
+        estimate_micros: i64,
+    ) -> Result<ReservationStatus, CredentialsError> {
+        self.usecase
+            .reserve_for_run(run_id, organization_id, estimate_micros)
             .await
             .map_err(CredentialsError::from_display)
     }

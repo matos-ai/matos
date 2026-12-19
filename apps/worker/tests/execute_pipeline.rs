@@ -13,6 +13,7 @@ use matos_core::{
         agent::SecretToken,
         attachment::Upload,
         authorization::Subject,
+        budget::{BudgetSettings, Limit, ReservationStatus},
         card::{
             Card, Column,
             edit::EditCard,
@@ -1066,6 +1067,7 @@ async fn crashed_attempt(world: &World, token: &str, output: Option<serde_json::
             output: Some(output),
             usage: Default::default(),
             cost_micros: 0,
+            price_estimated: false,
             latency_ms: None,
             error: None,
             started_at: Utc::now(),
@@ -3571,4 +3573,122 @@ async fn a_cancelled_run_is_not_relaunched_even_with_a_reply() {
 
     assert_eq!(run_row(&world.pool, world.run_id).await.0, "cancelled");
     assert!(relaunched(&world).await.is_empty());
+}
+
+async fn limit_organization(world: &World, cents: i64) {
+    world
+        .usecase
+        .save_budgets(
+            admin(world.organization_id),
+            BudgetSettings::new(Some(Limit::new(cents, None).unwrap()), vec![]).unwrap(),
+        )
+        .await
+        .unwrap();
+}
+
+async fn reservations(world: &World, status: &str) -> i64 {
+    sqlx::query_scalar("SELECT count(*) FROM budget_reservations WHERE run_id = $1 AND status = $2")
+        .bind(world.run_id.0)
+        .bind(status)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn spec_budget_7_an_execution_whose_call_was_refused_ends_paused() {
+    let Some(world) = world().await else { return };
+    limit_organization(&world, 1).await;
+    let refused = world
+        .usecase
+        .reserve_for_run(world.run_id, world.organization_id, 5_000_000)
+        .await
+        .unwrap();
+    assert_eq!(refused, ReservationStatus::Refused);
+    let seen = Seen::default();
+    let runner = runner_ending(&seen, no_changes_lines(), TaskOutcome::Succeeded);
+    let pipeline = pipeline(&world, runner, without_config());
+
+    pipeline.execute(world.run_id, None).await.unwrap();
+
+    let (status, failure): (String, Option<String>) =
+        sqlx::query_as("SELECT status, failure FROM runs WHERE id = $1")
+            .bind(world.run_id.0)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!(status, "paused");
+    assert_eq!(failure, None);
+    let reason: Option<String> = sqlx::query_scalar("SELECT paused_reason FROM runs WHERE id = $1")
+        .bind(world.run_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(reason.as_deref(), Some("budget"));
+    assert_eq!(reservations(&world, "refused").await, 0);
+    assert_eq!(reservations(&world, "reserved").await, 0);
+    assert_closed(&world).await;
+}
+
+#[tokio::test]
+async fn the_holds_of_an_execution_are_released_when_it_ends() {
+    let Some(world) = world().await else { return };
+    limit_organization(&world, 100_000).await;
+    let held = world
+        .usecase
+        .reserve_for_run(world.run_id, world.organization_id, 5_000_000)
+        .await
+        .unwrap();
+    assert_eq!(held, ReservationStatus::Reserved);
+    let seen = Seen::default();
+    let runner = runner_ending(&seen, no_changes_lines(), TaskOutcome::Succeeded);
+    let pipeline = pipeline(&world, runner, without_config());
+
+    pipeline.execute(world.run_id, None).await.unwrap();
+
+    assert_eq!(run_row(&world.pool, world.run_id).await.0, "succeeded");
+    assert_eq!(reservations(&world, "reserved").await, 0);
+    assert_eq!(reservations(&world, "released").await, 1);
+}
+
+#[tokio::test]
+async fn an_execution_paused_by_the_budget_runs_again_once_an_override_resumes_it() {
+    let Some(world) = world().await else { return };
+    limit_organization(&world, 1).await;
+    world
+        .usecase
+        .reserve_for_run(world.run_id, world.organization_id, 5_000_000)
+        .await
+        .unwrap();
+    let seen = Seen::default();
+    let runner = runner_ending(&seen, no_changes_lines(), TaskOutcome::Succeeded);
+    let pipeline = pipeline(&world, runner, without_config());
+    pipeline.execute(world.run_id, None).await.unwrap();
+    assert_eq!(run_row(&world.pool, world.run_id).await.0, "paused");
+
+    let budget_id: Uuid = sqlx::query_scalar("SELECT id FROM budgets WHERE organization_id = $1")
+        .bind(world.organization_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    let granted = world
+        .usecase
+        .grant_budget_override(
+            admin(world.organization_id),
+            budget_id,
+            100_000,
+            "launch week".into(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(granted.resumed, [world.run_id]);
+
+    pipeline.execute(world.run_id, None).await.unwrap();
+
+    assert_eq!(
+        *seen.starts.lock().unwrap(),
+        2,
+        "the resumed run starts a new job"
+    );
+    assert_eq!(run_row(&world.pool, world.run_id).await.0, "succeeded");
 }

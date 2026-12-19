@@ -6,11 +6,13 @@ import { Button } from '#/components/ui/button'
 import { FormSelect } from '#/components/ui/form-select'
 import {
 	type BudgetDraft,
+	dateOf,
 	draftsOf,
 	formatCents,
 	microsToCents,
 	saveRequestOf,
 } from '#/domain/audit/model'
+import { OverrideDialog } from '#/domain/audit/ui/override-dialog'
 import { Panel, PanelEmpty, Row, Rows, RowTitle } from '#/domain/audit/ui/rows'
 import { Sev } from '#/domain/audit/ui/sev'
 import { CTL } from '#/domain/sources/ui/kit'
@@ -26,6 +28,14 @@ interface Props {
 	saving: boolean
 	error: string | null
 	onSave: (request: Schemas.SaveBudgetsRequest, done: () => void) => void
+	admin: boolean
+	granting: boolean
+	grantError: string | null
+	onGrant: (
+		budgetId: string,
+		request: Schemas.GrantOverrideRequest,
+		done: () => void,
+	) => void
 }
 
 const scopeLabel = (budget: Schemas.BudgetResponse): string =>
@@ -33,7 +43,13 @@ const scopeLabel = (budget: Schemas.BudgetResponse): string =>
 		? 'Organisation'
 		: (budget.agent_name ?? 'Agent')
 
-function BudgetRows({ budgets }: { budgets: Schemas.BudgetsResponse }) {
+interface RowsProps {
+	budgets: Schemas.BudgetsResponse
+	admin: boolean
+	onOverride: (budget: Schemas.BudgetResponse) => void
+}
+
+function BudgetRows({ budgets, admin, onOverride }: RowsProps) {
 	if (budgets.items.length === 0) {
 		return (
 			<PanelEmpty title="Aucun budget">
@@ -45,13 +61,31 @@ function BudgetRows({ budgets }: { budgets: Schemas.BudgetsResponse }) {
 		<Rows>
 			{budgets.items.map((budget) => {
 				const label = scopeLabel(budget)
+				const overrides = budgets.overrides.filter(
+					(override) => override.budget_id === budget.id,
+				)
 				const width = Math.min(100, Math.max(budget.percent, 1))
 				return (
-					<Row key={budget.agent_id ?? budget.scope}>
+					<Row key={budget.id}>
 						<RowTitle
 							title={label}
 							sub={`${formatCents(microsToCents(budget.spent_micros))} sur ${formatCents(budget.monthly_limit_cents)} ce mois · alerte à ${budget.alert_threshold_percent} %`}
-						/>
+						>
+							{overrides.length > 0 ? (
+								<ul className="m-0 mt-1 list-none p-0">
+									{overrides.map((override) => (
+										<li
+											key={override.id}
+											className="text-xs leading-[1.4] text-muted-foreground"
+										>
+											Dérogation de +{formatCents(override.extra_cents)} :{' '}
+											{override.reason} · par {override.granted_by} · jusqu'au{' '}
+											{dateOf(override.expires_at)}
+										</li>
+									))}
+								</ul>
+							) : null}
+						</RowTitle>
 						{budget.exceeded ? (
 							<Sev tone="crit">Dépassé</Sev>
 						) : budget.alert ? (
@@ -77,6 +111,16 @@ function BudgetRows({ budgets }: { budgets: Schemas.BudgetsResponse }) {
 						<span className="figures w-10 text-right font-mono text-[11.5px] text-muted-foreground">
 							{budget.percent} %
 						</span>
+						{admin ? (
+							<Button
+								variant="outline"
+								size="sm"
+								aria-label={`Accorder une dérogation : ${label}`}
+								onClick={() => onOverride(budget)}
+							>
+								Accorder une dérogation
+							</Button>
+						) : null}
 					</Row>
 				)
 			})}
@@ -204,8 +248,21 @@ function BudgetEditor({
 	)
 }
 
-export function BudgetsList({ budgets, agents, saving, error, onSave }: Props) {
+export function BudgetsList({
+	budgets,
+	agents,
+	saving,
+	error,
+	onSave,
+	admin,
+	granting,
+	grantError,
+	onGrant,
+}: Props) {
 	const [editing, setEditing] = useState(false)
+	const [overriding, setOverriding] = useState<Schemas.BudgetResponse | null>(
+		null,
+	)
 	return (
 		<>
 			<div className="mb-2 flex items-center justify-end">
@@ -220,6 +277,12 @@ export function BudgetsList({ budgets, agents, saving, error, onSave }: Props) {
 					{error}
 				</InlineAlert>
 			) : null}
+			<p className="mb-2 text-xs text-muted-foreground">
+				<span>Réservé en cours</span> :{' '}
+				<b className="figures font-medium text-foreground">
+					{formatCents(microsToCents(budgets.reserved_micros))}
+				</b>
+			</p>
 			<Panel>
 				{editing ? (
 					<BudgetEditor
@@ -235,9 +298,24 @@ export function BudgetsList({ budgets, agents, saving, error, onSave }: Props) {
 						}}
 					/>
 				) : (
-					<BudgetRows budgets={budgets} />
+					<BudgetRows
+						budgets={budgets}
+						admin={admin}
+						onOverride={setOverriding}
+					/>
 				)}
 			</Panel>
+			{overriding ? (
+				<OverrideDialog
+					label={scopeLabel(overriding)}
+					pending={granting}
+					error={grantError}
+					onClose={() => setOverriding(null)}
+					onSubmit={(request) =>
+						onGrant(overriding.id, request, () => setOverriding(null))
+					}
+				/>
+			) : null}
 		</>
 	)
 }

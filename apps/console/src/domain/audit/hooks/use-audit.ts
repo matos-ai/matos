@@ -79,6 +79,22 @@ export function useBudgets() {
 	})
 }
 
+export function useGrantOverride() {
+	const client = useQueryClient()
+	return useMutation({
+		...tanstackApi.mutation('post', '/api/v1/budgets/{budget_id}/overrides')
+			.mutationOptions,
+		onSuccess: () =>
+			client.invalidateQueries({
+				predicate: (query) => {
+					const [key] = query.queryKey as [{ _id?: string }?]
+					const id = key?._id ?? ''
+					return id === BUDGETS_PATH || id.startsWith('/api/v1/runs')
+				},
+			}),
+	})
+}
+
 export function useSaveBudgets() {
 	const client = useQueryClient()
 	return useMutation({

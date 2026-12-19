@@ -125,14 +125,12 @@ impl CaptainRuntime for RigCaptain {
             };
             session.close().await;
             state.usage.model = model.to_owned();
-            if let Some(price) = price_of(kind, model) {
-                let micros = (u128::from(state.usage.input_tokens)
-                    * u128::from(price.input_per_mtok_micros)
-                    + u128::from(state.usage.output_tokens)
-                        * u128::from(price.output_per_mtok_micros))
-                    / 1_000_000;
-                state.cost_micros = i64::try_from(micros).unwrap_or(i64::MAX);
-            }
+            let (price, _) = price_of(kind, model);
+            let micros = (u128::from(state.usage.input_tokens)
+                * u128::from(price.input_per_mtok_micros)
+                + u128::from(state.usage.output_tokens) * u128::from(price.output_per_mtok_micros))
+                / 1_000_000;
+            state.cost_micros = i64::try_from(micros).unwrap_or(i64::MAX);
             outcome
         }
         .instrument(span)

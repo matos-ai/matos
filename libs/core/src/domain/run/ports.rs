@@ -92,6 +92,12 @@ pub trait StepRepository: Send {
         seq: i32,
         keys: &StepKeys,
     ) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn reopen(
+        &mut self,
+        run_id: RunId,
+        seq: i32,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
 }
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]

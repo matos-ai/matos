@@ -17,6 +17,7 @@ use crate::domain::{client::links::Links, execution::RepositoryRef};
 pub enum RunStatus {
     Queued,
     Running,
+    Paused,
     Succeeded,
     Failed,
     Cancelled,
@@ -58,6 +59,7 @@ pub struct Run {
     pub status: RunStatus,
     pub pipeline: Vec<StepKind>,
     pub failure: Option<String>,
+    pub paused_reason: Option<String>,
     pub created_at: DateTime<Utc>,
     pub started_at: Option<DateTime<Utc>>,
     pub finished_at: Option<DateTime<Utc>>,
@@ -186,6 +188,7 @@ impl Run {
             status: RunStatus::Queued,
             pipeline,
             failure: None,
+            paused_reason: None,
             created_at: now,
             started_at: None,
             finished_at: None,
@@ -213,6 +216,18 @@ impl Run {
         Ok(())
     }
 
+    pub fn pause(&mut self, reason: String) -> Result<(), CoreError> {
+        self.transition(&[RunStatus::Running], RunStatus::Paused)?;
+        self.paused_reason = Some(reason);
+        Ok(())
+    }
+
+    pub fn resume(&mut self) -> Result<(), CoreError> {
+        self.transition(&[RunStatus::Paused], RunStatus::Queued)?;
+        self.paused_reason = None;
+        Ok(())
+    }
+
     pub fn succeed(&mut self, now: DateTime<Utc>) -> Result<(), CoreError> {
         self.transition(&[RunStatus::Running], RunStatus::Succeeded)?;
         self.finished_at = Some(now);
@@ -228,7 +243,7 @@ impl Run {
 
     pub fn cancel(&mut self, now: DateTime<Utc>, reason: String) -> Result<(), CoreError> {
         self.transition(
-            &[RunStatus::Queued, RunStatus::Running],
+            &[RunStatus::Queued, RunStatus::Running, RunStatus::Paused],
             RunStatus::Cancelled,
         )?;
         self.failure = Some(reason);
@@ -273,6 +288,7 @@ impl RunStatus {
         match self {
             Self::Queued => "queued",
             Self::Running => "running",
+            Self::Paused => "paused",
             Self::Succeeded => "succeeded",
             Self::Failed => "failed",
             Self::Cancelled => "cancelled",
@@ -287,6 +303,7 @@ impl TryFrom<&str> for RunStatus {
         match value {
             "queued" => Ok(Self::Queued),
             "running" => Ok(Self::Running),
+            "paused" => Ok(Self::Paused),
             "succeeded" => Ok(Self::Succeeded),
             "failed" => Ok(Self::Failed),
             "cancelled" => Ok(Self::Cancelled),
@@ -385,10 +402,34 @@ mod tests {
     }
 
     #[test]
+    fn a_paused_run_only_resumes_or_is_cancelled() {
+        let mut run = queued();
+        assert!(run.pause("budget".into()).is_err());
+        run.start(Utc::now()).unwrap();
+        run.pause("budget".into()).unwrap();
+        assert_eq!(run.status, RunStatus::Paused);
+        assert_eq!(run.paused_reason.as_deref(), Some("budget"));
+        assert!(run.start(Utc::now()).is_err());
+        assert!(run.succeed(Utc::now()).is_err());
+        assert!(run.fail("late".into(), Utc::now()).is_err());
+        run.resume().unwrap();
+        assert_eq!(run.status, RunStatus::Queued);
+        assert_eq!(run.paused_reason, None);
+        assert!(run.resume().is_err());
+
+        let mut run = queued();
+        run.start(Utc::now()).unwrap();
+        run.pause("budget".into()).unwrap();
+        run.cancel(Utc::now(), "stopped".into()).unwrap();
+        assert_eq!(run.status, RunStatus::Cancelled);
+    }
+
+    #[test]
     fn statuses_and_steps_round_trip_through_text() {
         for status in [
             RunStatus::Queued,
             RunStatus::Running,
+            RunStatus::Paused,
             RunStatus::Succeeded,
             RunStatus::Failed,
             RunStatus::Cancelled,
