@@ -13,6 +13,7 @@ use matos_core::{
             CrewAgent,
             service::{CreateAgent, UpdateAgent},
         },
+        routine::HOOKS_PER_MINUTE,
     },
     infrastructure::{crypto::SecretCipher, postgres},
 };
@@ -432,6 +433,86 @@ async fn a_webhook_trigger_runs_the_routine_and_follows_if_open() {
         let (status, _) = fixture.hook(bad).await;
         assert_eq!(status, StatusCode::NOT_FOUND, "{bad}");
     }
+}
+
+#[tokio::test]
+async fn a_webhook_over_its_rate_is_refused_and_creates_nothing() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let agent = fixture.agent("agathe").await;
+    let created = fixture
+        .create(json!({"name": "Relance", "prompt": "Relance.", "agent_id": agent.id}))
+        .await;
+    let routine_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
+    let (status, issued) = fixture
+        .post(
+            &format!("/api/v1/routines/{routine_id}/triggers"),
+            json!({"kind": "webhook"}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED, "{issued}");
+    let token = issued["token"].as_str().unwrap().to_owned();
+    let trigger_id: Uuid = issued["trigger_id"].as_str().unwrap().parse().unwrap();
+
+    sqlx::query(
+        "INSERT INTO routine_runs (id, organization_id, routine_id, trigger_id, origin, scheduled_for, started_at, status)
+         SELECT gen_random_uuid(), $1, $2, $3, 'webhook', now(), now() - interval '2 minutes', 'skipped'
+         FROM generate_series(1, $4)",
+    )
+    .bind(fixture.organization.id.0)
+    .bind(routine_id)
+    .bind(trigger_id)
+    .bind(HOOKS_PER_MINUTE as i32)
+    .execute(&fixture.pool)
+    .await
+    .unwrap();
+    let (status, accepted) = fixture.hook(&token).await;
+    assert_eq!(status, StatusCode::ACCEPTED, "{accepted}");
+
+    sqlx::query("UPDATE routine_runs SET started_at = now() WHERE trigger_id = $1")
+        .bind(trigger_id)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    let runs_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM routine_runs WHERE trigger_id = $1")
+            .bind(trigger_id)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    let cards_before: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM cards WHERE organization_id = $1")
+            .bind(fixture.organization.id.0)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+
+    let response = reqwest::Client::new()
+        .post(format!("{}/hooks/routines/{token}", fixture.base))
+        .body("{}")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response.headers()["retry-after"], "60");
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["code"], "rate_limited");
+
+    let runs_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM routine_runs WHERE trigger_id = $1")
+            .bind(trigger_id)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    let cards_after: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM cards WHERE organization_id = $1")
+            .bind(fixture.organization.id.0)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    assert_eq!(runs_after, runs_before);
+    assert_eq!(cards_after, cards_before);
 }
 
 #[tokio::test]

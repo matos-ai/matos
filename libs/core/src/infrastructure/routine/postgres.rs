@@ -778,6 +778,25 @@ impl RoutineRunRepository for PgRoutineRunRepository<'_> {
         .transpose()
     }
 
+    async fn count_webhook_since(
+        &mut self,
+        trigger_id: RoutineTriggerId,
+        since: DateTime<Utc>,
+    ) -> Result<i64, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query_scalar!(
+            r#"
+            SELECT count(*) AS "count!" FROM routine_runs
+            WHERE trigger_id = $1 AND origin = 'webhook' AND started_at > $2
+            "#,
+            trigger_id.0,
+            since,
+        )
+        .fetch_one(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)
+    }
+
     async fn previous_card_open(&mut self, routine_id: RoutineId) -> Result<bool, CoreError> {
         let mut tx = self.tx.lock().await;
         let column = sqlx::query_scalar!(

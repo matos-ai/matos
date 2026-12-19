@@ -11,8 +11,8 @@ use crate::domain::{
         IssuedTrigger, Routine, RoutineListing, RoutineRun, RoutineRunView, Trigger,
         ports::RoutineRepository,
         service::{
-            AddTrigger, CreateRoutine, Job, JobOutcome, RoutineRunService, RoutineScheduler,
-            RoutineService, Triggered, UpdateRoutine, UpdateTrigger,
+            AddTrigger, CreateRoutine, Job, JobOutcome, RoutineHookRefusal, RoutineRunService,
+            RoutineScheduler, RoutineService, Triggered, UpdateRoutine, UpdateTrigger,
         },
     },
 };
@@ -175,13 +175,17 @@ impl MatosUseCase {
 
     /// The public hook: the token alone designates the routine and trigger.
     /// Returns the passage, or the queued or skipped one when `if_open` held it.
-    pub async fn receive_routine_hook(&self, token: &str) -> Result<RoutineRun, CoreError> {
+    pub async fn receive_routine_hook(
+        &self,
+        token: &str,
+    ) -> Result<Result<RoutineRun, RoutineHookRefusal>, CoreError> {
         match self.store_hook(token).await? {
-            Triggered::Run(job) => self.run_routine_job(*job).await,
-            Triggered::Held(Some(run)) => Ok(run),
-            Triggered::Held(None) => Err(CoreError::Internal(
+            Ok(Triggered::Run(job)) => Ok(Ok(self.run_routine_job(*job).await?)),
+            Ok(Triggered::Held(Some(run))) => Ok(Ok(run)),
+            Ok(Triggered::Held(None)) => Err(CoreError::Internal(
                 "a held routine passage has no record".into(),
             )),
+            Err(refusal) => Ok(Err(refusal)),
         }
     }
 
@@ -218,7 +222,10 @@ impl MatosUseCase {
     }
 
     #[transactional(routine, routine_run, emitter, authz)]
-    async fn store_hook(&self, token: &str) -> Result<Triggered, CoreError> {
+    async fn store_hook(
+        &self,
+        token: &str,
+    ) -> Result<Result<Triggered, RoutineHookRefusal>, CoreError> {
         let (routine, trigger): (Routine, Trigger) =
             RoutineService::new(routine_repository.clone(), authz)
                 .by_token(token)

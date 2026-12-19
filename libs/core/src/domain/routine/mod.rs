@@ -28,6 +28,7 @@ pub const DEFAULT_TITLE_TEMPLATE: &str = "{nom} · {date}";
 pub const MISSED_AFTER: Duration = Duration::minutes(10);
 /// A passage still `pending` after this was interrupted (worker stopped).
 pub const PENDING_TIMEOUT: Duration = Duration::minutes(15);
+pub const HOOKS_PER_MINUTE: i64 = 60;
 
 /// Recurring work an agent does: each passage creates a card assigned to
 /// the agent and starts its run on behalf of the routine's creator.

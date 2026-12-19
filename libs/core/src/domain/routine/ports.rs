@@ -76,6 +76,12 @@ pub trait RoutineRunRepository: Send {
         trigger_id: RoutineTriggerId,
     ) -> impl Future<Output = Result<Option<RoutineRun>, CoreError>> + Send;
 
+    fn count_webhook_since(
+        &mut self,
+        trigger_id: RoutineTriggerId,
+        since: DateTime<Utc>,
+    ) -> impl Future<Output = Result<i64, CoreError>> + Send;
+
     /// Whether the routine's last card is neither done nor rejected.
     fn previous_card_open(
         &mut self,
