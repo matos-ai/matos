@@ -1104,6 +1104,7 @@ fn claude_for_the_agents() -> ModelAssignments {
         reader: None,
         captain: None,
         integrator: None,
+        router: None,
         executor: Default::default(),
     }
 }
