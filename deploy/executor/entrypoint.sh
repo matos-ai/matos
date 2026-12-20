@@ -242,6 +242,7 @@ if [ "$harness" = claude-code ]; then
   write_claude_settings
 fi
 run_agent change || agent_status=$?
+checkpoint_final "$harness" || true
 checkpoint_emit || echo "checkpoints not sent" >&2
 
 # Commits the agent made itself are folded into one per repository, with its

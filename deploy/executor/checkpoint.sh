@@ -89,6 +89,13 @@ checkpoint_snapshot() {
   return 0
 }
 
+checkpoint_final() {
+  local harness="${1:-agent}" recorded
+  recorded="$(cd "${MATOS_CHECKPOINT_REPO:-$PWD}" && checkpoint_seqs)" || return 0
+  [ -z "$recorded" ] || return 0
+  checkpoint_snapshot "$harness" </dev/null
+}
+
 checkpoint_files_json() {
   git -c core.quotepath=false diff --name-only --no-renames --no-ext-diff "$1" "$2" |
     head -n "$CHECKPOINT_FILES_MAX" |
@@ -131,9 +138,10 @@ checkpoint_main() {
   case "${1:-}" in
     snapshot) checkpoint_snapshot "${2:-agent}" ;;
     notify) checkpoint_snapshot codex ;;
+    final) checkpoint_final "${2:-agent}" ;;
     emit) checkpoint_emit ;;
     *)
-      echo "usage: checkpoint.sh snapshot <tool> | notify | emit" >&2
+      echo "usage: checkpoint.sh snapshot <tool> | notify | final <harness> | emit" >&2
       return 2
       ;;
   esac

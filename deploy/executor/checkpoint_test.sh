@@ -123,6 +123,60 @@ check "spec-ckpt-7: the entrypoint writes it" "yes" \
 check "spec-ckpt-7: the entrypoint writes the Claude settings" "yes" \
   "$(grep -q 'checkpoint_claude_settings' "$here/entrypoint.sh" && echo yes || echo no)"
 
+final_repo="$work/final"
+git init -q "$final_repo"
+echo one >"$final_repo/a.txt"
+git -C "$final_repo" add -A
+git -C "$final_repo" commit -q -m base
+cd "$final_repo"
+export MATOS_CHECKPOINT_REPO="$final_repo"
+checkpoint_mark_base HEAD
+echo edit >>a.txt
+head_final="$(git rev-parse HEAD)"
+checkpoint_final mistral-vibe
+check "spec-120-1: a run with no checkpoint gets one final snapshot" "1" "$(checkpoint_seqs | wc -l | tr -d ' ')"
+check "spec-120-1: it is named after the harness" "mistral-vibe" "$(git log -1 --format=%s refs/matos/checkpoints/1 | awk '{print $3}')"
+check "spec-120-1: HEAD is untouched" "$head_final" "$(git rev-parse HEAD)"
+checkpoint_final mistral-vibe
+check "spec-120-2: a run with checkpoints gets no extra one" "1" "$(checkpoint_seqs | wc -l | tr -d ' ')"
+echo more >>a.txt
+checkpoint_final antigravity
+check "spec-120-2: a later final call adds nothing" "1" "$(checkpoint_seqs | wc -l | tr -d ' ')"
+
+notify_repo="$work/notify"
+git init -q "$notify_repo"
+echo one >"$notify_repo/a.txt"
+git -C "$notify_repo" add -A
+git -C "$notify_repo" commit -q -m base
+cd "$notify_repo"
+export MATOS_CHECKPOINT_REPO="$notify_repo"
+checkpoint_mark_base HEAD
+for turn in 1 2 3; do
+  echo "turn $turn" >>a.txt
+  "$here/checkpoint.sh" notify '{"type":"agent-turn-complete"}'
+done
+checkpoint_final codex
+check "spec-120-2: Codex notify turns give one snapshot each and no final extra" "3" "$(checkpoint_seqs | wc -l | tr -d ' ')"
+silent_repo="$work/silent"
+git init -q "$silent_repo"
+echo one >"$silent_repo/a.txt"
+git -C "$silent_repo" add -A
+git -C "$silent_repo" commit -q -m base
+cd "$silent_repo"
+export MATOS_CHECKPOINT_REPO="$silent_repo"
+checkpoint_mark_base HEAD
+echo work >>a.txt
+checkpoint_final codex </dev/null
+check "spec-120-1: Codex without notify falls back to a final snapshot" "codex" "$(git log -1 --format=%s refs/matos/checkpoints/1 | awk '{print $3}')"
+cd "$repo"
+
+for h in claude-code codex antigravity mistral-vibe; do
+  check "spec-120-3: the entrypoint branches on $h" "yes" \
+    "$(grep -Eq "^ *$h\)" "$here/entrypoint.sh" && echo yes || echo no)"
+done
+check "spec-120-3: the entrypoint takes the final snapshot before emitting" "yes" \
+  "$(awk '/checkpoint_final "\$harness"/{f=1} /checkpoint_emit \|\|/{ if(f) ok=1 } END{print ok?"yes":"no"}' "$here/entrypoint.sh")"
+
 check "no checkpoint ref is under refs/heads" "" "$(git for-each-ref refs/heads --format='%(refname)' | grep checkpoints || true)"
 
 if [ "$failures" -gt 0 ]; then
