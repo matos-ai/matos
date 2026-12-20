@@ -13,6 +13,10 @@ use matos_core::{
         authorization::Subject,
         card::service::CreateCard,
         crew::service::CreateAgent,
+        execution::{
+            DraftPullRequest, PullRequestUrl, RepositoryIssue, RepositoryListing, RepositoryRef,
+            ports::CodeHost,
+        },
     },
     infrastructure::postgres,
 };
@@ -478,6 +482,7 @@ async fn spec_env_6_an_approval_pending_for_seven_days_and_a_minute_expires_at_t
     let decided = world
         .usecase
         .decide_approval(
+            &NoHost,
             world.subject("user-1", true),
             stale.id,
             matos_core::domain::approval::Verdict::Approve,
@@ -485,4 +490,63 @@ async fn spec_env_6_an_approval_pending_for_seven_days_and_a_minute_expires_at_t
         )
         .await;
     assert!(matches!(decided, Err(CoreError::Conflict(_))));
+}
+
+struct NoHost;
+
+impl CodeHost for NoHost {
+    async fn repositories(
+        &self,
+        _: OrganizationId,
+        _: i64,
+    ) -> Result<Vec<RepositoryRef>, CoreError> {
+        unreachable!()
+    }
+
+    async fn repository_listing(
+        &self,
+        _: OrganizationId,
+        _: i64,
+    ) -> Result<Vec<RepositoryListing>, CoreError> {
+        unreachable!()
+    }
+
+    async fn open_issues(
+        &self,
+        _: OrganizationId,
+        _: i64,
+        _: &RepositoryRef,
+    ) -> Result<Vec<RepositoryIssue>, CoreError> {
+        unreachable!()
+    }
+
+    async fn branch_head(
+        &self,
+        _: OrganizationId,
+        _: i64,
+        _: &RepositoryRef,
+        _: &str,
+    ) -> Result<Option<String>, CoreError> {
+        unreachable!()
+    }
+
+    async fn file_at(
+        &self,
+        _: OrganizationId,
+        _: i64,
+        _: &RepositoryRef,
+        _: &str,
+        _: &str,
+    ) -> Result<Option<String>, CoreError> {
+        unreachable!()
+    }
+
+    async fn open_draft_pr(
+        &self,
+        _: OrganizationId,
+        _: i64,
+        _: DraftPullRequest,
+    ) -> Result<PullRequestUrl, CoreError> {
+        unreachable!()
+    }
 }

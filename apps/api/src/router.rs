@@ -100,7 +100,7 @@ pub fn router<
         .merge(matos_handlers_clients::router())
         .merge(matos_handlers_team::router())
         .merge(matos_handlers_skills::router())
-        .merge(matos_handlers_approvals::router())
+        .merge(matos_handlers_approvals::router(github.apps.clone()))
         .merge(matos_handlers_audit::router())
         .merge(matos_handlers_inbox::router())
         .merge(matos_handlers_artifacts::router())

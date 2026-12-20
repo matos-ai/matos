@@ -12,6 +12,7 @@ export type EnvelopeStatus = Schemas.EnvelopeStatusDto
 export const ON_APPROVE_LABEL: Record<OnApprove, string> = {
 	resume_run: 'Approuver relancera le run',
 	apply_plan: 'Approuver appliquera le plan',
+	open_issues: 'Approuver ouvrira les issues sur GitHub',
 	record_only: 'Approuver sera seulement enregistré',
 }
 
@@ -123,6 +124,7 @@ export const KIND_LABEL: Record<Schemas.ApprovalKindDto, string> = {
 	tool_call: "Appel d'outil",
 	agent_action: "Action d'agent",
 	repository_change: 'Plan à appliquer',
+	issue_proposal: 'Issues à ouvrir',
 }
 
 export interface ToolCall {
@@ -161,6 +163,29 @@ export function planOf(approval: Approval): PlannedChange | null {
 		plan,
 		truncated: truncated === true,
 	}
+}
+
+export interface ProposedIssue {
+	repository: string
+	title: string
+}
+
+export function issuesOf(approval: Approval): ProposedIssue[] | null {
+	if (approval.kind !== 'issue_proposal') return null
+	const { issues } = approval.detail
+	if (!Array.isArray(issues)) return null
+	const read: ProposedIssue[] = []
+	for (const issue of issues) {
+		if (
+			typeof issue !== 'object' ||
+			issue === null ||
+			typeof issue.repository !== 'string' ||
+			typeof issue.title !== 'string'
+		)
+			return null
+		read.push({ repository: issue.repository, title: issue.title })
+	}
+	return read
 }
 
 export function prettyJson(value: unknown): string {
@@ -208,6 +233,19 @@ export function decisionOutcome(
 		(decided.kind === 'tool_call' || decided.kind === 'repository_change') &&
 		cardId !== null
 	const plan = decided.kind === 'repository_change'
+	if (decided.kind === 'issue_proposal') {
+		return decision === 'reject'
+			? {
+					tone: 'success',
+					message: "Issues refusées. Aucune n'a été ouverte.",
+					cardId,
+				}
+			: {
+					tone: 'success',
+					message: 'Issues approuvées. Le résultat est noté sur la tâche.',
+					cardId,
+				}
+	}
 	if (decision === 'reject') {
 		if (plan)
 			return {

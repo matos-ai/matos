@@ -11,6 +11,7 @@ pub enum ApprovalKindDto {
     ToolCall,
     AgentAction,
     RepositoryChange,
+    IssueProposal,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
@@ -49,6 +50,7 @@ impl From<ApprovalStatusDto> for ApprovalStatus {
 pub enum OnApproveDto {
     ResumeRun,
     ApplyPlan,
+    OpenIssues,
     RecordOnly,
 }
 
@@ -57,6 +59,7 @@ impl From<OnApprove> for OnApproveDto {
         match effect {
             OnApprove::ResumeRun => Self::ResumeRun,
             OnApprove::ApplyPlan => Self::ApplyPlan,
+            OnApprove::OpenIssues => Self::OpenIssues,
             OnApprove::RecordOnly => Self::RecordOnly,
         }
     }
@@ -69,7 +72,8 @@ pub struct ApprovalResponse {
     pub title: String,
     /// A JSON object. For a `tool_call`, `tool` and `arguments` (secrets
     /// masked). For a `repository_change`, `repository`, `base_branch`, `plan`
-    /// (Markdown) and `truncated`.
+    /// (Markdown) and `truncated`. For an `issue_proposal`, `installation_id` and
+    /// `issues`, each with `repository`, `title` and `body`.
     #[schema(value_type = Object)]
     pub detail: Value,
     /// The agent asking for the decision; null when the system asks.
@@ -121,6 +125,7 @@ impl From<Approval> for ApprovalResponse {
                 ApprovalKind::ToolCall => ApprovalKindDto::ToolCall,
                 ApprovalKind::AgentAction => ApprovalKindDto::AgentAction,
                 ApprovalKind::RepositoryChange => ApprovalKindDto::RepositoryChange,
+                ApprovalKind::IssueProposal => ApprovalKindDto::IssueProposal,
             },
             title: approval.title,
             detail: approval.detail,

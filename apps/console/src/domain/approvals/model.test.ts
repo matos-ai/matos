@@ -3,6 +3,8 @@ import {
 	type Approval,
 	decisionOutcome,
 	describeDecideError,
+	issuesOf,
+	KIND_LABEL,
 	planOf,
 	prettyJson,
 	toolCallOf,
@@ -147,5 +149,54 @@ describe('decisionOutcome for a plan', () => {
 				resume_error: null,
 			}).message,
 		).toMatch(/réponds-y/)
+	})
+})
+
+describe('issuesOf', () => {
+	const proposal = (detail: Record<string, unknown>) =>
+		approval('i1', { kind: 'issue_proposal', detail })
+
+	it('labels the kind and reads the repository and title of each issue', () => {
+		expect(KIND_LABEL.issue_proposal).toBe('Issues à ouvrir')
+		expect(
+			issuesOf(
+				proposal({
+					installation_id: 42,
+					issues: [
+						{ repository: 'acme/web', title: 'Fuite', body: 'détails' },
+						{ repository: 'acme/api', title: 'Autre', body: '' },
+					],
+				}),
+			),
+		).toEqual([
+			{ repository: 'acme/web', title: 'Fuite' },
+			{ repository: 'acme/api', title: 'Autre' },
+		])
+	})
+
+	it('returns null for another kind or a malformed detail', () => {
+		expect(issuesOf(approval('t1'))).toBeNull()
+		expect(issuesOf(proposal({}))).toBeNull()
+		expect(
+			issuesOf(proposal({ issues: [{ repository: 'acme/web' }] })),
+		).toBeNull()
+	})
+
+	it('says what a decision did', () => {
+		const decided = { kind: 'issue_proposal' as const, card_id: 'c1' }
+		expect(
+			decisionOutcome('reject', {
+				...decided,
+				resumed_run_id: null,
+				resume_error: null,
+			}).message,
+		).toContain('Aucune')
+		expect(
+			decisionOutcome('approve', {
+				...decided,
+				resumed_run_id: null,
+				resume_error: null,
+			}).message,
+		).toContain('noté sur la tâche')
 	})
 })
