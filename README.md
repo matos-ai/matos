@@ -72,6 +72,8 @@ Sous Docker Desktop, Ollama tourne sur CPU : comptez une à deux minutes par ét
 | Ollama (OpenAI-compatible `/v1`) | http://localhost:4120 |
 | Jaeger (UI / OTLP gRPC) | http://localhost:16686 / localhost:4327 |
 
+Les écritures de l'API (POST, PUT, PATCH, DELETE) acceptent un en-tête `Idempotency-Key` facultatif : la même clé, avec la même méthode, le même chemin et le même corps, rejoue la première réponse pendant 24 heures (`Idempotent-Replayed: true`) au lieu de refaire l'écriture. Pendant que la première requête tourne, c'est un 409 `idempotency_in_progress` ; avec un autre corps, un 422 `idempotency_key_reused`. La console en envoie une à chaque création.
+
 ### Exécutant (optionnel)
 
 L'Exécutant lance Claude Code dans un Job Kubernetes. Prérequis : [kind](https://kind.sigs.k8s.io) et `kubectl`. `./scripts/kind-up.sh` crée le cluster `matos`, le namespace `matos-tasks`, construit l'image `matos-executor:dev` et la charge dans kind, puis affiche le contexte kubeconfig à utiliser (`kind-matos`).
