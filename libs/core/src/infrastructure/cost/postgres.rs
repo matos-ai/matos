@@ -75,12 +75,26 @@ impl CostRepository for PgCostRepository<'_> {
             WHERE c.organization_id = $1 AND c.created_at >= $2 AND c.created_at < $3
               AND $4::uuid IS NULL AND $5::uuid IS NULL
             HAVING count(*) > 0
+            ),
+            router_rows AS (
+            SELECT NULL::uuid AS project_id, NULL::text AS project_name,
+                   NULL::uuid AS agent_id, 'Router'::text AS agent_name,
+                   count(*) AS runs,
+                   COALESCE(sum(g.input_tokens), 0)::bigint AS input_tokens,
+                   COALESCE(sum(g.output_tokens), 0)::bigint AS output_tokens,
+                   COALESCE(sum(g.cost_micros), 0)::bigint AS cost_micros
+            FROM card_routings g
+            WHERE g.organization_id = $1 AND g.created_at >= $2 AND g.created_at < $3
+              AND g.router_model IS NOT NULL
+              AND $4::uuid IS NULL AND ($5::uuid IS NULL OR g.card_id = $5)
+            HAVING count(*) > 0
             )
             SELECT project_id AS "project_id?", project_name AS "project_name?",
                    agent_id AS "agent_id?", agent_name AS "agent_name!",
                    runs AS "runs!", input_tokens AS "input_tokens!",
                    output_tokens AS "output_tokens!", cost_micros AS "cost_micros!"
-            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows) u
+            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows
+                  UNION ALL SELECT * FROM router_rows) u
             ORDER BY 8 DESC, project_name, 4, agent_id
             "#,
             organization_id.0,
@@ -137,11 +151,24 @@ impl CostRepository for PgCostRepository<'_> {
             WHERE c.organization_id = $1 AND c.created_at >= $2 AND c.created_at < $3
               AND $4::uuid IS NULL AND $5::uuid IS NULL
             HAVING count(*) > 0
+            ),
+            router_rows AS (
+            SELECT NULL::uuid AS agent_id, 'Router'::text AS agent_name,
+                   count(*) AS runs,
+                   COALESCE(sum(g.input_tokens), 0)::bigint AS input_tokens,
+                   COALESCE(sum(g.output_tokens), 0)::bigint AS output_tokens,
+                   COALESCE(sum(g.cost_micros), 0)::bigint AS cost_micros
+            FROM card_routings g
+            WHERE g.organization_id = $1 AND g.created_at >= $2 AND g.created_at < $3
+              AND g.router_model IS NOT NULL
+              AND $4::uuid IS NULL AND ($5::uuid IS NULL OR g.card_id = $5)
+            HAVING count(*) > 0
             )
             SELECT agent_id AS "agent_id?", agent_name AS "agent_name!",
                    runs AS "runs!", input_tokens AS "input_tokens!",
                    output_tokens AS "output_tokens!", cost_micros AS "cost_micros!"
-            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows) u
+            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows
+                  UNION ALL SELECT * FROM router_rows) u
             ORDER BY 6 DESC, 2, agent_id
             "#,
             organization_id.0,
@@ -245,12 +272,24 @@ impl CostRepository for PgCostRepository<'_> {
             WHERE c.organization_id = $1 AND c.created_at >= $2 AND c.created_at < $3
               AND $4::uuid IS NULL AND $5::uuid IS NULL
             GROUP BY c.owner_subject, c.model
+            ),
+            router_rows AS (
+            SELECT g.routed_by AS "user", g.router_model AS model,
+                   COALESCE(sum(g.input_tokens), 0)::bigint AS input_tokens,
+                   COALESCE(sum(g.output_tokens), 0)::bigint AS output_tokens,
+                   COALESCE(sum(g.cost_micros), 0)::bigint AS cost_micros
+            FROM card_routings g
+            WHERE g.organization_id = $1 AND g.created_at >= $2 AND g.created_at < $3
+              AND g.router_model IS NOT NULL
+              AND $4::uuid IS NULL AND ($5::uuid IS NULL OR g.card_id = $5)
+            GROUP BY g.routed_by, g.router_model
             )
             SELECT "user" AS "user!", model AS "model!",
                    COALESCE(sum(input_tokens), 0)::bigint AS "input_tokens!",
                    COALESCE(sum(output_tokens), 0)::bigint AS "output_tokens!",
                    COALESCE(sum(cost_micros), 0)::bigint AS "cost_micros!"
-            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows) u
+            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows
+                  UNION ALL SELECT * FROM router_rows) u
             GROUP BY "user", model
             ORDER BY 5 DESC, 1, 2
             "#,
@@ -304,12 +343,24 @@ impl CostRepository for PgCostRepository<'_> {
             WHERE c.organization_id = $1 AND c.created_at >= $2 AND c.created_at < $3
               AND $4::uuid IS NULL AND $5::uuid IS NULL
             GROUP BY 1
+            ),
+            router_rows AS (
+            SELECT (g.created_at AT TIME ZONE 'UTC')::date AS day,
+                   COALESCE(sum(g.input_tokens), 0)::bigint AS input_tokens,
+                   COALESCE(sum(g.output_tokens), 0)::bigint AS output_tokens,
+                   COALESCE(sum(g.cost_micros), 0)::bigint AS cost_micros
+            FROM card_routings g
+            WHERE g.organization_id = $1 AND g.created_at >= $2 AND g.created_at < $3
+              AND g.router_model IS NOT NULL
+              AND $4::uuid IS NULL AND ($5::uuid IS NULL OR g.card_id = $5)
+            GROUP BY 1
             )
             SELECT day AS "day!",
                    COALESCE(sum(input_tokens), 0)::bigint AS "input_tokens!",
                    COALESCE(sum(output_tokens), 0)::bigint AS "output_tokens!",
                    COALESCE(sum(cost_micros), 0)::bigint AS "cost_micros!"
-            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows) u
+            FROM (SELECT * FROM run_rows UNION ALL SELECT * FROM captain_rows
+                  UNION ALL SELECT * FROM router_rows) u
             GROUP BY day
             ORDER BY day
             "#,

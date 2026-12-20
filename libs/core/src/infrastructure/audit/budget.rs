@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{AgentId, ConversationId, CoreError, OrganizationId, RunId};
+use matos_common::{AgentId, CardId, ConversationId, CoreError, OrganizationId, RunId};
 use matos_macros::repository;
 use uuid::Uuid;
 
@@ -326,6 +326,32 @@ impl BudgetRepository for PgBudgetRepository<'_> {
         })
     }
 
+    async fn reserve_for_card(
+        &mut self,
+        organization_id: OrganizationId,
+        card_id: CardId,
+        estimate_micros: i64,
+    ) -> Result<BudgetReservation, CoreError> {
+        let mut tx = self.tx.lock().await;
+        let row = sqlx::query!(
+            r#"
+            INSERT INTO budget_reservations (organization_id, card_id, estimate_micros)
+            VALUES ($1, $2, $3)
+            RETURNING id, status
+            "#,
+            organization_id.0,
+            card_id.0,
+            estimate_micros,
+        )
+        .fetch_one(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(BudgetReservation {
+            id: row.id,
+            status: ReservationStatus::try_from(row.status.as_str())?,
+        })
+    }
+
     async fn release(&mut self, id: Uuid, now: DateTime<Utc>) -> Result<(), CoreError> {
         let mut tx = self.tx.lock().await;
         sqlx::query!(
@@ -387,6 +413,7 @@ impl BudgetRepository for PgBudgetRepository<'_> {
             WHERE r.status = 'reserved'
               AND r.created_at < $1
               AND (r.conversation_id IS NOT NULL
+                   OR r.card_id IS NOT NULL
                    OR EXISTS (SELECT 1 FROM runs
                               WHERE runs.id = r.run_id
                                 AND runs.status IN ('succeeded', 'failed', 'cancelled')))

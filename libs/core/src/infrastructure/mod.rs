@@ -26,6 +26,7 @@ pub mod provider;
 pub mod receipt;
 pub mod registry;
 pub mod routine;
+pub mod routing;
 pub mod run;
 pub mod skill;
 pub mod source;

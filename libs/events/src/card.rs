@@ -52,6 +52,30 @@ pub struct CardCommented {
     pub author: CardAuthor,
 }
 
+/// A task sent with « Automatique » went to an agent: the Routeur's choice,
+/// or the Généraliste with the cause of the fallback.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardRouted {
+    pub card_id: Uuid,
+    pub organization_id: Uuid,
+    pub agent_id: Uuid,
+    pub reason: Option<String>,
+    pub fallback: Option<String>,
+    pub router_model: Option<String>,
+    pub cost_micros: i64,
+    pub author: CardAuthor,
+}
+
+/// A member replaced the routed agent of a card with one they picked.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardRerouted {
+    pub card_id: Uuid,
+    pub organization_id: Uuid,
+    pub from_agent_id: Uuid,
+    pub agent_id: Uuid,
+    pub author: CardAuthor,
+}
+
 macro_rules! card_event {
     ($event:ty, $kind:literal) => {
         impl DomainEvent for $event {
@@ -73,3 +97,5 @@ card_event!(CardProposed, "card.proposed");
 card_event!(CardUpdated, "card.updated");
 card_event!(CardMoved, "card.moved");
 card_event!(CardCommented, "card.commented");
+card_event!(CardRouted, "card.routed");
+card_event!(CardRerouted, "card.rerouted");

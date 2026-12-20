@@ -265,6 +265,11 @@ pub fn summary(kind: &str, payload: &Value, card_title: Option<&str>) -> String 
             column_label(text(payload, "to").unwrap_or("?"))
         ),
         "card.commented" => format!("a commenté la carte{title}"),
+        "card.routed" if text(payload, "fallback").is_some() => {
+            format!("a confié la carte{title} au Généraliste")
+        }
+        "card.routed" => format!("a confié la carte{title} par routage{}", reason("reason")),
+        "card.rerouted" => format!("a changé l'agent de la carte{title}"),
         "approval.requested" => format!("a demandé une validation{on_card}"),
         "approval.decided" => match status {
             Some("approved") => format!("a approuvé une demande{on_card}"),
@@ -382,6 +387,26 @@ mod tests {
         assert_eq!(
             summary("run.queued", &json!({}), Some("Revue")),
             "a lancé une exécution sur « Revue »"
+        );
+        assert_eq!(
+            summary(
+                "card.routed",
+                &json!({"reason": "Parser Rust.", "fallback": null}),
+                Some("Allocations")
+            ),
+            "a confié la carte « Allocations » par routage : Parser Rust."
+        );
+        assert_eq!(
+            summary(
+                "card.routed",
+                &json!({"reason": null, "fallback": "no_router"}),
+                Some("X")
+            ),
+            "a confié la carte « X » au Généraliste"
+        );
+        assert_eq!(
+            summary("card.rerouted", &json!({}), Some("X")),
+            "a changé l'agent de la carte « X »"
         );
         assert_eq!(
             summary("thing.happened", &json!({}), None),
