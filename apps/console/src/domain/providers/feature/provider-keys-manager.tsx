@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { useNotice } from '#/components/layout/notice'
 import {
 	AlertDialog,
@@ -38,6 +38,7 @@ import {
 interface Props {
 	api: ProviderKeysApi
 	copy: ProvidersCopy
+	lead?: ReactNode
 	canManage: boolean
 	deleteWarning: string
 }
@@ -50,6 +51,7 @@ interface Deletion {
 export function ProviderKeysManager({
 	api,
 	copy,
+	lead,
 	canManage,
 	deleteWarning,
 }: Props) {
@@ -158,6 +160,7 @@ export function ProviderKeysManager({
 		<>
 			<ProvidersView
 				copy={copy}
+				lead={lead}
 				groups={api.groups}
 				now={Date.now()}
 				canManage={canManage}

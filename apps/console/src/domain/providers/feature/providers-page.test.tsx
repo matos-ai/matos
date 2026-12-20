@@ -87,13 +87,16 @@ describe('ProvidersPage', () => {
 		expect(within(second).getByText('Priorité 5')).toBeTruthy()
 		expect(within(second).getByText(/En pause jusqu'à/)).toBeTruthy()
 		const openai = await card('Compatible OpenAI')
-		expect(within(openai).getByText('Non connecté')).toBeTruthy()
+		expect(within(openai).getByText('Non configuré')).toBeTruthy()
+		expect(within(openai).getByText('Auto-hébergé')).toBeTruthy()
 	})
 
 	it('explains the empty state', async () => {
 		await open({ 'GET /api/v1/me/providers': { providers: [] } })
 		expect(await screen.findByText('Aucun fournisseur connecté')).toBeTruthy()
-		expect(screen.getAllByRole('button', { name: 'Connecter' })).toHaveLength(5)
+		expect(
+			screen.getAllByRole('button', { name: 'Ajouter une clé' }),
+		).toHaveLength(5)
 	})
 
 	it('shows a load error', async () => {
@@ -124,7 +127,7 @@ describe('ProvidersPage', () => {
 		})
 		await user.click(
 			within(await card('Anthropic')).getByRole('button', {
-				name: 'Connecter',
+				name: 'Ajouter une clé',
 			}),
 		)
 		const key = screen.getByLabelText('Clé API') as HTMLInputElement
@@ -179,7 +182,7 @@ describe('ProvidersPage', () => {
 		})
 		await user.click(
 			within(await card('Compatible OpenAI')).getByRole('button', {
-				name: 'Connecter',
+				name: 'Ajouter une clé',
 			}),
 		)
 		await user.type(screen.getByLabelText('Modèle par défaut'), 'm')

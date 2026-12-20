@@ -30,8 +30,8 @@ export function OrgChartPage() {
 	})
 	return (
 		<Page>
-			<AgentsHeader />
-			<AgentsTabs active="organigramme" />
+			<AgentsHeader orgChart />
+			<AgentsTabs />
 			<Panel>
 				{query.isError ? (
 					<InlineAlert tone="danger">

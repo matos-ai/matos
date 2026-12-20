@@ -95,6 +95,19 @@ export function sourceLabel(source: string): string {
 	}
 }
 
+/** « 6 compétences · 2 importées », ou « 1 compétence archivée ». */
+export function skillsSummary(
+	skills: ReadonlyArray<Skill>,
+	archived: boolean,
+): string {
+	const total = skills.length
+	const noun = `${total} ${total > 1 ? 'compétences' : 'compétence'}`
+	if (archived) return `${noun} ${total > 1 ? 'archivées' : 'archivée'}`
+	const imported = skills.filter((s) => s.source !== 'manual').length
+	if (imported === 0) return noun
+	return `${noun} · ${imported} ${imported > 1 ? 'importées' : 'importée'}`
+}
+
 export function agentsUsing<T extends { skills: ReadonlyArray<string> }>(
 	agents: ReadonlyArray<T>,
 	slug: string,
