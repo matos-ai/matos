@@ -31,6 +31,7 @@ COPY --chmod=0644 companions.sh /usr/local/bin/companions.sh
 COPY --chmod=0644 repositories.sh /usr/local/bin/repositories.sh
 COPY --chmod=0644 attachments.sh /usr/local/bin/attachments.sh
 COPY --chmod=0755 checkpoint.sh /usr/local/bin/checkpoint.sh
+COPY --chmod=0644 harness.sh /usr/local/bin/harness.sh
 
 ENV HOME=/home/executor
 WORKDIR /workspace
@@ -88,6 +89,7 @@ COPY --chmod=0644 companions.sh /usr/local/bin/companions.sh
 COPY --chmod=0644 repositories.sh /usr/local/bin/repositories.sh
 COPY --chmod=0644 attachments.sh /usr/local/bin/attachments.sh
 COPY --chmod=0755 checkpoint.sh /usr/local/bin/checkpoint.sh
+COPY --chmod=0644 harness.sh /usr/local/bin/harness.sh
 ENV HOME=/home/executor
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
