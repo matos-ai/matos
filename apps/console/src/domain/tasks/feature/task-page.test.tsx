@@ -107,6 +107,8 @@ describe('TaskPage', () => {
 			card_id: ROOT,
 			run_id: 'run-1',
 			status: 'pending',
+			on_approve: 'apply_plan',
+			expires_at: new Date(Date.now() + 3_600_000).toISOString(),
 			decided_by: null,
 			decided_at: null,
 			decision_note: null,
@@ -127,11 +129,21 @@ describe('TaskPage', () => {
 			},
 		})
 		await open(ROOT)
-		const panel = await screen.findByRole('region', { name: 'Plan proposé' })
+		const panel = await screen.findByRole('region', {
+			name: 'Décisions demandées',
+		})
 		expect(within(panel).getAllByRole('article')).toHaveLength(1)
+		expect(within(panel).getByText('Ton accord est demandé')).toBeTruthy()
 		expect(within(panel).getByText('Retirer Pitchout du menu')).toBeTruthy()
+		expect(within(panel).getByText(/Autoriser applique le plan/)).toBeTruthy()
+		const details = screen.getByRole('complementary', {
+			name: 'Détails de la tâche',
+		})
+		expect(
+			within(details).getByText('Une décision attend ton accord'),
+		).toBeTruthy()
 		fireEvent.click(
-			within(panel).getByRole('button', { name: `Appliquer : ${plan.title}` }),
+			within(panel).getByRole('button', { name: `Autoriser : ${plan.title}` }),
 		)
 		expect(await within(panel).findByText(/Plan appliqué/)).toBeTruthy()
 		expect(
@@ -153,12 +165,23 @@ describe('TaskPage', () => {
 		expect(screen.getByText('Contexte détaillé')).toBeTruthy()
 		expect(screen.getByText('Premier commentaire')).toBeTruthy()
 		expect(screen.getByText('Nathaël')).toBeTruthy()
-		const props = screen.getByRole('group', { name: 'Propriétés' })
+		expect(screen.getByText('À faire')).toBeTruthy()
+		expect(
+			screen.getByRole('link', { name: 'Tâches' }).getAttribute('href'),
+		).toContain('/tasks')
+		const props = screen.getByRole('complementary', {
+			name: 'Détails de la tâche',
+		})
+		expect(within(props).getByText('Veille légale')).toBeTruthy()
 		expect(within(props).getByText('Haute')).toBeTruthy()
 		expect(within(props).getByText('Site vitrine')).toBeTruthy()
 		expect(within(props).getByText('Acme')).toBeTruthy()
 		expect(within(props).getByText('routine')).toBeTruthy()
-		expect(within(props).getByText(/Créée le/)).toBeTruthy()
+		expect(within(props).getByText('Créée')).toBeTruthy()
+		expect(within(props).getByText('Aucun dépôt accessible')).toBeTruthy()
+		expect(
+			within(props).getByRole('link', { name: "Voir dans le journal d'audit" }),
+		).toBeTruthy()
 	})
 
 	it('shows the parent banner for a sub-task', async () => {

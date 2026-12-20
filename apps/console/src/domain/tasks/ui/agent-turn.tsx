@@ -1,24 +1,12 @@
-import {
-	Bot,
-	ChevronRight,
-	FilePen,
-	FileText,
-	Loader2,
-	Search,
-	Square,
-	Terminal,
-	Wrench,
-	X,
-} from 'lucide-react'
+import { Check, ChevronRight, Loader2, Square, X } from 'lucide-react'
 import { type ReactNode, useEffect, useState } from 'react'
 import { Markdown } from '#/components/markdown'
 import type { RunStreamEvent } from '#/domain/tasks/run-stream'
-import { AgentAvatar } from '#/domain/tasks/ui/agent-chip'
+import { AgentTile } from '#/domain/tasks/ui/agent-chip'
 import {
 	commandOf,
 	foldValue,
 	formatElapsed,
-	groupLabel,
 	groupTools,
 	type SubAgent,
 	subAgentOf,
@@ -26,6 +14,8 @@ import {
 	type ToolBlock,
 	type ToolStatus,
 	type TurnItem,
+	toolKind,
+	toolsSummary,
 	turnBlocks,
 } from '#/domain/tasks/ui/agent-turn-model'
 import {
@@ -89,8 +79,11 @@ export function TurnHeader({
 	actions?: ReactNode
 }) {
 	return (
-		<div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[14px]">
+		<div className="flex min-h-7 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
 			<b className="font-semibold">{agent.name}</b>
+			<span aria-hidden="true" className="text-muted-foreground">
+				·
+			</span>
 			<span className="text-muted-foreground">{status}</span>
 			{active ? (
 				<span className="text-[13px] text-muted-foreground">écrit…</span>
@@ -178,27 +171,28 @@ function StatusMark({ status }: { status: ToolStatus }) {
 					className="size-3.5 animate-spin text-muted-foreground motion-reduce:animate-none"
 				/>
 			) : status === 'failed' ? (
-				<X aria-hidden="true" className="size-3.5 text-signal-danger" />
-			) : null}
+				<X
+					aria-hidden="true"
+					strokeWidth={3}
+					className="size-3.5 text-signal-danger"
+				/>
+			) : (
+				<Check
+					aria-hidden="true"
+					strokeWidth={3}
+					className="size-3.5 text-signal-success"
+				/>
+			)}
 			<span className="sr-only">{STATUS_LABEL[status]}</span>
 		</span>
 	)
 }
 
-const TOOL_ICON: Record<string, typeof Wrench> = {
-	Bash: Terminal,
-	Read: FileText,
-	Write: FilePen,
-	Edit: FilePen,
-	MultiEdit: FilePen,
-	Grep: Search,
-	Glob: Search,
-	Agent: Bot,
-}
+const ROW =
+	'flex w-full min-w-0 items-center gap-2.5 rounded-[8px] py-[7px] text-left text-[13px] outline-none hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring'
 
 function ToolRow({ block }: { block: ToolBlock }) {
 	const [open, setOpen] = useState(false)
-	const Icon = TOOL_ICON[block.tool] ?? Wrench
 	const command = commandOf(block)
 	return (
 		<li className="min-w-0">
@@ -206,18 +200,15 @@ function ToolRow({ block }: { block: ToolBlock }) {
 				type="button"
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
-				className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+				className={ROW}
 			>
-				<Icon aria-hidden="true" className="size-3.5 shrink-0" />
-				{command ? (
-					<span className="sr-only">{block.tool}</span>
-				) : (
-					<span className="shrink-0 font-medium">{block.tool}</span>
-				)}
-				<span className="min-w-0 flex-1 truncate font-mono text-[12px]">
+				<StatusMark status={block.status} />
+				<span className="w-[84px] shrink-0 truncate text-muted-foreground">
+					{toolKind(block.tool)}
+				</span>
+				<span className="min-w-0 flex-1 truncate font-mono text-xs">
 					{command ? <ShellCommand source={block.summary} /> : block.summary}
 				</span>
-				<StatusMark status={block.status} />
 				<ChevronRight
 					aria-hidden="true"
 					className={cn(
@@ -271,14 +262,15 @@ function SubAgentRow({ block, agent }: { block: ToolBlock; agent: SubAgent }) {
 				type="button"
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
-				className="flex w-full min-w-0 items-center gap-2 rounded-md px-2 py-1 text-left text-[13px] text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+				className={ROW}
 			>
-				<Bot aria-hidden="true" className="size-3.5 shrink-0" />
-				<span className="shrink-0 font-medium text-foreground">
+				<StatusMark status={block.status} />
+				<span className="w-[84px] shrink-0 truncate font-medium">
 					{agent.name}
 				</span>
-				<span className="min-w-0 flex-1 truncate">{agent.task}</span>
-				<StatusMark status={block.status} />
+				<span className="min-w-0 flex-1 truncate text-muted-foreground">
+					{agent.task}
+				</span>
 				<ChevronRight
 					aria-hidden="true"
 					className={cn(
@@ -316,7 +308,7 @@ function SubAgentRow({ block, agent }: { block: ToolBlock; agent: SubAgent }) {
 
 function ToolList({ tools }: { tools: ToolBlock[] }) {
 	return (
-		<ul className="m-0 mt-1 grid list-none gap-0.5 p-0">
+		<ul className="m-0 grid list-none p-0">
 			{tools.map((tool) => {
 				const agent = subAgentOf(tool)
 				return agent ? (
@@ -331,24 +323,36 @@ function ToolList({ tools }: { tools: ToolBlock[] }) {
 
 function ToolGroup({ tools, active }: { tools: ToolBlock[]; active: boolean }) {
 	const [open, setOpen] = useState(active || tools.length <= 5)
+	const [head, ...kinds] = toolsSummary(tools).split(' · ')
 	return (
-		<li className="min-w-0">
+		<li className="squircle min-w-0 overflow-hidden rounded-[14px] border bg-card">
 			<button
 				type="button"
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
-				className="flex w-full items-center gap-2 border-b py-1 text-left text-[12.5px] text-muted-foreground hover:text-foreground"
+				className="flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-[13px] font-medium outline-none hover:bg-tile/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 			>
-				<span>{groupLabel(tools)}</span>
 				<ChevronRight
 					aria-hidden="true"
 					className={cn(
-						'size-3.5 shrink-0 transition-transform motion-reduce:transition-none',
+						'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
 						open && 'rotate-90',
 					)}
 				/>
+				<span>
+					{head}
+					{kinds.length > 0 ? (
+						<span className="font-normal text-muted-foreground">
+							{` · ${kinds.join(' · ')}`}
+						</span>
+					) : null}
+				</span>
 			</button>
-			{open ? <ToolList tools={tools} /> : null}
+			{open ? (
+				<div className="border-t border-hairline px-3.5 pt-1 pb-2.5">
+					<ToolList tools={tools} />
+				</div>
+			) : null}
 		</li>
 	)
 }
@@ -356,7 +360,7 @@ function ToolGroup({ tools, active }: { tools: ToolBlock[]; active: boolean }) {
 function BlockView({ item, active }: { item: TurnItem; active: boolean }) {
 	if (item.type === 'text') {
 		return (
-			<li className="min-w-0 text-[14.5px] leading-relaxed">
+			<li className="min-w-0 text-[15px] leading-[1.55]">
 				<Markdown source={item.text} />
 				{item.truncated ? (
 					<p className="m-0 mt-1 text-[12px] text-muted-foreground">
@@ -424,17 +428,17 @@ export function AgentTurn({
 			aria-live="polite"
 			aria-busy={active}
 			className={cn(
-				'grid gap-x-3',
-				avatar ? 'grid-cols-[28px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]',
+				'grid gap-x-3.5',
+				avatar ? 'grid-cols-[36px_minmax(0,1fr)]' : 'grid-cols-[minmax(0,1fr)]',
 			)}
 		>
-			{avatar ? <AgentAvatar hue={avatar.hue} size={28} /> : null}
+			{avatar ? <AgentTile hue={avatar.hue} /> : null}
 			<div className="min-w-0">
 				{header}
 				{blocks.length > 0 || live || active ? (
-					<div className="mt-1 grid gap-2">
+					<div className="mt-1.5 grid gap-3">
 						{blocks.length > 0 ? (
-							<ul className="m-0 grid list-none gap-2 p-0">
+							<ul className="m-0 grid list-none gap-3 p-0">
 								{blocks.map((block) =>
 									flat && block.type === 'tools' ? (
 										<li key={block.key} className="min-w-0">
@@ -450,7 +454,7 @@ export function AgentTurn({
 							<div
 								aria-live="off"
 								className={cn(
-									'min-w-0 text-[14.5px] leading-relaxed',
+									'min-w-0 text-[15px] leading-[1.55]',
 									active &&
 										"[&_p:last-child]:after:ml-1 [&_p:last-child]:after:inline-block [&_p:last-child]:after:h-[1.1em] [&_p:last-child]:after:w-[2px] [&_p:last-child]:after:animate-pulse [&_p:last-child]:after:bg-muted-foreground [&_p:last-child]:after:align-middle [&_p:last-child]:after:content-[''] motion-reduce:[&_p:last-child]:after:animate-none",
 								)}

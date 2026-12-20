@@ -66,7 +66,7 @@ export function RunStatusPanel({
 	if (finished && run.data) {
 		return (
 			<ul className="m-0 list-none p-0">
-				<RunDetails run={run.data} agent={agent} />
+				<RunDetails run={run.data} />
 			</ul>
 		)
 	}
@@ -95,7 +95,7 @@ export function RunStatusPanel({
 				}
 			/>
 			{stopNotice ? (
-				<InlineAlert tone="danger" className="ml-10">
+				<InlineAlert tone="danger" className="ml-[50px]">
 					{stopNotice}
 				</InlineAlert>
 			) : null}
@@ -116,11 +116,9 @@ function withoutFinalReport<T extends { kind: string; seq: number }>(
 
 export function RunDetails({
 	run,
-	agent,
 	inline = false,
 }: {
 	run: Schemas.RunResponse
-	agent: Agent
 	/** Dans la bulle d'un message : ni puce de liste ni retrait. */
 	inline?: boolean
 }) {
@@ -147,63 +145,54 @@ export function RunDetails({
 		setOpened(true)
 	}
 	return (
-		<Wrapper className={cn('grid gap-1.5', !inline && 'pl-10')}>
-			<button
-				type="button"
-				aria-expanded={open}
-				onClick={toggle}
-				className="flex w-fit items-center gap-1.5 rounded-md px-1.5 py-0.5 text-[13px] text-muted-foreground hover:bg-secondary hover:text-foreground"
-			>
-				<ChevronRight
-					aria-hidden="true"
-					className={cn(
-						'size-3.5 transition-transform motion-reduce:transition-none',
-						open && 'rotate-90',
+		<Wrapper className={cn('grid gap-1.5', !inline && 'pl-[50px]')}>
+			<div className="squircle overflow-hidden rounded-[14px] border bg-card">
+				<button
+					type="button"
+					aria-expanded={open}
+					onClick={toggle}
+					className="flex min-h-11 w-full items-center gap-2.5 px-3.5 text-left text-[13px] font-medium outline-none hover:bg-tile/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+				>
+					<ChevronRight
+						aria-hidden="true"
+						className={cn(
+							'size-3.5 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none',
+							open && 'rotate-90',
+						)}
+					/>
+					<span>{took ? `Travaillé pendant ${took}` : 'Détails du run'}</span>
+					{actions ? (
+						<span className="flex gap-1.5 font-normal text-muted-foreground">
+							<span aria-hidden="true">·</span>
+							<span>{actions}</span>
+						</span>
+					) : null}
+					{run.status === 'succeeded' && took ? null : (
+						<span className="ml-auto text-xs font-normal text-muted-foreground">
+							{runStatusLabel(run.status, run.paused_reason)}
+						</span>
 					)}
-				/>
-				{took ? `Travaillé pendant ${took}` : 'Détails du run'}
-				{actions ? (
-					<>
-						<span aria-hidden="true">·</span>
-						<span>{actions}</span>
-					</>
+				</button>
+				{open ? (
+					<div className="grid gap-3 border-t border-hairline px-3.5 pt-1 pb-3">
+						{stream.loading ? (
+							<p className="m-0 pt-2 text-[13px] text-muted-foreground">
+								Chargement…
+							</p>
+						) : details.length === 0 ? (
+							<p className="m-0 pt-2 text-[13px] text-muted-foreground">
+								Aucun détail enregistré.
+							</p>
+						) : (
+							<AgentTurn active={false} events={details} flat live="" />
+						)}
+						<RunCheckpoints runId={run.id} enabled />
+					</div>
 				) : null}
-				{run.status === 'succeeded' && took ? null : (
-					<>
-						<span aria-hidden="true">·</span>
-						<span>{runStatusLabel(run.status, run.paused_reason)}</span>
-					</>
-				)}
-			</button>
+			</div>
 			{reason && run.status === 'failed' ? (
 				<InlineAlert tone="danger">{reason}</InlineAlert>
 			) : null}
-			{open ? (
-				stream.loading ? (
-					<p className="m-0 text-[13px] text-muted-foreground">Chargement…</p>
-				) : details.length === 0 ? (
-					<p className="m-0 text-[13px] text-muted-foreground">
-						Aucun détail enregistré.
-					</p>
-				) : (
-					<AgentTurn
-						active={false}
-						events={details}
-						flat={inline}
-						live=""
-						header={
-							inline ? undefined : (
-								<TurnHeader
-									agent={agent}
-									active={false}
-									status="Détail du run"
-								/>
-							)
-						}
-					/>
-				)
-			) : null}
-			{open ? <RunCheckpoints runId={run.id} enabled /> : null}
 			{reason && run.status === 'cancelled' ? (
 				<InterruptedSeparator reason={reason} />
 			) : null}
@@ -213,7 +202,7 @@ export function RunDetails({
 
 function InterruptedSeparator({ reason }: { reason: string }) {
 	return (
-		<div className="-ml-10 flex items-center gap-3 py-2 text-[13px] text-muted-foreground">
+		<div className="flex items-center gap-3 py-2 text-[13px] text-muted-foreground">
 			<span aria-hidden="true" className="h-px flex-1 bg-border" />
 			<span className="inline-flex items-center gap-1.5">
 				<CircleStop aria-hidden="true" className="size-3.5" />
