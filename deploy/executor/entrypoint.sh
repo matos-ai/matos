@@ -42,6 +42,20 @@ chmod 0700 "$askpass"
 export GIT_ASKPASS="$askpass"
 export GIT_TERMINAL_PROMPT=0
 
+# A new pod may start before the network policy admits its address: the first
+# connections to the proxy are refused for a few seconds. Any HTTP answer will do.
+wait_for_proxy() {
+  local url="${GIT_REMOTE_BASE:-$GIT_REMOTE}" deadline=$((SECONDS + ${PROXY_WAIT_SECS:-60}))
+  until [ "$(curl -s -o /dev/null -w '%{http_code}' --connect-timeout 2 --max-time 5 "$url")" != 000 ]; do
+    if [ "$SECONDS" -ge "$deadline" ]; then
+      echo "egress proxy unreachable after ${PROXY_WAIT_SECS:-60}s: $url" >&2
+      return 1
+    fi
+    sleep 1
+  done
+}
+wait_for_proxy
+
 git config --global user.name "${COMMIT_AUTHOR_NAME:-executor}"
 git config --global user.email "${COMMIT_AUTHOR_EMAIL:-executor@localhost}"
 
