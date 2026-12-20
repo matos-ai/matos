@@ -5,7 +5,8 @@ import {
 } from '#/domain/dashboard/format'
 import { type Slice, slotColor } from '#/domain/metrics/charts'
 import type { Figures } from '#/domain/metrics/rows'
-import { formatPercent } from '#/lib/format'
+import { useMoney } from '#/domain/organization/hooks/use-money'
+import { formatPercent, type Money } from '#/lib/format'
 
 interface Props {
 	/** Ce que la barre répartit, au singulier et en minuscules. */
@@ -20,9 +21,13 @@ interface Props {
 const colorOf = (slice: Slice, slotOf: (key: string) => number) =>
 	slice.other ? 'var(--chart-other)' : slotColor(slotOf(slice.key))
 
-function summary(total: Figures, runs: number | undefined): string {
+function summary(
+	total: Figures,
+	runs: number | undefined,
+	money: Money,
+): string {
 	const parts = [
-		formatCost(total.cost_micros),
+		formatCost(total.cost_micros, money),
 		`${formatTokens(total.input_tokens + total.output_tokens)} jetons`,
 	]
 	if (runs !== undefined)
@@ -32,6 +37,7 @@ function summary(total: Figures, runs: number | undefined): string {
 
 /** Barre empilée « Coût par … » : une part par ligne, la légende porte les pourcentages. */
 export function CostBar({ subject, slices, total, runs, slotOf }: Props) {
+	const money = useMoney()
 	return (
 		<section
 			aria-label="Répartition du coût"
@@ -40,7 +46,7 @@ export function CostBar({ subject, slices, total, runs, slotOf }: Props) {
 			<div className="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 className="m-0 text-[15px] font-semibold">Coût par {subject}</h2>
 				<span className="figures text-[13px] text-foreground/80">
-					{summary(total, runs)}
+					{summary(total, runs, money)}
 				</span>
 			</div>
 			{slices.length === 0 ? (

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DataTable, Td, Th, Tr } from '#/domain/audit/ui/data-table'
 import { formatCost, formatTokens } from '#/domain/dashboard/format'
 import { cumulate, type DayPoint, niceMax } from '#/domain/metrics/charts'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { formatDayUtc, formatWeekdayUtc } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
@@ -38,6 +39,7 @@ function axisIndexes(count: number): number[] {
 }
 
 export function DailyChart({ points: daily, previous: previousDaily }: Props) {
+	const money = useMoney()
 	const [active, setActive] = useState<number | null>(null)
 	const [table, setTable] = useState(false)
 	const [mode, setMode] = useState<Mode>('jour')
@@ -108,7 +110,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 										{formatTokens(point.output_tokens)}
 									</Td>
 									<Td className="figures font-mono text-[11.5px]">
-										{formatCost(point.cost_micros)}
+										{formatCost(point.cost_micros, money)}
 									</Td>
 								</Tr>
 							))}
@@ -123,7 +125,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 					>
 						{GRID.map((part) => (
 							<span key={part} className="leading-none">
-								{formatCost(part * max * MICROS)}
+								{formatCost(part * max * MICROS, money)}
 							</span>
 						))}
 					</div>
@@ -198,7 +200,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 									<button
 										key={point.day}
 										type="button"
-										aria-label={`${formatWeekdayUtc(asDate(point.day))} : ${formatCost(point.cost_micros)}`}
+										aria-label={`${formatWeekdayUtc(asDate(point.day))} : ${formatCost(point.cost_micros, money)}`}
 										onMouseEnter={() => setActive(index)}
 										onMouseLeave={() => setActive(null)}
 										onFocus={() => setActive(index)}
@@ -231,11 +233,11 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 										{formatWeekdayUtc(asDate(current.day))}
 									</b>
 									<span className="figures font-mono">
-										{formatCost(current.cost_micros)}
+										{formatCost(current.cost_micros, money)}
 									</span>
 									{before ? (
 										<span className="figures block font-mono text-muted-foreground">
-											{formatCost(before.cost_micros)} avant
+											{formatCost(before.cost_micros, money)} avant
 										</span>
 									) : null}
 									<span className="block text-muted-foreground">

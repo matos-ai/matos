@@ -55,7 +55,9 @@ import { DailyChart } from '#/domain/metrics/ui/daily-chart'
 import { type Indicator, Indicators } from '#/domain/metrics/ui/indicators'
 import { MetricsFilters } from '#/domain/metrics/ui/metrics-filters'
 import { RangePicker } from '#/domain/metrics/ui/range-picker'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
+import type { Money } from '#/lib/format'
 
 interface Props {
 	tab: MetricsTab
@@ -231,6 +233,7 @@ function costIndicator(
 	days: UseQueryResult<Schemas.DayCostsResponse>,
 	previousCost: number | undefined,
 	periodLabel: string,
+	money: Money,
 ): Indicator {
 	if (!days.data)
 		return {
@@ -244,7 +247,7 @@ function costIndicator(
 			: deltaPercent(days.data.total.cost_micros, previousCost)
 	return {
 		label: 'Coût',
-		value: formatCost(days.data.total.cost_micros),
+		value: formatCost(days.data.total.cost_micros, money),
 		sub:
 			change === null ? (
 				capitalize(periodLabel)
@@ -277,6 +280,7 @@ function tokensIndicator(
 
 function perTaskIndicator(
 	tasks: UseQueryResult<Schemas.TaskCostsResponse>,
+	money: Money,
 ): Indicator {
 	const label = 'Coût par tâche'
 	if (!tasks.data)
@@ -291,8 +295,8 @@ function perTaskIndicator(
 	const spent = tasks.data.rows.reduce((sum, row) => sum + row.cost_micros, 0)
 	return {
 		label,
-		value: formatCost(spent / count),
-		sub: `${formatCost(spent)} pour ${count} ${count > 1 ? 'tâches' : 'tâche'}`,
+		value: formatCost(spent / count, money),
+		sub: `${formatCost(spent, money)} pour ${count} ${count > 1 ? 'tâches' : 'tâche'}`,
 	}
 }
 
@@ -307,6 +311,7 @@ function MetricsBody({
 	periodLabel: string
 	agents: ReadonlyArray<Schemas.TeamAgentResponse>
 }) {
+	const money = useMoney()
 	const days = useDayCosts(query)
 	const tasks = useTaskCosts(query)
 	const beforeWindow = useMemo(
@@ -331,9 +336,14 @@ function MetricsBody({
 		<>
 			<Indicators
 				items={[
-					costIndicator(days, beforeDays.data?.total.cost_micros, periodLabel),
+					costIndicator(
+						days,
+						beforeDays.data?.total.cost_micros,
+						periodLabel,
+						money,
+					),
 					tokensIndicator(days),
-					perTaskIndicator(tasks),
+					perTaskIndicator(tasks, money),
 				]}
 			/>
 			<TabView query={query} slots={slots.current} agents={agents} />

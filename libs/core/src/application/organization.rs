@@ -7,7 +7,11 @@ use crate::{
     domain::{
         authorization::Subject,
         card::relations::check_agent,
-        organization::{ports::OrganizationRepository, service::OrganizationService},
+        organization::{
+            currency::{Currency, OrganizationCurrency},
+            ports::OrganizationRepository,
+            service::OrganizationService,
+        },
     },
 };
 
@@ -76,5 +80,36 @@ impl MatosUseCase {
             .set_default_agent(subject.organization_id, agent)
             .await?;
         Ok(agent)
+    }
+
+    #[transactional(organization)]
+    pub async fn organization_currency(
+        &self,
+        organization_id: OrganizationId,
+    ) -> Result<OrganizationCurrency, CoreError> {
+        let mut organization_repository = organization_repository;
+        organization_repository.currency(organization_id).await
+    }
+
+    #[transactional(organization)]
+    pub async fn set_organization_currency(
+        &self,
+        subject: Subject,
+        currency: &str,
+        usd_rate: f64,
+    ) -> Result<OrganizationCurrency, CoreError> {
+        let mut organization_repository = organization_repository;
+        if !subject.is_admin || subject.actor.is_some() {
+            return Err(CoreError::Forbidden {
+                reason: Some("only an administrator sets the currency".into()),
+            });
+        }
+        let checked = OrganizationCurrency::checked(Currency::parse(currency)?, usd_rate)?;
+        organization_repository
+            .set_currency(subject.organization_id, &checked)
+            .await?;
+        organization_repository
+            .currency(subject.organization_id)
+            .await
     }
 }

@@ -100,7 +100,7 @@ describe('BudgetsList', () => {
 			screen.getByRole('button', { name: 'Modifier les budgets' }),
 		)
 		const limit = screen.getByRole('textbox', {
-			name: 'Limite mensuelle en dollars : Organisation',
+			name: 'Limite mensuelle (USD) : Organisation',
 		})
 		await user.clear(limit)
 		await user.type(limit, '500')
@@ -133,7 +133,7 @@ describe('BudgetsList', () => {
 		)
 		expect(
 			screen.getByRole('textbox', {
-				name: 'Limite mensuelle en dollars : Nova',
+				name: 'Limite mensuelle (USD) : Nova',
 			}),
 		).toBeTruthy()
 		await user.click(
@@ -141,7 +141,7 @@ describe('BudgetsList', () => {
 		)
 		expect(
 			screen.queryByRole('textbox', {
-				name: 'Limite mensuelle en dollars : Nova',
+				name: 'Limite mensuelle (USD) : Nova',
 			}),
 		).toBeNull()
 	})
@@ -153,7 +153,7 @@ describe('BudgetsList', () => {
 			screen.getByRole('button', { name: 'Modifier les budgets' }),
 		)
 		const limit = screen.getByRole('textbox', {
-			name: 'Limite mensuelle en dollars : Iris',
+			name: 'Limite mensuelle (USD) : Iris',
 		})
 		await user.clear(limit)
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))

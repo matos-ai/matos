@@ -1,6 +1,6 @@
 use matos_common::{AgentId, CoreError, OrganizationId};
 
-use super::{Organization, OrganizationSlug};
+use super::{Organization, OrganizationSlug, currency::OrganizationCurrency};
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
 pub trait OrganizationRepository: Send {
@@ -44,5 +44,16 @@ pub trait OrganizationRepository: Send {
         &mut self,
         id: OrganizationId,
         max_bytes: u64,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn currency(
+        &mut self,
+        id: OrganizationId,
+    ) -> impl Future<Output = Result<OrganizationCurrency, CoreError>> + Send;
+
+    fn set_currency(
+        &mut self,
+        id: OrganizationId,
+        currency: &OrganizationCurrency,
     ) -> impl Future<Output = Result<(), CoreError>> + Send;
 }

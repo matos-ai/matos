@@ -7,6 +7,7 @@ import {
 	SectionState,
 	type SectionStatus,
 } from '#/domain/dashboard/ui/section-state'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { cn } from '#/lib/utils'
 
 const STATE: Readonly<
@@ -28,6 +29,7 @@ interface Props {
 }
 
 export function TeamGrid({ status, members, hidden }: Props) {
+	const money = useMoney()
 	return (
 		<section aria-labelledby="team-h">
 			<SectionTitle
@@ -87,7 +89,7 @@ export function TeamGrid({ status, members, hidden }: Props) {
 										</span>
 										{member.costMicros === undefined ? null : (
 											<span className="figures whitespace-nowrap">
-												{formatCost(member.costMicros)}
+												{formatCost(member.costMicros, money)}
 											</span>
 										)}
 									</span>

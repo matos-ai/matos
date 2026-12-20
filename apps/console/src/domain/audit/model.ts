@@ -1,12 +1,16 @@
 import type { Schemas } from '#/api/api.client'
 import type { SevTone } from '#/domain/audit/ui/sev'
 import {
+	centsToMoney,
 	formatCents,
 	formatDateLong,
 	formatDay,
 	formatDurationPadded,
 	formatTime,
 	formatWeekday,
+	type Money,
+	moneyToCents,
+	USD_MONEY,
 } from '#/lib/format'
 
 export type AuditEvent = Schemas.AuditEventResponse
@@ -130,14 +134,19 @@ export interface BudgetDraft {
 	threshold: string
 }
 
-export function draftsOf(budgets: ReadonlyArray<Budget>): BudgetDraft[] {
+export function draftsOf(
+	budgets: ReadonlyArray<Budget>,
+	money: Money = USD_MONEY,
+): BudgetDraft[] {
 	return budgets.map((budget) => ({
 		agentId: budget.scope === 'organization' ? null : (budget.agent_id ?? null),
 		label:
 			budget.scope === 'organization'
 				? 'Organisation'
 				: (budget.agent_name ?? 'Agent'),
-		limit: String(budget.monthly_limit_cents / 100),
+		limit: String(
+			Math.round(centsToMoney(budget.monthly_limit_cents, money) * 100) / 100,
+		),
 		threshold: String(budget.alert_threshold_percent),
 	}))
 }
@@ -146,10 +155,10 @@ export type DraftResult =
 	| { ok: true; request: Schemas.SaveBudgetsRequest }
 	| { ok: false; reason: string }
 
-function parseLimit(value: string): number | null {
+function parseLimit(value: string, money: Money): number | null {
 	const amount = Number(value.replace(',', '.').trim())
 	if (!value.trim() || !Number.isFinite(amount) || amount < 0) return null
-	return Math.round(amount * 100)
+	return moneyToCents(amount, money)
 }
 
 function parseThreshold(value: string): number | null | undefined {
@@ -161,11 +170,14 @@ function parseThreshold(value: string): number | null | undefined {
 }
 
 /** Construit la requête `PUT /budgets`, qui remplace l'ensemble des budgets. */
-export function saveRequestOf(drafts: ReadonlyArray<BudgetDraft>): DraftResult {
+export function saveRequestOf(
+	drafts: ReadonlyArray<BudgetDraft>,
+	money: Money = USD_MONEY,
+): DraftResult {
 	let organization: Schemas.LimitRequest | null = null
 	const agents: Schemas.AgentLimitRequest[] = []
 	for (const draft of drafts) {
-		const cents = parseLimit(draft.limit)
+		const cents = parseLimit(draft.limit, money)
 		if (cents === null)
 			return { ok: false, reason: `Montant invalide pour ${draft.label}.` }
 		const threshold = parseThreshold(draft.threshold)
@@ -195,9 +207,10 @@ export const OVERRIDE_REASON_MAX = 500
 export function overrideRequestOf(
 	amount: string,
 	reason: string,
+	money: Money = USD_MONEY,
 ): OverrideResult {
 	const dollars = Number(amount.replace(',', '.').trim())
-	const cents = Math.round(dollars * 100)
+	const cents = moneyToCents(dollars, money)
 	if (!amount.trim() || !Number.isFinite(dollars) || cents < 1)
 		return { ok: false, reason: 'Montant invalide : il doit dépasser 0.' }
 	const text = reason.trim()

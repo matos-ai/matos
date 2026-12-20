@@ -465,7 +465,7 @@ describe('AuditPage', () => {
 			await screen.findByRole('button', { name: 'Modifier les budgets' }),
 		)
 		const limit = screen.getByRole('textbox', {
-			name: 'Limite mensuelle en dollars : Organisation',
+			name: 'Limite mensuelle (USD) : Organisation',
 		})
 		await userEvent.clear(limit)
 		await userEvent.type(limit, '500')
