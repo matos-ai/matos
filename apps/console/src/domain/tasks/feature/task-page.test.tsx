@@ -15,7 +15,7 @@ import {
 import { type RunSubscriptionHandlers, realtimeStore } from '#/lib/realtime'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { changeField } from '#/test-utils/select'
+import { changeField, pickOption } from '#/test-utils/select'
 
 const realtime = vi.hoisted(() => ({
 	handlers: null as RunSubscriptionHandlers | null,
@@ -163,7 +163,7 @@ describe('TaskPage', () => {
 			'Tâche racine',
 		)
 		expect(screen.getAllByText('11111111').length).toBeGreaterThan(0)
-		expect(screen.getByText('Contexte détaillé')).toBeTruthy()
+		expect(screen.getAllByText('Contexte détaillé').length).toBeGreaterThan(0)
 		expect(screen.getByText('Premier commentaire')).toBeTruthy()
 		expect(screen.getByText('Nathaël')).toBeTruthy()
 		expect(screen.getByText('À faire')).toBeTruthy()
@@ -253,6 +253,50 @@ describe('TaskPage', () => {
 						new URL(String(input)).pathname === `/api/v1/cards/${ROOT}`,
 				).length,
 			).toBeGreaterThan(2),
+		)
+	})
+
+	it('saves one edited field with the card version', async () => {
+		const fetchMock = mockApi({
+			...BASE,
+			'GET /api/v1/members': { items: [] },
+			'GET /api/v1/clients': { items: [] },
+			[`PATCH /api/v1/cards/${ROOT}`]: {
+				...root,
+				priority: 'urgent',
+				version: 8,
+			},
+		})
+		await open(ROOT)
+		await pickOption(await screen.findByLabelText('Priorité'), 'urgent')
+		await waitFor(() =>
+			expect(jsonBody(fetchMock, 'PATCH', `/api/v1/cards/${ROOT}`)).toEqual({
+				priority: 'urgent',
+				expected_version: 7,
+			}),
+		)
+	})
+
+	it('shows the conflict message and restores the server value on a 409', async () => {
+		mockApi({
+			...BASE,
+			'GET /api/v1/members': { items: [] },
+			'GET /api/v1/clients': { items: [] },
+			[`PATCH /api/v1/cards/${ROOT}`]: {
+				status: 409,
+				body: { code: 'version_conflict', message: 'stale', status: 409 },
+			},
+		})
+		await open(ROOT)
+		const priority = await screen.findByLabelText('Priorité')
+		await pickOption(priority, 'low')
+		expect(
+			await screen.findByText('Cette tâche a changé entre-temps, réessaie'),
+		).toBeTruthy()
+		await waitFor(() =>
+			expect(screen.getByLabelText('Priorité').getAttribute('data-value')).toBe(
+				'high',
+			),
 		)
 	})
 

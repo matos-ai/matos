@@ -144,6 +144,57 @@ describe('useUpdateCard', () => {
 	})
 })
 
+describe('useUpdateCard on the editable fields', () => {
+	it('shows due date, estimate, owner and client at once', async () => {
+		const { client, wrapper, fetchMock } = setup({
+			[`PATCH /api/v1/cards/${ID}`]: card(ID),
+		})
+		client.setQueryData(
+			tanstackApi.get('/api/v1/clients', { query: {} }).queryOptions.queryKey,
+			{
+				items: [
+					{
+						client: {
+							id: 'c-1',
+							name: 'Acme',
+							aliases: [],
+							archived: false,
+							created_at: '',
+							created_by: '',
+							notes: '',
+							updated_at: '',
+						},
+						open_cards: 0,
+						project_count: 0,
+					},
+				],
+			} satisfies Schemas.ClientListResponse,
+		)
+		const release = gate(fetchMock)
+		const { result } = renderHook(() => useUpdateCard(), { wrapper })
+		act(() =>
+			result.current.mutate({
+				path: { card_id: ID },
+				body: {
+					due_date: '2027-01-15',
+					estimate: 'm',
+					assignee_subject: 'u-1',
+					client_id: 'c-1',
+					expected_version: 3,
+				},
+			}),
+		)
+		await waitFor(() =>
+			expect(detailOf(client).card.client).toEqual({ id: 'c-1', name: 'Acme' }),
+		)
+		const shown = detailOf(client).card
+		expect(shown.due_date).toBe('2027-01-15')
+		expect(shown.estimate).toBe('m')
+		expect(shown.assignee_subject).toBe('u-1')
+		release()
+	})
+})
+
 describe('useMoveCard', () => {
 	const vars = {
 		path: { card_id: ID },

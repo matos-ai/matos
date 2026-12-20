@@ -1,6 +1,9 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import type { Schemas } from '#/api/api.client'
 import { PixelCrab } from '#/components/brand/pixel-crab'
+import { DateInput } from '#/components/ui/date-input'
+import { FormSelect } from '#/components/ui/form-select'
 import {
 	formatCost,
 	formatTokens,
@@ -8,6 +11,12 @@ import {
 } from '#/domain/dashboard/format'
 import { PRIORITY_LABEL, type Task } from '#/domain/tasks/model'
 import { taskPathId } from '#/domain/tasks/task-ids'
+import {
+	type CardPatch,
+	CriteriaField,
+	DescriptionField,
+	LabelsField,
+} from '#/domain/tasks/ui/card-fields'
 import { cn } from '#/lib/utils'
 
 export interface TaskDetailsProps {
@@ -24,7 +33,25 @@ export interface TaskDetailsProps {
 	/** Les accès de l'agent assigné. */
 	grants: { repositories: number; connectors: number } | null
 	pendingDecisions: number
+	members: ReadonlyArray<Schemas.MemberResponse>
+	clients: ReadonlyArray<Schemas.ClientResponse>
+	onPatch: (patch: CardPatch) => void
 }
+
+const PRIORITIES: ReadonlyArray<Schemas.PriorityDto> = [
+	'low',
+	'normal',
+	'high',
+	'urgent',
+]
+const ESTIMATES: ReadonlyArray<Schemas.EstimateDto> = [
+	'xs',
+	's',
+	'm',
+	'l',
+	'xl',
+]
+const SELECT = 'h-8 w-44 text-[13px]'
 
 const LINK = 'text-link hover:text-foreground'
 const MONO = 'font-mono text-xs'
@@ -111,13 +138,20 @@ export function TaskDetails({
 	usage,
 	grants,
 	pendingDecisions,
+	members,
+	clients,
+	onPatch,
 }: TaskDetailsProps) {
 	const card = task.card
+	const owner = card.assignee_subject ?? ''
+	const client = card.client
 	return (
 		<aside
 			aria-label="Détails de la tâche"
 			className="min-w-0 text-[13.5px] leading-[1.4]"
 		>
+			<DescriptionField value={card.description} onSave={onPatch} />
+			<CriteriaField criteria={card.acceptance_criteria} onSave={onPatch} />
 			<h2 className="m-0 text-[13px] font-semibold text-muted-foreground">
 				Détails
 			</h2>
@@ -138,7 +172,26 @@ export function TaskDetails({
 					</Row>
 				) : null}
 				{task.project ? <Row label="Projet">{task.project}</Row> : null}
-				{card.client ? <Row label="Client">{card.client.name}</Row> : null}
+				<Row label="Client">
+					<FormSelect
+						aria-label="Client"
+						className={SELECT}
+						value={client?.id ?? ''}
+						onChange={(event) =>
+							onPatch({ client_id: event.target.value || null })
+						}
+					>
+						<option value="">Aucun</option>
+						{client && !clients.some((c) => c.id === client.id) ? (
+							<option value={client.id}>{client.name}</option>
+						) : null}
+						{clients.map((c) => (
+							<option key={c.id} value={c.id}>
+								{c.name}
+							</option>
+						))}
+					</FormSelect>
+				</Row>
 				{card.repositories.length > 0 ? (
 					<Row label={card.repositories.length > 1 ? 'Dépôts' : 'Dépôt'} mono>
 						{card.repositories.map((name) => (
@@ -148,10 +201,75 @@ export function TaskDetails({
 						))}
 					</Row>
 				) : null}
-				<Row label="Priorité">{PRIORITY_LABEL[card.priority]}</Row>
-				{card.labels.length > 0 ? (
-					<Row label="Étiquettes">{card.labels.join(', ')}</Row>
-				) : null}
+				<Row label="Priorité">
+					<FormSelect
+						aria-label="Priorité"
+						className={SELECT}
+						value={card.priority}
+						onChange={(event) =>
+							onPatch({ priority: event.target.value as Schemas.PriorityDto })
+						}
+					>
+						{PRIORITIES.map((p) => (
+							<option key={p} value={p}>
+								{PRIORITY_LABEL[p]}
+							</option>
+						))}
+					</FormSelect>
+				</Row>
+				<Row label="Estimation">
+					<FormSelect
+						aria-label="Estimation"
+						className={SELECT}
+						value={card.estimate ?? ''}
+						onChange={(event) =>
+							onPatch({
+								estimate: (event.target.value ||
+									null) as Schemas.EstimateDto | null,
+							})
+						}
+					>
+						<option value="">Aucune</option>
+						{ESTIMATES.map((e) => (
+							<option key={e} value={e}>
+								{e.toUpperCase()}
+							</option>
+						))}
+					</FormSelect>
+				</Row>
+				<Row label="Échéance">
+					<DateInput
+						aria-label="Échéance"
+						value={card.due_date ?? ''}
+						onChange={(event) =>
+							onPatch({ due_date: event.target.value || null })
+						}
+						wrapperClassName="w-44"
+					/>
+				</Row>
+				<Row label="Responsable">
+					<FormSelect
+						aria-label="Responsable"
+						className={SELECT}
+						value={owner}
+						onChange={(event) =>
+							onPatch({ assignee_subject: event.target.value || null })
+						}
+					>
+						<option value="">Personne</option>
+						{owner && !members.some((m) => m.subject === owner) ? (
+							<option value={owner}>{owner}</option>
+						) : null}
+						{members.map((m) => (
+							<option key={m.subject} value={m.subject}>
+								{m.name}
+							</option>
+						))}
+					</FormSelect>
+				</Row>
+				<Row label="Étiquettes">
+					<LabelsField labels={card.labels} onSave={onPatch} />
+				</Row>
 				<Row label="Origine">{author}</Row>
 				{task.parentId ? (
 					<Row label="Parent">

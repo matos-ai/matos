@@ -34,7 +34,8 @@ import { hueOf } from '#/domain/agent-team/agent-identity'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { useActiveRuns } from '#/domain/dashboard/hooks/use-dashboard-data'
 import { useMe } from '#/domain/identity/hooks/use-me'
-import { useProjects } from '#/domain/projects/hooks/use-projects'
+import { useMembers } from '#/domain/organization/hooks/use-members'
+import { useClients, useProjects } from '#/domain/projects/hooks/use-projects'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
 import { deleteTaskMessage } from '#/domain/tasks/attachments'
 import {
@@ -93,6 +94,7 @@ import { StopButton } from '#/domain/tasks/ui/agent-turn'
 import { isAgentComment, placeRuns } from '#/domain/tasks/ui/agent-turn-model'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
 import { DraftChips } from '#/domain/tasks/ui/attachment-chips'
+import type { CardPatch } from '#/domain/tasks/ui/card-fields'
 import {
 	Composer,
 	ComposerChip,
@@ -167,6 +169,8 @@ export function TaskPage({ pathId }: Props) {
 	const team = useTeamAgents().data?.items
 	const projects = useProjects(false).data?.items ?? []
 	const me = useMe().data
+	const members = useMembers().data?.items
+	const clientList = useClients().data?.items
 	const comment = useCommentCard()
 	const files = useAttachmentDrafts()
 	const deleteCard = useDeleteCard()
@@ -434,6 +438,15 @@ export function TaskPage({ pathId }: Props) {
 				},
 				onError: (error) => notify(deleteTaskMessage(error)),
 			},
+		)
+
+	const patchCard = (patch: CardPatch) =>
+		update.mutate(
+			{
+				path: { card_id: task.id },
+				body: { ...patch, expected_version: task.version },
+			},
+			{ onError: conflictOr("L'enregistrement a échoué") },
 		)
 
 	const changeTitle = (title: string) =>
@@ -791,6 +804,9 @@ export function TaskPage({ pathId }: Props) {
 								: null
 						}
 						pendingDecisions={consents.length}
+						members={members ?? []}
+						clients={(clientList ?? []).map((item) => item.client)}
+						onPatch={patchCard}
 					/>
 				</div>
 			</div>
