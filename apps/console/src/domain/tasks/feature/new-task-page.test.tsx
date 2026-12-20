@@ -41,9 +41,12 @@ const render = (agentId?: string) =>
 	)
 
 async function write(text: string) {
-	fireEvent.change(await screen.findByRole('textbox', { name: /^Que veux-tu confier/ }), {
-		target: { value: text },
-	})
+	fireEvent.change(
+		await screen.findByRole('textbox', { name: /^Que veux-tu confier/ }),
+		{
+			target: { value: text },
+		},
+	)
 }
 
 describe('NewTaskPage', () => {
@@ -228,8 +231,9 @@ describe('NewTaskPage', () => {
 			await pick()
 			const chips = await screen.findByRole('list', { name: 'Pièces jointes' })
 			expect(
-				chips.compareDocumentPosition(screen.getByRole('textbox', { name: /^Que veux-tu confier/ })) &
-					Node.DOCUMENT_POSITION_FOLLOWING,
+				chips.compareDocumentPosition(
+					screen.getByRole('textbox', { name: /^Que veux-tu confier/ }),
+				) & Node.DOCUMENT_POSITION_FOLLOWING,
 			).toBeTruthy()
 			expect(screen.getByRole('img', { name: 'photo.png' })).toBeTruthy()
 			expect(
@@ -374,9 +378,12 @@ describe('NewTaskPage', () => {
 		it('takes files pasted into the input', async () => {
 			mockApi({ ...BASE, ...UPLOAD })
 			await render()
-			fireEvent.paste(await screen.findByRole('textbox', { name: /^Que veux-tu confier/ }), {
-				clipboardData: { files: [png()], types: ['Files'] },
-			})
+			fireEvent.paste(
+				await screen.findByRole('textbox', { name: /^Que veux-tu confier/ }),
+				{
+					clipboardData: { files: [png()], types: ['Files'] },
+				},
+			)
 			expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
 		})
 	})

@@ -27,7 +27,9 @@ describe('Composer', () => {
 		expect(
 			screen.getByRole('textbox', { name: 'Que veux-tu confier à Bernard ?' }),
 		).toBeTruthy()
-		expect(screen.getByRole('button', { name: 'Envoyer à Bernard' })).toBeTruthy()
+		expect(
+			screen.getByRole('button', { name: 'Envoyer à Bernard' }),
+		).toBeTruthy()
 		expect(screen.getByText('claude-opus-5-5')).toBeTruthy()
 	})
 

@@ -149,9 +149,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 											icon={<GitBranch aria-hidden="true" />}
 											label={name}
 											mono
-											onRemove={() =>
-												setRepos(repos.filter((r) => r !== name))
-											}
+											onRemove={() => setRepos(repos.filter((r) => r !== name))}
 										/>
 									))}
 								</ComposerChips>
