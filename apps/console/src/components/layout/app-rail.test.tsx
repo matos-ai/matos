@@ -31,6 +31,7 @@ async function renderRail(path: string, props = rail()) {
 const DESTINATIONS = [
 	'Tableau de bord',
 	'Boîte de réception',
+	'Conversations',
 	'Tâches',
 	'Clients',
 	'Projets',
