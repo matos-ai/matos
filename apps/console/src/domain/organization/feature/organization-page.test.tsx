@@ -9,10 +9,13 @@ import {
 	mockApi,
 	withQueryClient,
 } from '#/test-utils/api-mock'
+import { pickOption } from '#/test-utils/select'
 
 const MIB = 1024 * 1024
 const LIMIT = 'GET /api/v1/organization/attachment-limit'
 const SET = 'PUT /api/v1/organization/attachment-limit'
+const CURRENCY = 'GET /api/v1/organization/currency'
+const SET_CURRENCY = 'PUT /api/v1/organization/currency'
 
 function base64Url(value: string): string {
 	return btoa(value).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -188,5 +191,52 @@ describe('OrganizationPage', () => {
 				'Valeur refusée : elle doit rester au-dessus de 0 et sous le plafond du déploiement.',
 			),
 		).toBeTruthy()
+	})
+
+	it('shows the budget converted to the organization currency', async () => {
+		mock({
+			[LIMIT]: { max_bytes: 10 * MIB },
+			[CURRENCY]: { currency: 'EUR', usd_rate: 0.9 },
+		})
+		setAuth({ accessToken: token([]) })
+		await open()
+		const guardrails = screen.getByRole('region', { name: 'Garde-fous' })
+		const budget = await within(guardrails).findByRole('link', {
+			name: /Budget mensuel/,
+		})
+		await waitFor(() => expect(budget.textContent).toMatch(/45,00.€/))
+	})
+
+	it('saves the currency with its rate', async () => {
+		const fetchMock = mock({
+			[LIMIT]: { max_bytes: 10 * MIB },
+			[CURRENCY]: { currency: 'USD', usd_rate: 1 },
+			[SET_CURRENCY]: { currency: 'EUR', usd_rate: 0.9 },
+		})
+		setAuth({ accessToken: token(['matos-admin']) })
+		await open()
+		await screen.findByLabelText(/Taux de change/)
+		await pickOption(screen.getByRole('combobox', { name: 'Devise' }), 'EUR')
+		fireEvent.change(await screen.findByLabelText(/Taux de change/), {
+			target: { value: '0,9' },
+		})
+		fireEvent.click(screen.getAllByRole('button', { name: 'Enregistrer' })[0])
+		await waitFor(() =>
+			expect(
+				jsonBody(fetchMock, 'PUT', '/api/v1/organization/currency'),
+			).toEqual({ currency: 'EUR', usd_rate: 0.9 }),
+		)
+		expect(await screen.findByText('Devise enregistrée')).toBeTruthy()
+	})
+
+	it('shows the currency read-only to a member', async () => {
+		mock({
+			[LIMIT]: { max_bytes: 10 * MIB },
+			[CURRENCY]: { currency: 'EUR', usd_rate: 0.9 },
+		})
+		setAuth({ accessToken: token([]) })
+		await open()
+		expect(await screen.findByText('EUR · 1 USD = 0.9 EUR')).toBeTruthy()
+		expect(screen.queryByLabelText(/Taux de change/)).toBeNull()
 	})
 })

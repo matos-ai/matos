@@ -255,3 +255,44 @@ async fn the_attachment_limit_defaults_to_10_mib_and_only_an_admin_changes_it() 
     let body: Value = get(&member, path).await.json().await.unwrap();
     assert_eq!(body["max_bytes"], 2048);
 }
+
+#[tokio::test]
+async fn the_currency_is_stored_with_its_rate_and_only_an_admin_changes_it() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let member = fixture.serve("a", Some("Alice"), None, None).await;
+    let admin = fixture
+        .serve_with_roles("root", Some("Root"), None, None, vec!["matos-admin".into()])
+        .await;
+    let path = "/api/v1/organization/currency";
+    let put = |base: String, currency: &'static str, rate: f64| async move {
+        reqwest::Client::new()
+            .put(format!("{base}{path}"))
+            .json(&serde_json::json!({ "currency": currency, "usd_rate": rate }))
+            .send()
+            .await
+            .unwrap()
+    };
+
+    let body: Value = get(&member, path).await.json().await.unwrap();
+    assert_eq!(body["currency"], "USD");
+    assert_eq!(body["usd_rate"], 1.0);
+
+    assert_eq!(put(member.clone(), "EUR", 0.9).await.status(), 403);
+    assert_eq!(put(admin.clone(), "EUR", 0.0).await.status(), 422);
+    assert_eq!(put(admin.clone(), "EUR", -2.0).await.status(), 422);
+    assert_eq!(put(admin.clone(), "JPY", 150.0).await.status(), 422);
+    assert_eq!(put(admin.clone(), "EUR", 0.9).await.status(), 200);
+
+    let body: Value = get(&member, path).await.json().await.unwrap();
+    assert_eq!(body["currency"], "EUR");
+    assert_eq!(body["usd_rate"], 0.9);
+    assert!(body["usd_rate_updated_at"].is_string());
+
+    let usd = put(admin, "USD", 42.0).await;
+    assert_eq!(usd.status(), 200);
+    let body: Value = get(&member, path).await.json().await.unwrap();
+    assert_eq!(body["currency"], "USD");
+    assert_eq!(body["usd_rate"], 1.0);
+}

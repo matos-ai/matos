@@ -6,11 +6,6 @@ const MICROS = 1_000_000
 type Instant = Date | number | string
 
 const NUMBER = new Intl.NumberFormat(LOCALE)
-const USD = new Intl.NumberFormat(LOCALE, {
-	style: 'currency',
-	currency: 'USD',
-	currencyDisplay: 'narrowSymbol',
-})
 const PERCENT = new Intl.NumberFormat(LOCALE, {
 	style: 'percent',
 	maximumFractionDigits: 0,
@@ -111,17 +106,52 @@ const DATE_NUMERIC = new Intl.DateTimeFormat(LOCALE, {
 	day: 'numeric',
 })
 
+export interface Money {
+	currency: string
+	rate: number
+}
+
+export const USD_MONEY: Money = { currency: 'USD', rate: 1 }
+
+const CURRENCIES = new Map<string, Intl.NumberFormat>()
+
+function currencyFormat(currency: string): Intl.NumberFormat {
+	const known = CURRENCIES.get(currency)
+	if (known) return known
+	const created = new Intl.NumberFormat(LOCALE, {
+		style: 'currency',
+		currency,
+		currencyDisplay: 'narrowSymbol',
+	})
+	CURRENCIES.set(currency, created)
+	return created
+}
+
+export const usdToMoney = (usd: number, money: Money): number =>
+	usd * money.rate
+
+export const moneyToUsd = (amount: number, money: Money): number =>
+	amount / money.rate
+
+export const moneyToCents = (amount: number, money: Money): number =>
+	Math.round((amount / money.rate) * 100)
+
+export const centsToMoney = (cents: number, money: Money): number =>
+	(cents / 100) * money.rate
+
 const at = (value: Instant): Date =>
 	value instanceof Date ? value : new Date(value)
 
 export const formatCount = (value: number): string => NUMBER.format(value)
 
-export const formatUsd = (amount: number): string => USD.format(amount)
+export const formatUsd = (amount: number, money: Money = USD_MONEY): string =>
+	currencyFormat(money.currency).format(usdToMoney(amount, money))
 
-export const formatCost = (micros: number): string =>
-	USD.format(micros / MICROS).replace(/ /g, ' ')
+export const formatCost = (micros: number, money: Money = USD_MONEY): string =>
+	formatUsd(micros / MICROS, money).replace(/ /g, ' ')
 
-export const formatCents = (cents: number): string => USD.format(cents / 100)
+export const formatCents = (cents: number, money: Money = USD_MONEY): string =>
+	formatUsd(cents / 100, money)
 
 export function formatTokens(value: number): string {
 	if (value >= MICROS) return `${NUMBER.format(value / MICROS)} M`

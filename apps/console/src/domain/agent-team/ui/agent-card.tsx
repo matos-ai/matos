@@ -11,6 +11,7 @@ import {
 	tileLayout,
 } from '#/domain/agent-team/team-card'
 import { formatCost } from '#/domain/dashboard/format'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -29,6 +30,7 @@ const STATE_STYLE: Readonly<Record<AgentState, { dot: string; ink: string }>> =
 const CHIP = 'rounded-[6px] bg-tile px-2 py-[3px] text-[11.5px]'
 
 export function AgentCard({ agent, activity }: Props) {
+	const money = useMoney()
 	const state = agentState(agent)
 	const style = STATE_STYLE[state]
 	const { tilt, rule } = tileLayout(agent.hue)
@@ -123,7 +125,7 @@ export function AgentCard({ agent, activity }: Props) {
 						<>
 							<span>{runsLabel(activity.runs)}</span>
 							<span className="font-medium text-foreground tabular-nums">
-								{formatCost(activity.costMicros)}
+								{formatCost(activity.costMicros, money)}
 							</span>
 						</>
 					)}

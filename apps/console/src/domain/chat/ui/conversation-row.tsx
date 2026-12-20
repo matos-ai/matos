@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Schemas } from '#/api/api.client'
 import { Button } from '#/components/ui/button'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { formatCost, relativeTime } from '#/lib/format'
 
 interface Props {
@@ -10,6 +11,7 @@ interface Props {
 }
 
 export function ConversationRow({ conversation, busy, onArchive }: Props) {
+	const money = useMoney()
 	return (
 		<li className="flex items-center gap-3 rounded-lg border bg-card px-3 py-2.5">
 			<div className="min-w-0 flex-1">
@@ -22,7 +24,7 @@ export function ConversationRow({ conversation, busy, onArchive }: Props) {
 				</Link>
 				<p className="figures m-0 mt-0.5 text-xs text-muted-foreground">
 					{relativeTime(conversation.updated_at)} ·{' '}
-					{formatCost(conversation.cost_micros)}
+					{formatCost(conversation.cost_micros, money)}
 				</p>
 			</div>
 			<Button

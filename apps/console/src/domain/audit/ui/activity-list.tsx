@@ -18,6 +18,7 @@ import { HumanAvatar } from '#/domain/audit/ui/avatar'
 import { Pill } from '#/domain/audit/ui/pill'
 import { EmptyNote } from '#/domain/audit/ui/rows'
 import { formatCost } from '#/domain/dashboard/format'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { shortName } from '#/lib/agent-name'
 import { formatDateTimeSeconds } from '#/lib/format'
@@ -60,6 +61,7 @@ function ActivityRow({
 	event,
 	hueOf,
 }: { event: AuditEvent } & Pick<Props, 'hueOf'>) {
+	const money = useMoney()
 	const severity = SEVERITIES[event.severity]
 	const decision = eventDecision(event)
 	const cost = eventCost(event)
@@ -98,7 +100,7 @@ function ActivityRow({
 						</Pill>
 					) : null}
 					<span className="figures w-14 text-right text-[12.5px] text-muted-foreground">
-						{cost === null ? '—' : formatCost(cost)}
+						{cost === null ? '—' : formatCost(cost, money)}
 					</span>
 					<ChevronRight
 						aria-hidden="true"

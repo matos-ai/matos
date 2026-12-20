@@ -4,7 +4,10 @@ use matos_macros::repository;
 use super::model::OrganizationRow;
 use crate::{
     Organization, OrganizationSlug,
-    domain::organization::ports::OrganizationRepository,
+    domain::organization::{
+        currency::{Currency, OrganizationCurrency},
+        ports::OrganizationRepository,
+    },
     infrastructure::postgres::{SharedTx, map_sqlx_error},
 };
 
@@ -137,6 +140,45 @@ impl OrganizationRepository for PgOrganizationRepository<'_> {
             "UPDATE organizations SET attachment_max_bytes = $2 WHERE id = $1",
             id.0,
             max_bytes,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(())
+    }
+
+    async fn currency(&mut self, id: OrganizationId) -> Result<OrganizationCurrency, CoreError> {
+        let mut tx = self.tx.lock().await;
+        let row = sqlx::query!(
+            r#"SELECT currency, usd_rate::float8 AS "usd_rate!", usd_rate_updated_at
+            FROM organizations WHERE id = $1"#,
+            id.0,
+        )
+        .fetch_optional(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?
+        .ok_or(CoreError::NotFound)?;
+        Ok(OrganizationCurrency {
+            currency: Currency::parse(&row.currency)
+                .map_err(|error| CoreError::Internal(error.to_string()))?,
+            usd_rate: row.usd_rate,
+            updated_at: row.usd_rate_updated_at,
+        })
+    }
+
+    async fn set_currency(
+        &mut self,
+        id: OrganizationId,
+        currency: &OrganizationCurrency,
+    ) -> Result<(), CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            "UPDATE organizations
+            SET currency = $2, usd_rate = $3::float8::numeric, usd_rate_updated_at = now()
+            WHERE id = $1",
+            id.0,
+            currency.currency.code(),
+            currency.usd_rate,
         )
         .execute(&mut ***tx)
         .await

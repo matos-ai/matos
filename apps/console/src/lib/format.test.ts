@@ -29,6 +29,7 @@ import {
 	formatWeekdayYearUtc,
 	LANG,
 	LOCALE,
+	moneyToCents,
 	relativeAge,
 	relativeTime,
 } from '#/lib/format'
@@ -61,6 +62,16 @@ describe('numbers', () => {
 	it('formats cents and raw dollars keeping the non breaking space', () => {
 		expect(formatCents(123)).toBe(`1,23${NBSP}$`)
 		expect(formatUsd(1.23)).toBe(`1,23${NBSP}$`)
+	})
+	it('converts costs, cents and amounts to the organization currency', () => {
+		const eur = { currency: 'EUR', rate: 0.9 }
+		expect(formatCost(1_000_000, eur)).toBe(`0,90 €`)
+		expect(formatCents(10_000, eur)).toBe(`90,00${NBSP}€`)
+		expect(formatUsd(10, eur)).toBe(`9,00${NBSP}€`)
+	})
+	it('converts an amount entered in the currency back to USD cents', () => {
+		expect(moneyToCents(90, { currency: 'EUR', rate: 0.9 })).toBe(10_000)
+		expect(moneyToCents(12.34, { currency: 'USD', rate: 1 })).toBe(1234)
 	})
 	it('formats percentages without decimals', () => {
 		expect(formatPercent(0.256)).toBe(`26${NBSP}%`)

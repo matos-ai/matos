@@ -25,6 +25,7 @@ import { GuardrailsFooter } from '#/domain/dashboard/ui/guardrails-footer'
 import { statusOf } from '#/domain/dashboard/ui/section-state'
 import { StartTiles } from '#/domain/dashboard/ui/start-tiles'
 import { TeamGrid } from '#/domain/dashboard/ui/team-grid'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -91,6 +92,7 @@ export function DashboardView({
 	mode,
 	onModeChange,
 }: Props) {
+	const money = useMoney()
 	const activeItems = active.data?.items ?? []
 	const cardItems = cards.data?.items ?? []
 	const costRows = costs.data?.rows ?? []
@@ -168,14 +170,16 @@ export function DashboardView({
 					},
 					{
 						label: 'Dépense',
-						value: figure(costs, (data) => formatCost(data.total.cost_micros)),
+						value: figure(costs, (data) =>
+							formatCost(data.total.cost_micros, money),
+						),
 						sub: costs.data
 							? `${formatTokens(costs.data.total.input_tokens + costs.data.total.output_tokens)} jetons`
 							: undefined,
 					},
 				]}
 				status={statusOf(costs)}
-				caption={activityCaption(costRows, days, mode)}
+				caption={activityCaption(costRows, days, mode, money)}
 				bars={heights.map((height, index) => ({
 					day: days[index] ?? String(index),
 					height,

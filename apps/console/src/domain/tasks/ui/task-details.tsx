@@ -9,6 +9,7 @@ import {
 	formatTokens,
 	relativeAge,
 } from '#/domain/dashboard/format'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { PRIORITY_LABEL, type Task } from '#/domain/tasks/model'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import {
@@ -131,6 +132,7 @@ export function TaskDetails({
 	clients,
 	onPatch,
 }: TaskDetailsProps) {
+	const money = useMoney()
 	const card = task.card
 	const owner = card.assignee_subject ?? ''
 	const client = card.client
@@ -303,7 +305,7 @@ export function TaskDetails({
 				{usage ? (
 					<>
 						<Row label="Jetons">{formatTokens(usage.tokens)}</Row>
-						<Row label="Coût">{formatCost(usage.costMicros)}</Row>
+						<Row label="Coût">{formatCost(usage.costMicros, money)}</Row>
 					</>
 				) : null}
 			</dl>

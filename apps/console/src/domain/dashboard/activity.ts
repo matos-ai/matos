@@ -5,6 +5,7 @@ import {
 	formatCount,
 	formatTokens,
 } from '#/domain/dashboard/format'
+import { type Money, USD_MONEY } from '#/lib/format'
 
 export type ActivityMode = 'runs' | 'tokens' | 'cost'
 
@@ -49,6 +50,7 @@ export function activityCaption(
 	rows: ReadonlyArray<Row>,
 	days: ReadonlyArray<string>,
 	mode: ActivityMode,
+	money: Money = USD_MONEY,
 ): string {
 	const series = activitySeries(rows, days, mode)
 	const total = sum(series)
@@ -66,5 +68,5 @@ export function activityCaption(
 		return `${formatTokens(total)} jetons, dont ${share}\u00a0% en entrée`
 	}
 	const average = days.length > 0 ? total / days.length : 0
-	return `${formatCost(total)}, soit ${formatCost(average)} par jour en moyenne`
+	return `${formatCost(total, money)}, soit ${formatCost(average, money)} par jour en moyenne`
 }

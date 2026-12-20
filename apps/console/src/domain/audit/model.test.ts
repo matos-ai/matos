@@ -12,6 +12,7 @@ import {
 	groupByDay,
 	initials,
 	monthWindow,
+	overrideRequestOf,
 	runAgent,
 	runDuration,
 	saveRequestOf,
@@ -158,6 +159,25 @@ describe('budgets', () => {
 					},
 				],
 			},
+		})
+	})
+
+	it('shows limits in the organization currency and converts entries back to USD cents', () => {
+		const eur = { currency: 'EUR', rate: 0.9 }
+		const drafts = draftsOf(budgets, eur)
+		expect(drafts[0]?.limit).toBe('360')
+		expect(
+			saveRequestOf(
+				[{ agentId: null, label: 'Organisation', limit: '90', threshold: '' }],
+				eur,
+			),
+		).toEqual({
+			ok: true,
+			request: { organization: { monthly_limit_cents: 10_000 }, agents: [] },
+		})
+		expect(overrideRequestOf('90', 'Pic', eur)).toEqual({
+			ok: true,
+			request: { extra_cents: 10_000, reason: 'Pic' },
 		})
 	})
 

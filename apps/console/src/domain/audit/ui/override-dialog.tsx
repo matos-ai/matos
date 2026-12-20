@@ -14,6 +14,7 @@ import { Field } from '#/components/ui/field'
 import { Input } from '#/components/ui/input'
 import { Textarea } from '#/components/ui/textarea'
 import { OVERRIDE_REASON_MAX, overrideRequestOf } from '#/domain/audit/model'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 
 interface Props {
 	label: string
@@ -30,13 +31,14 @@ export function OverrideDialog({
 	onSubmit,
 	onClose,
 }: Props) {
+	const money = useMoney()
 	const [amount, setAmount] = useState('')
 	const [reason, setReason] = useState('')
 	const [invalid, setInvalid] = useState<string | null>(null)
 
 	const submit = (event: FormEvent<HTMLFormElement>) => {
 		event.preventDefault()
-		const result = overrideRequestOf(amount, reason)
+		const result = overrideRequestOf(amount, reason, money)
 		if (!result.ok) {
 			setInvalid(result.reason)
 			return
@@ -61,7 +63,7 @@ export function OverrideDialog({
 							de ce budget reprennent.
 						</DialogDescription>
 					</DialogHeader>
-					<Field label="Montant supplémentaire ($)" required>
+					<Field label={`Montant supplémentaire (${money.currency})`} required>
 						<Input
 							inputMode="decimal"
 							value={amount}

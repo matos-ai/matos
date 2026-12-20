@@ -142,6 +142,7 @@ export namespace Schemas {
   };
   export type ArtifactResponse = ArtifactSummaryResponse & Partial<{ content: string | null }>;
   export type AttachmentLimitResponse = { max_bytes: number };
+  export type CurrencyResponse = { currency: string; usd_rate: number; usd_rate_updated_at?: (string | null) | undefined };
   export type AttachmentResponse = {
     created_at: string;
     id: string;
@@ -934,6 +935,7 @@ export namespace Schemas {
   export type SaveBudgetsRequest = Partial<{ agents: Array<AgentLimitRequest>; organization: null | LimitRequest }>;
   export type SendMessageRequest = Partial<{ message: string | null }>;
   export type SetAttachmentLimitRequest = { max_bytes: number };
+  export type SetCurrencyRequest = { currency: string; usd_rate: number };
   export type SetDefaultAgentRequest = Partial<{ agent_id: null | AgentId }>;
   export type SetGithubPersonalTokenActiveRequest = { active: boolean };
   export type SkillId = string;
@@ -2396,6 +2398,27 @@ export namespace Endpoints {
     parameters: never;
     responses: { 200: Schemas.ModelCatalogResponse; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
+  export type get_GetOrganizationCurrency = {
+    method: "GET";
+    path: "/api/v1/organization/currency";
+    requestFormat: "json";
+    parameters: never;
+    responses: { 200: Schemas.CurrencyResponse; 401: Schemas.ApiErrorResponse };
+  };
+  export type put_SetOrganizationCurrency = {
+    method: "PUT";
+    path: "/api/v1/organization/currency";
+    requestFormat: "json";
+    parameters: {
+      body: Schemas.SetCurrencyRequest;
+    };
+    responses: {
+      200: Schemas.CurrencyResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_GetAttachmentLimit = {
     method: "GET";
     path: "/api/v1/organization/attachment-limit";
@@ -3278,6 +3301,7 @@ export type EndpointByMethod = {
     "/api/v1/model-assignments": Endpoints.get_GetModelAssignments;
     "/api/v1/models": Endpoints.get_ListModels;
     "/api/v1/organization/attachment-limit": Endpoints.get_GetAttachmentLimit;
+    "/api/v1/organization/currency": Endpoints.get_GetOrganizationCurrency;
     "/api/v1/organization/default-agent": Endpoints.get_GetDefaultAgent;
     "/api/v1/projects": Endpoints.get_ListProjects;
     "/api/v1/projects/{project_id}": Endpoints.get_GetProject;
@@ -3382,6 +3406,7 @@ export type EndpointByMethod = {
     "/api/v1/me/providers/{kind}/routing": Endpoints.put_PutMyProviderRouting;
     "/api/v1/model-assignments": Endpoints.put_PutModelAssignments;
     "/api/v1/organization/attachment-limit": Endpoints.put_SetAttachmentLimit;
+    "/api/v1/organization/currency": Endpoints.put_SetOrganizationCurrency;
     "/api/v1/organization/default-agent": Endpoints.put_SetDefaultAgent;
     "/api/v1/providers/{kind}/routing": Endpoints.put_PutProviderRouting;
   };

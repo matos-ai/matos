@@ -64,6 +64,7 @@ use matos_handlers_conversations::{
 use matos_handlers_identity::{
     self as identity,
     attachment_limit::{AttachmentLimitResponse, SetAttachmentLimitRequest},
+    currency::{CurrencyResponse, SetCurrencyRequest},
     default_agent::{DefaultAgentResponse, SetDefaultAgentRequest},
     list_members::{MemberListResponse, MemberResponse},
     me::{MeOrganization, MeResponse},
@@ -180,6 +181,8 @@ use utoipa::{
         identity::default_agent::put_handler,
         identity::attachment_limit::get_handler,
         identity::attachment_limit::put_handler,
+        identity::currency::get_handler,
+        identity::currency::put_handler,
         runs::submit_transcript::handler,
         runs::list_runs::handler,
         runs::list_active_runs::handler,
@@ -333,6 +336,8 @@ use utoipa::{
         DefaultAgentResponse,
         SetDefaultAgentRequest,
         AttachmentLimitResponse,
+        CurrencyResponse,
+        SetCurrencyRequest,
         SetAttachmentLimitRequest,
         AttachmentResponse,
         UploadAttachmentRequest,
@@ -869,6 +874,8 @@ mod tests {
         assert!(paths["/api/v1/cards/{card_id}"]["delete"].is_object());
         assert!(paths["/api/v1/organization/attachment-limit"]["get"].is_object());
         assert!(paths["/api/v1/organization/attachment-limit"]["put"].is_object());
+        assert!(paths["/api/v1/organization/currency"]["get"].is_object());
+        assert!(paths["/api/v1/organization/currency"]["put"].is_object());
         let schemas = &spec["components"]["schemas"];
         for field in ["id", "name", "media_type", "size_bytes", "created_at"] {
             assert!(

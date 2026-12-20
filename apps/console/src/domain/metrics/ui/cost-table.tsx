@@ -7,6 +7,8 @@ import {
 	formatTokens,
 } from '#/domain/dashboard/format'
 import type { CostRow, Figures } from '#/domain/metrics/rows'
+import { useMoney } from '#/domain/organization/hooks/use-money'
+import type { Money } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 export type CostColumn = 'runs' | 'tokens' | 'input' | 'output' | 'cost'
@@ -34,7 +36,12 @@ const HEADS: Record<CostColumn, string> = {
 
 const NUMERIC = 'figures px-2 text-right tabular-nums'
 
-function value(column: CostColumn, figures: Figures, runs?: number): string {
+function value(
+	column: CostColumn,
+	figures: Figures,
+	money: Money,
+	runs?: number,
+): string {
 	switch (column) {
 		case 'runs':
 			return runs === undefined ? '' : formatCount(runs)
@@ -45,7 +52,7 @@ function value(column: CostColumn, figures: Figures, runs?: number): string {
 		case 'output':
 			return formatTokens(figures.output_tokens)
 		case 'cost':
-			return formatCost(figures.cost_micros)
+			return formatCost(figures.cost_micros, money)
 	}
 }
 
@@ -116,6 +123,7 @@ export function CostTable({
 	total,
 	runs,
 }: Props) {
+	const money = useMoney()
 	const [open, setOpen] = useState<ReadonlySet<string>>(new Set())
 	const toggle = (key: string) =>
 		setOpen((current) => {
@@ -133,7 +141,7 @@ export function CostTable({
 					column === 'cost' && 'font-semibold',
 				)}
 			>
-				{value(column, row.figures, row.runs)}
+				{value(column, row.figures, money, row.runs)}
 			</td>
 		))
 	return (
@@ -220,7 +228,7 @@ export function CostTable({
 						</th>
 						{columns.map((column) => (
 							<td key={column} className={cn(NUMERIC, 'py-[13px]')}>
-								{value(column, total, runs)}
+								{value(column, total, money, runs)}
 							</td>
 						))}
 					</tr>

@@ -15,6 +15,7 @@ import {
 import { OverrideDialog } from '#/domain/audit/ui/override-dialog'
 import { Panel, PanelEmpty, Row, Rows, RowTitle } from '#/domain/audit/ui/rows'
 import { Sev } from '#/domain/audit/ui/sev'
+import { useMoney } from '#/domain/organization/hooks/use-money'
 import { CTL } from '#/domain/sources/ui/kit'
 
 interface AgentOption {
@@ -50,6 +51,7 @@ interface RowsProps {
 }
 
 function BudgetRows({ budgets, admin, onOverride }: RowsProps) {
+	const money = useMoney()
 	if (budgets.items.length === 0) {
 		return (
 			<PanelEmpty title="Aucun budget">
@@ -69,7 +71,7 @@ function BudgetRows({ budgets, admin, onOverride }: RowsProps) {
 					<Row key={budget.id}>
 						<RowTitle
 							title={label}
-							sub={`${formatCents(microsToCents(budget.spent_micros))} sur ${formatCents(budget.monthly_limit_cents)} ce mois · alerte à ${budget.alert_threshold_percent} %`}
+							sub={`${formatCents(microsToCents(budget.spent_micros), money)} sur ${formatCents(budget.monthly_limit_cents, money)} ce mois · alerte à ${budget.alert_threshold_percent} %`}
 						>
 							{overrides.length > 0 ? (
 								<ul className="m-0 mt-1 list-none p-0">
@@ -78,8 +80,8 @@ function BudgetRows({ budgets, admin, onOverride }: RowsProps) {
 											key={override.id}
 											className="text-xs leading-[1.4] text-muted-foreground"
 										>
-											Dérogation de +{formatCents(override.extra_cents)} :{' '}
-											{override.reason} · par {override.granted_by} · jusqu'au{' '}
+											Dérogation de +{formatCents(override.extra_cents, money)}{' '}
+											: {override.reason} · par {override.granted_by} · jusqu'au{' '}
 											{dateOf(override.expires_at)}
 										</li>
 									))}
@@ -143,6 +145,7 @@ function BudgetEditor({
 	onCancel,
 	onSubmit,
 }: EditorProps) {
+	const money = useMoney()
 	const [drafts, setDrafts] = useState<BudgetDraft[]>([...initial])
 	const [invalid, setInvalid] = useState<string | null>(null)
 	const hasOrganization = drafts.some((draft) => draft.agentId === null)
@@ -182,10 +185,10 @@ function BudgetEditor({
 							{draft.label}
 						</span>
 						<label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-							Limite ($)
+							Limite ({money.currency})
 							<input
 								inputMode="decimal"
-								aria-label={`Limite mensuelle en dollars : ${draft.label}`}
+								aria-label={`Limite mensuelle (${money.currency}) : ${draft.label}`}
 								value={draft.limit}
 								onChange={(e) => change(index, { limit: e.target.value })}
 								className={`${CTL} w-24`}
@@ -259,6 +262,7 @@ export function BudgetsList({
 	grantError,
 	onGrant,
 }: Props) {
+	const money = useMoney()
 	const [editing, setEditing] = useState(false)
 	const [overriding, setOverriding] = useState<Schemas.BudgetResponse | null>(
 		null,
@@ -280,18 +284,18 @@ export function BudgetsList({
 			<p className="mb-2 text-xs text-muted-foreground">
 				<span>Réservé en cours</span> :{' '}
 				<b className="figures font-medium text-foreground">
-					{formatCents(microsToCents(budgets.reserved_micros))}
+					{formatCents(microsToCents(budgets.reserved_micros), money)}
 				</b>
 			</p>
 			<Panel>
 				{editing ? (
 					<BudgetEditor
-						initial={draftsOf(budgets.items)}
+						initial={draftsOf(budgets.items, money)}
 						agents={agents}
 						saving={saving}
 						onCancel={() => setEditing(false)}
 						onSubmit={(drafts) => {
-							const result = saveRequestOf(drafts)
+							const result = saveRequestOf(drafts, money)
 							if (!result.ok) return result.reason
 							onSave(result.request, () => setEditing(false))
 							return null
