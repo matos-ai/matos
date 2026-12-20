@@ -41,6 +41,14 @@ app.kubernetes.io/part-of: matos
 {{- printf "%s:%s" $repo (default .root.Chart.AppVersion .values.image.tag) -}}
 {{- end -}}
 
+{{- define "matos.harnessImage" -}}
+{{- if .override -}}
+{{- .override -}}
+{{- else -}}
+{{- printf "%s-%s:%s" .root.Values.image.prefix .component (default .root.Chart.AppVersion .root.Values.executor.image.tag) -}}
+{{- end -}}
+{{- end -}}
+
 {{- define "matos.secretEnv" -}}
 {{- $root := .root -}}
 {{- range .keys }}

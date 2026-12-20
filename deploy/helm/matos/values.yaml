@@ -296,11 +296,11 @@ executor:
     repository: ""
     # -- Defaults to .Chart.AppVersion.
     tag: ""
-  # -- Full image reference of the Codex executor (value of EXECUTOR_CODEX_IMAGE). Codex executions fail to start while empty.
+  # -- Full image reference of the Codex executor (EXECUTOR_CODEX_IMAGE). Empty uses <image.prefix>-executor-codex with the executor tag.
   codexImage: ""
-  # -- Full image reference of the Antigravity executor (value of EXECUTOR_ANTIGRAVITY_IMAGE). Antigravity executions fail to start while empty.
+  # -- Full image reference of the Antigravity executor (EXECUTOR_ANTIGRAVITY_IMAGE). Empty uses <image.prefix>-executor-antigravity with the executor tag.
   antigravityImage: ""
-  # -- Full image reference of the Mistral Vibe executor (value of EXECUTOR_MISTRAL_VIBE_IMAGE). Mistral Vibe executions fail to start while empty.
+  # -- Full image reference of the Mistral Vibe executor (EXECUTOR_MISTRAL_VIBE_IMAGE). Empty uses <image.prefix>-executor-mistral-vibe with the executor tag.
   mistralVibeImage: ""
   # -- Value of EXECUTOR_MAX_TURNS (--max-turns of Claude Code).
   maxTurns: 50
