@@ -1,6 +1,9 @@
 use chrono::{DateTime, Utc};
 use matos_common::AgentId;
-use matos_core::domain::crew::{AgentRevision, CrewAgent};
+use matos_core::domain::{
+    agent_template::AgentTemplate,
+    crew::{AgentRevision, CrewAgent},
+};
 use serde::Serialize;
 use serde_json::Value;
 use utoipa::ToSchema;
@@ -104,6 +107,47 @@ impl From<AgentRevision> for TeamAgentRevisionResponse {
             changed: revision.changed,
             author: revision.author,
             created_at: revision.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TeamAgentTemplateResponse {
+    /// Kebab-case, unique in the catalog.
+    pub slug: String,
+    pub name: String,
+    pub role: String,
+    pub description: String,
+    /// The system prompt the new agent starts with.
+    pub instructions: String,
+    /// Slugs of skills to enable when the organization's catalog has them.
+    pub skills: Vec<String>,
+    /// A model a harness serves; the harness follows from it.
+    pub suggested_model: String,
+    /// 0 to 360.
+    pub hue: i16,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct TeamAgentTemplateListResponse {
+    pub items: Vec<TeamAgentTemplateResponse>,
+}
+
+impl From<AgentTemplate> for TeamAgentTemplateResponse {
+    fn from(template: AgentTemplate) -> Self {
+        Self {
+            slug: template.slug.as_str().to_owned(),
+            name: template.name,
+            role: template.role,
+            description: template.description,
+            instructions: template.instructions,
+            skills: template
+                .skills
+                .iter()
+                .map(|skill| skill.as_str().to_owned())
+                .collect(),
+            suggested_model: template.suggested_model,
+            hue: template.hue.get(),
         }
     }
 }

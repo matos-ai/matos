@@ -101,3 +101,12 @@ export function useRestoreTeamAgentRevision() {
 		onSuccess: () => invalidatePath(client, '/api/v1/team/agents'),
 	})
 }
+
+export function useAgentTemplates(enabled = true) {
+	const accessToken = useAccessToken()
+	return useQuery({
+		...tanstackApi.get('/api/v1/team/agent-templates').queryOptions,
+		enabled: Boolean(accessToken) && enabled,
+		staleTime: Number.POSITIVE_INFINITY,
+	})
+}

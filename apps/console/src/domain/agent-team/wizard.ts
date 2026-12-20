@@ -20,6 +20,7 @@ export interface WizardState {
 	skills: ReadonlyArray<string>
 	connectors: ReadonlyArray<string>
 	repositories: ReadonlyArray<string>
+	hue?: number
 }
 
 export const WIZARD_LAST_STEP = 4
@@ -68,7 +69,7 @@ export function buildCreateRequest(
 		role: w.role,
 		description: w.title.trim(),
 		model: w.model,
-		hue: hueOf(name),
+		hue: w.hue ?? hueOf(name),
 		reports_to: w.reports === DIRECTION ? null : w.reports,
 		connector_grants: w.connectors.filter((c) => grantable.includes(c)),
 		...(w.repositories.length

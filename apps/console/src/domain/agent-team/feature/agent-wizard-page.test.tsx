@@ -5,6 +5,7 @@ import { renderAtPath } from '#/components/layout/test-router'
 import { AgentWizardPage } from '#/domain/agent-team/feature/agent-wizard-page'
 import { skill } from '#/domain/skills/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
+import { TEMPLATES } from '#/test-utils/agent-templates'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
 import {
 	HARNESS_ROUTES,
@@ -399,5 +400,98 @@ describe('agent wizard', () => {
 			connector_grants: [],
 			reports_to: null,
 		})
+	})
+
+	it('prefills the wizard from a template and creates the agent without any grant', async () => {
+		const user = userEvent.setup()
+		const created = teamAgent('a-audit', 'Audit des tests', {
+			slug: 'audit-des-tests',
+		})
+		const fetchMock = mockApi({
+			...CONNECTORS,
+			'GET /api/v1/skills': {
+				items: [skill('gherkin'), skill('humanizer')],
+			},
+			'GET /api/v1/me/providers': { providers: [personalKey('anthropic')] },
+			'GET /api/v1/team/agent-templates': TEMPLATES,
+			'GET /api/v1/team/agents': { items: TEAM },
+			'POST /api/v1/team/agents': { status: 201, body: created },
+			'PATCH /api/v1/team/agents/a-audit': created,
+		})
+		await renderAtPath(
+			withQueryClient(<AgentWizardPage templateSlug="audit-tests" />),
+			'/agents/nouveau?gabarit=audit-tests',
+			EXTRA,
+		)
+		expect(
+			await screen.findByText(
+				/Prérempli depuis le gabarit « Audit des tests »/,
+			),
+		).toBeTruthy()
+		const name = screen.getByLabelText("Nom de l'agent") as HTMLInputElement
+		expect(name.value).toBe('Audit des tests')
+		await user.clear(name)
+		await user.type(name, 'Vérif')
+		await user.click(next())
+		expect(
+			(await screen.findByRole('button', { name: 'Claude Code' })).getAttribute(
+				'aria-pressed',
+			),
+		).toBe('true')
+		await user.click(next())
+		await user.click(next())
+
+		expect(
+			(screen.getByLabelText(/Instructions de départ/) as HTMLTextAreaElement)
+				.value,
+		).toBe("Tu es l'agent d'audit des tests de l'équipe.")
+		expect((screen.getByLabelText('Titre') as HTMLInputElement).value).toBe(
+			'Repère les tests manquants.',
+		)
+		expect(
+			(screen.getByRole('checkbox', { name: 'gherkin' }) as HTMLInputElement)
+				.checked,
+		).toBe(true)
+		expect(screen.queryByRole('checkbox', { name: 'tests-rust' })).toBeNull()
+		expect(
+			(screen.getByRole('checkbox', { name: 'Chatwoot' }) as HTMLInputElement)
+				.checked,
+		).toBe(false)
+		await user.click(next())
+		expect(screen.getByText('Aucun (accès refusé)')).toBeTruthy()
+		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
+
+		await waitFor(() => expect(agentPosts(fetchMock)).toHaveLength(1))
+		const [post] = agentPosts(fetchMock)
+		expect(post?.body).toMatchObject({
+			slug: 'verif',
+			name: 'Vérif',
+			role: 'Ingénieur',
+			description: 'Repère les tests manquants.',
+			model: 'claude-sonnet-5-5',
+			hue: 150,
+			instructions: "Tu es l'agent d'audit des tests de l'équipe.",
+			connector_grants: [],
+		})
+		expect(post?.body).not.toHaveProperty('repository_grants')
+		await waitFor(() => expect(calls(fetchMock, 'PATCH')).toHaveLength(1))
+		expect(calls(fetchMock, 'PATCH')[0]?.body.skills).toEqual(['gherkin'])
+	}, 40000)
+
+	it('says when the template does not exist and starts empty', async () => {
+		mockApi({
+			...HARNESS_ROUTES,
+			'GET /api/v1/team/agent-templates': TEMPLATES,
+			'GET /api/v1/team/agents': { items: [] },
+		})
+		await renderAtPath(
+			withQueryClient(<AgentWizardPage templateSlug="inconnu" />),
+			'/agents/nouveau?gabarit=inconnu',
+			EXTRA,
+		)
+		expect(await screen.findByText(/Ce gabarit est introuvable/)).toBeTruthy()
+		expect(
+			(screen.getByLabelText("Nom de l'agent") as HTMLInputElement).value,
+		).toBe('')
 	})
 })

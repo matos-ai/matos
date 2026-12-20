@@ -991,6 +991,17 @@ export namespace Schemas {
   export type TeamAgentListResponse = { items: Array<TeamAgentResponse> };
   export type TeamAgentRevisionResponse = { author: string; changed: string; created_at: string; revision: number };
   export type TeamAgentRevisionListResponse = { items: Array<TeamAgentRevisionResponse> };
+  export type TeamAgentTemplateResponse = {
+    description: string;
+    hue: number;
+    instructions: string;
+    name: string;
+    role: string;
+    skills: Array<string>;
+    slug: string;
+    suggested_model: string;
+  };
+  export type TeamAgentTemplateListResponse = { items: Array<TeamAgentTemplateResponse> };
   export type TestKeyResponse = { error?: (string | null) | undefined; models: Array<ModelResponse>; ok: boolean };
   export type TestMcpConnectorResponse = { tools: Array<McpToolResponse> };
   export type TranscriptionResponse = { model: string; text: string };
@@ -2993,6 +3004,17 @@ export namespace Endpoints {
       429: Schemas.ApiErrorResponse;
     };
   };
+  export type get_ListTeamAgentTemplates = {
+    method: "GET";
+    path: "/api/v1/team/agent-templates";
+    requestFormat: "json";
+    parameters: never;
+    responses: {
+      200: Schemas.TeamAgentTemplateListResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_ListTeamAgents = {
     method: "GET";
     path: "/api/v1/team/agents";
@@ -3232,6 +3254,7 @@ export type EndpointByMethod = {
     "/api/v1/sources": Endpoints.get_ListSources;
     "/api/v1/sources/{source_id}": Endpoints.get_GetSource;
     "/api/v1/sources/{source_id}/events": Endpoints.get_ListSourceEvents;
+    "/api/v1/team/agent-templates": Endpoints.get_ListTeamAgentTemplates;
     "/api/v1/team/agents": Endpoints.get_ListTeamAgents;
     "/api/v1/team/agents/{agent_id}": Endpoints.get_GetTeamAgent;
     "/api/v1/team/agents/{agent_id}/identity": Endpoints.get_GetTeamAgentIdentity;

@@ -149,7 +149,8 @@ use matos_handlers_team::{
     create_agent::CreateTeamAgentRequest,
     response::{
         TeamAgentListResponse, TeamAgentResponse, TeamAgentRevisionListResponse,
-        TeamAgentRevisionResponse, TeamAgentStatusDto,
+        TeamAgentRevisionResponse, TeamAgentStatusDto, TeamAgentTemplateListResponse,
+        TeamAgentTemplateResponse,
     },
     update_agent::UpdateTeamAgentRequest,
 };
@@ -210,6 +211,7 @@ use utoipa::{
         clients::get_project::handler,
         clients::update_project::handler,
         team::list_agents::handler,
+        team::list_agent_templates::handler,
         team::create_agent::handler,
         team::get_agent::handler,
         team::update_agent::handler,
@@ -422,6 +424,8 @@ use utoipa::{
         TeamAgentRevisionListResponse,
         TeamAgentIdentityResponse,
         TeamAgentIdentityStatusDto,
+        TeamAgentTemplateResponse,
+        TeamAgentTemplateListResponse,
         SkillResponse,
         SkillListResponse,
         CreateSkillRequest,
@@ -891,6 +895,7 @@ mod tests {
         let paths = &spec["paths"];
         assert!(paths["/api/v1/team/agents"]["get"].is_object());
         assert!(paths["/api/v1/team/agents"]["post"].is_object());
+        assert!(paths["/api/v1/team/agent-templates"]["get"].is_object());
         assert!(paths["/api/v1/team/agents/{agent_id}"]["get"].is_object());
         assert!(paths["/api/v1/team/agents/{agent_id}"]["patch"].is_object());
         assert!(paths["/api/v1/team/agents/{agent_id}"]["delete"].is_null());
