@@ -30,6 +30,14 @@ pub struct RegistryArgs {
     pub npm_base: String,
 
     #[arg(
+        id = "egress_rustup_base",
+        long = "egress-rustup-base",
+        env = "EGRESS_RUSTUP_BASE",
+        default_value = "https://static.rust-lang.org"
+    )]
+    pub rustup_base: String,
+
+    #[arg(
         id = "egress_public_base",
         long = "egress-public-base",
         env = "EGRESS_PUBLIC_BASE"
@@ -112,6 +120,7 @@ mod tests {
             "https://static.crates.io/crates"
         );
         assert_eq!(args.registries.npm_base, "https://registry.npmjs.org");
+        assert_eq!(args.registries.rustup_base, "https://static.rust-lang.org");
         assert_eq!(args.registries.public_base, None);
         let args = Args::parse_from([
             "bin",

@@ -101,7 +101,7 @@ const CONFIG_INVALID_NOTE: &str =
     "Le fichier .matos.toml du dépôt est invalide : les règles par défaut ont été appliquées.";
 const LINT_EXCERPT_MAX_CHARS: usize = 2_000;
 const COMPANION_NOTE_MAX_CHARS: usize = 1_000;
-const CHANGE_CHECKS: &str = "- When the repository has a Rust (`Cargo.toml`) or Node (`package.json`) toolchain and it is installed, build the project and run its tests before you finish, and fix what you broke. Repositories the project depends on by a relative path may sit next to the checkout: they are read-only, never edit them. Leave no build output (`target`, `node_modules`) in the repository's changes. In your summary and in the description you write to the contribution file, give the command you ran for the build and for the tests and whether each passed or failed; if you could not run them, say why.\n";
+const CHANGE_CHECKS: &str = "- When the repository has a Rust (`Cargo.toml`) or Node (`package.json`) toolchain and it is installed, build the project and run its tests before you finish, and fix what you broke. Repositories the project depends on by a relative path may sit next to the checkout: they are read-only, never edit them. A path dependency that is absolute, or that leaves the checkout for a repository that is not there, is missing on purpose: do not create, vendor or rewrite it to make the build pass, and say in your summary that it was not available. Leave no build output (`target`, `node_modules`) in the repository's changes. In your summary and in the description you write to the contribution file, give the command you ran for the build and for the tests and whether each passed or failed; if you could not run them, say why.\n";
 const AUDIT_CHECKS: &str = "- When the repository has a Rust (`Cargo.toml`) or Node (`package.json`) toolchain and it is installed, you may build the project and run its tests to support your analysis, provided the commands leave the repository as it is. Repositories the project depends on by a relative path may sit next to the checkout: they are read-only. In the report and in your summary, give the command you ran and whether it passed or failed.\n";
 
 pub enum Executor<T, H> {
@@ -420,6 +420,7 @@ struct Extras {
     incomplete: Option<String>,
     issue_context: Option<IssueContextState>,
     triage: Option<Triage>,
+    check_notes: Vec<String>,
 }
 
 impl Extras {
@@ -446,6 +447,17 @@ impl Extras {
             issue_context: carried_issue_context(output),
             ..Self::default()
         }
+    }
+}
+
+impl Progress {
+    fn accept(&mut self, line: &TaskLine) {
+        if let TaskLine::Matos(marker) = line
+            && let Some(note) = check_note(marker)
+        {
+            self.extras.check_notes.push(note);
+        }
+        self.reader.accept(line);
     }
 }
 
@@ -1606,7 +1618,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                         break Ok(Followed::Cancelled(reason));
                     }
                 }
-                Some(line) = lines.recv() => progress.reader.accept(&line),
+                Some(line) = lines.recv() => progress.accept(&line),
                 _ = events_tick.tick() => self.flush_events(context, progress).await,
                 _ = deltas_tick.tick() => self.flush_deltas(context, progress).await,
                 _ = tick.tick() => {
@@ -1616,7 +1628,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             }
         };
         while let Ok(line) = lines.try_recv() {
-            progress.reader.accept(&line);
+            progress.accept(&line);
         }
         self.flush_events(context, progress).await;
         self.flush_checkpoints(context, progress).await;
@@ -1799,7 +1811,14 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                     "{}{}{}",
                     prepared.redactor.apply(&contribution.body).trim_end(),
                     incomplete_section(progress.extras.incomplete.as_deref()),
-                    quality_section(&quality)
+                    quality_section(
+                        &quality,
+                        if target.primary {
+                            &progress.extras.check_notes
+                        } else {
+                            &[]
+                        }
+                    )
                 )),
                 source,
             });
@@ -2682,16 +2701,43 @@ fn quality_of(guard: &LeakGuard, reported: Option<Quality>) -> Quality {
     quality
 }
 
-fn quality_section(quality: &Quality) -> String {
+fn check_note(marker: &TaskMarker) -> Option<String> {
+    match marker {
+        TaskMarker::Toolchain {
+            channel,
+            installed: true,
+            ..
+        } => Some(format!("Toolchain: {channel} installed")),
+        TaskMarker::Toolchain {
+            channel,
+            installed: false,
+            reason,
+        } => Some(format!(
+            "Toolchain: {channel} not installed ({})",
+            reason.as_deref().unwrap_or("no reason given")
+        )),
+        TaskMarker::PathDependencies { missing } if !missing.is_empty() => Some(format!(
+            "Build: path dependencies not available: {}",
+            missing.join(", ")
+        )),
+        _ => None,
+    }
+}
+
+fn quality_section(quality: &Quality, notes: &[String]) -> String {
+    let notes = notes
+        .iter()
+        .map(|note| format!("\n\n{note}"))
+        .collect::<String>();
     match (quality.lint, quality.excerpt.as_deref()) {
-        (QualityStatus::Passed, _) => "\n\n## Checks\n\nLint: passed".to_owned(),
+        (QualityStatus::Passed, _) => format!("\n\n## Checks\n\nLint: passed{notes}"),
         (QualityStatus::Failed, Some(excerpt)) => format!(
-            "\n\n## Checks\n\nLint: failed\n\n```\n{}\n```",
+            "\n\n## Checks\n\nLint: failed{notes}\n\n```\n{}\n```",
             excerpt.replace("```", "'''")
         ),
-        (QualityStatus::Failed, None) => "\n\n## Checks\n\nLint: failed".to_owned(),
+        (QualityStatus::Failed, None) => format!("\n\n## Checks\n\nLint: failed{notes}"),
         (QualityStatus::NotRun, _) => {
-            "\n\n## Checks\n\nLint: not run, the toolchain is not available".to_owned()
+            format!("\n\n## Checks\n\nLint: not run, the toolchain is not available{notes}")
         }
     }
 }
@@ -3819,5 +3865,54 @@ mod tests {
             "the card no longer exists".into()
         )));
         assert!(!is_infrastructure(&CoreError::NotFound));
+    }
+
+    #[test]
+    fn the_toolchain_and_path_markers_reach_the_checks_section() {
+        let notes: Vec<String> = [
+            TaskMarker::Toolchain {
+                channel: "1.99.0".into(),
+                installed: true,
+                reason: None,
+            },
+            TaskMarker::Toolchain {
+                channel: "nightly".into(),
+                installed: false,
+                reason: Some("offline".into()),
+            },
+            TaskMarker::PathDependencies {
+                missing: vec!["/opt/x".into(), "../y".into()],
+            },
+            TaskMarker::PathDependencies { missing: vec![] },
+            TaskMarker::NoChanges,
+        ]
+        .iter()
+        .filter_map(check_note)
+        .collect();
+        let quality = Quality {
+            lint: QualityStatus::Passed,
+            excerpt: None,
+        };
+        assert_eq!(
+            quality_section(&quality, &notes),
+            "\n\n## Checks\n\nLint: passed\n\nToolchain: 1.99.0 installed\n\nToolchain: nightly not installed (offline)\n\nBuild: path dependencies not available: /opt/x, ../y"
+        );
+        assert_eq!(
+            quality_section(&quality, &[]),
+            "\n\n## Checks\n\nLint: passed"
+        );
+        let failed = Quality {
+            lint: QualityStatus::Failed,
+            excerpt: Some("boom".into()),
+        };
+        assert_eq!(
+            quality_section(&failed, &notes[..1]),
+            "\n\n## Checks\n\nLint: failed\n\nToolchain: 1.99.0 installed\n\n```\nboom\n```"
+        );
+    }
+
+    #[test]
+    fn the_change_prompt_tells_the_agent_not_to_fix_missing_path_dependencies() {
+        assert!(CHANGE_CHECKS.contains("missing on purpose"));
     }
 }

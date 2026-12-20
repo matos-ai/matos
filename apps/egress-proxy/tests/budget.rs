@@ -220,7 +220,8 @@ async fn world(limit_cents: i64) -> Option<World> {
             registries: RegistryConfig {
                 crates_index_base: unused.clone(),
                 crates_static_base: unused.clone(),
-                npm_base: unused,
+                npm_base: unused.clone(),
+                rustup_base: unused,
                 public_base: None,
             },
             attachments_base: None,

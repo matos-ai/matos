@@ -606,6 +606,16 @@ pub enum TaskMarker {
         #[serde(default)]
         repository: Option<String>,
     },
+    Toolchain {
+        channel: String,
+        installed: bool,
+        #[serde(default)]
+        reason: Option<String>,
+    },
+    PathDependencies {
+        #[serde(default)]
+        missing: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -995,6 +1005,27 @@ mod tests {
                 lint: QualityStatus::Passed,
                 excerpt: None,
                 repository: Some("acme/sdk".into())
+            }
+        );
+        let toolchain: TaskMarker = serde_json::from_str(
+            r#"{"event":"toolchain","channel":"1.99.0","installed":false,"reason":"offline"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            toolchain,
+            TaskMarker::Toolchain {
+                channel: "1.99.0".into(),
+                installed: false,
+                reason: Some("offline".into())
+            }
+        );
+        let paths: TaskMarker =
+            serde_json::from_str(r#"{"event":"path_dependencies","missing":["/opt/x","../y"]}"#)
+                .unwrap();
+        assert_eq!(
+            paths,
+            TaskMarker::PathDependencies {
+                missing: vec!["/opt/x".into(), "../y".into()]
             }
         );
     }

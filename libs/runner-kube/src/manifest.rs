@@ -107,6 +107,7 @@ fn environment(config: &KubeRunnerConfig, spec: &TaskSpec, secret: &str) -> Vec<
         ),
         plain("GIT_REMOTE_BASE", format!("{proxy}/git")),
         plain("CARGO_REGISTRY_INDEX", format!("{proxy}/crates-index/")),
+        plain("RUSTUP_DIST_SERVER", format!("{proxy}/rustup")),
         plain("NPM_REGISTRY", format!("{proxy}/npm/")),
         plain("COMPANIONS", companion_lines(&spec.companions)),
         plain(
@@ -879,6 +880,7 @@ mod tests {
             format!("{proxy}/crates-index/")
         );
         assert_eq!(value("NPM_REGISTRY"), format!("{proxy}/npm/"));
+        assert_eq!(value("RUSTUP_DIST_SERVER"), format!("{proxy}/rustup"));
     }
 
     #[test]

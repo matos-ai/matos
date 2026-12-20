@@ -6,6 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/companions.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/repositories.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/attachments.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/checkpoint.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/toolchain.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 
 : "${GIT_REMOTE:?}" "${BASE_BRANCH:?}" "${BRANCH:?}" "${MODEL:?}" "${MAX_TURNS:?}" "${PROMPT:?}"
@@ -69,6 +70,8 @@ export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$COMPANION_WORKSPACE/.matos/target}"
 companions_clone
 write_registry_config
+toolchain_setup
+path_dependencies_report
 attachments_fetch
 
 write_codex_config() {
