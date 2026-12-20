@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, Sparkles } from 'lucide-react'
 import { useState } from 'react'
 import { PixelCrab } from '#/components/brand/pixel-crab'
 import { normalize } from '#/components/ui/combobox-model'
@@ -15,6 +15,7 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import { AUTO } from '#/domain/tasks/routing'
 import type { ModelGroup } from '#/domain/tasks/run-model'
 import { NoResult, Search } from '#/domain/tasks/ui/attach-menu'
 
@@ -34,6 +35,21 @@ interface Props {
 	models?: ReadonlyArray<ModelGroup>
 	runModel?: string
 	onRunModel?: (model: string) => void
+	/** Propose « Automatique » en tête : le Routeur choisit l'agent à l'envoi. */
+	auto?: boolean
+}
+
+const AUTO_LABEL = 'Automatique'
+
+function AutoIcon() {
+	return (
+		<span
+			aria-hidden="true"
+			className="grid size-5 shrink-0 place-items-center rounded-[6px] bg-tile text-muted-foreground"
+		>
+			<Sparkles className="size-3" />
+		</span>
+	)
 }
 
 /** Le choix de l'agent d'une tâche : un bouton avec son avatar et son nom, un menu avec recherche. */
@@ -44,9 +60,13 @@ export function AgentMenu({
 	models,
 	runModel = '',
 	onRunModel,
+	auto = false,
 }: Props) {
 	const [query, setQuery] = useState('')
 	const selected = agents.find((agent) => agent.id === value)
+	const automatic = auto && value === AUTO
+	const showsAuto =
+		auto && normalize(`${AUTO_LABEL} routeur`).includes(normalize(query))
 	const offersModels = models !== undefined && onRunModel !== undefined
 	const shown = agents.filter(
 		(agent) =>
@@ -58,12 +78,26 @@ export function AgentMenu({
 	return (
 		<DropdownMenu onOpenChange={() => setQuery('')}>
 			<DropdownMenuTrigger
-				aria-label={selected ? `Agent : ${selected.name}` : 'Choisir un agent'}
+				aria-label={
+					automatic
+						? `Agent : ${AUTO_LABEL}`
+						: selected
+							? `Agent : ${selected.name}`
+							: 'Choisir un agent'
+				}
 				className="squircle flex min-h-[34px] max-w-56 cursor-pointer items-center gap-1.5 rounded-[10px] pr-2.5 pl-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 			>
-				{selected ? <PixelCrab hue={selected.hue} /> : null}
+				{automatic ? (
+					<AutoIcon />
+				) : selected ? (
+					<PixelCrab hue={selected.hue} />
+				) : null}
 				<span className="truncate">
-					{selected ? selected.name : 'Choisir un agent'}
+					{automatic
+						? AUTO_LABEL
+						: selected
+							? selected.name
+							: 'Choisir un agent'}
 				</span>
 				<ChevronDown
 					aria-hidden="true"
@@ -78,6 +112,19 @@ export function AgentMenu({
 				<Search label="Rechercher un agent" value={query} onChange={setQuery} />
 				<div className="max-h-64 overflow-auto p-1">
 					<DropdownMenuRadioGroup value={value} onValueChange={onChange}>
+						{showsAuto ? (
+							<DropdownMenuRadioItem value={AUTO}>
+								<AutoIcon />
+								<span className="grid min-w-0">
+									<span className="truncate text-[13px] font-medium">
+										{AUTO_LABEL}
+									</span>
+									<span className="truncate text-xs text-muted-foreground">
+										Matos confie la tâche à l'agent qui convient
+									</span>
+								</span>
+							</DropdownMenuRadioItem>
+						) : null}
 						{shown.map((agent) => (
 							<DropdownMenuRadioItem key={agent.id} value={agent.id}>
 								<PixelCrab hue={agent.hue} />
@@ -94,7 +141,7 @@ export function AgentMenu({
 							</DropdownMenuRadioItem>
 						))}
 					</DropdownMenuRadioGroup>
-					{shown.length === 0 ? <NoResult /> : null}
+					{shown.length === 0 && !showsAuto ? <NoResult /> : null}
 				</div>
 				{offersModels ? (
 					<>

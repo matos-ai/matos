@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { Schemas } from '#/api/api.client'
 import { renderAtPath } from '#/components/layout/test-router'
 import { TaskPage } from '#/domain/tasks/feature/task-page'
 import { cancellingStore } from '#/domain/tasks/hooks/use-cancel-run'
@@ -932,5 +933,103 @@ describe('TaskPage live thread', () => {
 				fetchMock.mock.calls.some(([, init]) => init?.method === 'DELETE'),
 			).toBe(false)
 		})
+	})
+})
+
+describe('TaskPage routing', () => {
+	const routing: Schemas.RoutingResponse = {
+		agent_id: AGENT_SUB,
+		reason: 'La tâche porte sur le registre des sociétés',
+		fallback: null,
+		router_model: 'router-small',
+		cost_micros: 1100,
+		changed_to_agent_id: null,
+		changed_by: null,
+		changed_at: null,
+		created_at: new Date().toISOString(),
+	}
+	const routed = (extra: Partial<Schemas.RoutingResponse>) => ({
+		...BASE,
+		[`GET /api/v1/cards/${ROOT}`]: {
+			card: { ...root, assignee_agent_id: AGENT_SUB },
+			comments: [],
+			runs: [],
+			routing: { ...routing, ...extra },
+		},
+	})
+
+	it('shows who got the task and why', async () => {
+		mockApi(routed({}))
+		await open(ROOT)
+		const line = (await screen.findByText(/^Confié à/)).closest('p')
+		expect(line?.textContent).toContain(
+			'Confié à Registre : La tâche porte sur le registre des sociétés',
+		)
+		expect(
+			within(line as HTMLElement).getByRole('button', { name: 'Changer' }),
+		).toBeTruthy()
+	})
+
+	it('shows the fallback cause when the Généraliste got the task', async () => {
+		mockApi(
+			routed({ agent_id: AGENT_LEAD, reason: null, fallback: 'no_router' }),
+		)
+		await open(ROOT)
+		const line = (await screen.findByText(/^Confié à/)).closest('p')
+		expect(line?.textContent).toContain(
+			"aucun modèle n'est choisi pour le Routeur",
+		)
+	})
+
+	it('shows no routing line for a task assigned by hand', async () => {
+		mockApi(BASE)
+		await open(ROOT)
+		await screen.findByRole('heading', { level: 1 })
+		expect(screen.queryByText(/^Confié à/)).toBeNull()
+	})
+
+	it('Changer hands the task to the picked agent', async () => {
+		const fetchMock = mockApi({
+			...routed({}),
+			[`POST /api/v1/cards/${ROOT}/routing/change`]: {
+				routing: {
+					...routing,
+					changed_to_agent_id: AGENT_LEAD,
+					changed_by: 'user-1',
+					changed_at: new Date().toISOString(),
+				},
+				agent_run: null,
+			},
+		})
+		await open(ROOT)
+		const user = userEvent.setup()
+		await user.click(await screen.findByRole('button', { name: 'Changer' }))
+		expect(await screen.findByText('Confier à un autre agent')).toBeTruthy()
+		await user.click(
+			await screen.findByRole('menuitemradio', { name: /Veille légale/ }),
+		)
+		await waitFor(() =>
+			expect(
+				jsonBody(fetchMock, 'POST', `/api/v1/cards/${ROOT}/routing/change`),
+			).toEqual({ agent_id: AGENT_LEAD }),
+		)
+		expect(await screen.findByText(/^Confiée à Veille légale/)).toBeTruthy()
+	})
+
+	it('Changer reports a paused agent', async () => {
+		mockApi({
+			...routed({}),
+			[`POST /api/v1/cards/${ROOT}/routing/change`]: {
+				status: 422,
+				body: { code: 'agent_paused', message: 'agent_paused' },
+			},
+		})
+		await open(ROOT)
+		const user = userEvent.setup()
+		await user.click(await screen.findByRole('button', { name: 'Changer' }))
+		await user.click(
+			await screen.findByRole('menuitemradio', { name: /Veille légale/ }),
+		)
+		expect(await screen.findByText('Cet agent est en pause.')).toBeTruthy()
 	})
 })

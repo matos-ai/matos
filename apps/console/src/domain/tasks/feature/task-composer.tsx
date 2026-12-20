@@ -13,6 +13,7 @@ import {
 import { rememberHandoff } from '#/domain/tasks/handoff'
 import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { useCreateCard } from '#/domain/tasks/hooks/use-tasks'
+import { AUTO, initialChoice, usableSpecialists } from '#/domain/tasks/routing'
 import { MAX_EXTRA_REPOSITORIES } from '#/domain/tasks/run-agent'
 import { runModelGroups } from '#/domain/tasks/run-model'
 import { taskPathId } from '#/domain/tasks/task-ids'
@@ -73,31 +74,30 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 	const [repos, setRepos] = useState<string[]>([])
 	const [runModel, setRunModel] = useState<string | null>(null)
 
-	const specialized = agents.filter((a) => !a.generalist)
 	const generalist = agents.find((a) => a.generalist)
+	const routable = usableSpecialists(agents).length >= 2
 	const models = runModelGroups(
 		harnesses,
 		mine.isPending ? undefined : (mine.data?.providers ?? []),
 		org.isError ? 'forbidden' : org.data?.providers,
 	)
-	const chosenId =
-		picked ??
-		agentId ??
-		defaultAgent ??
-		(specialized.length === 1 ? specialized[0]?.id : undefined) ??
-		''
+	const chosenId = picked ?? initialChoice(agents, agentId, defaultAgent)
+	const automatic = chosenId === AUTO && routable
 	const agent = agents.find((a) => a.id === chosenId)
 	const grants =
 		agent && agent.connector_grants.length === 0 ? agent.repository_grants : []
 	const project = projects.find((p) => p.project.id === projectId)?.project
-	const ready = text.trim() !== '' && agent !== undefined && !files.pending
+	const ready =
+		text.trim() !== '' && (agent !== undefined || automatic) && !files.pending
 	const question = agent
 		? `Que veux-tu confier à ${agent.name} ?`
 		: 'Que veux-tu confier à ton équipe ?'
 
 	const send = () => {
 		const request = text.trim()
-		if (!ready || !agent || create.isPending) return
+		if (!ready || create.isPending) return
+		const assignee = automatic ? AUTO : agent?.id
+		if (!assignee) return
 		const [repository, ...extras] = grants.length > 1 ? repos : []
 		create.mutate(
 			{
@@ -105,7 +105,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 					title: titleOf(request),
 					description: request,
 					priority: 'normal',
-					assignee_agent_id: agent.id,
+					assignee_agent_id: assignee,
 					...(runModel ? { model: runModel } : {}),
 					project_id: projectId || null,
 					parent_id: null,
@@ -214,7 +214,8 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 				agent={
 					<AgentMenu
 						agents={agents}
-						value={chosenId}
+						value={automatic ? AUTO : chosenId}
+						auto={routable}
 						onChange={(id) => {
 							setPicked(id)
 							setRunModel(null)

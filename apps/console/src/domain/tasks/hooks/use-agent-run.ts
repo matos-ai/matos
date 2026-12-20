@@ -20,6 +20,14 @@ export function useInterruptCard() {
 	)
 }
 
+/** Remplace l'agent choisi par le routage : arrête son run et lance celui choisi. */
+export function useChangeCardAgent() {
+	return useMutation(
+		tanstackApi.mutation('post', '/api/v1/cards/{card_id}/routing/change')
+			.mutationOptions,
+	)
+}
+
 export function useRunPolling(runId: string | null, poll = true) {
 	const accessToken = useAccessToken()
 	return useQuery({

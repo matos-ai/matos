@@ -54,6 +54,7 @@ import {
 	takeHandoff,
 } from '#/domain/tasks/handoff'
 import {
+	useChangeCardAgent,
 	useInterruptCard,
 	useRefreshCard,
 	useRunCardAgent,
@@ -76,6 +77,7 @@ import {
 	useUpdateCard,
 } from '#/domain/tasks/hooks/use-tasks'
 import { childrenOf, toTask } from '#/domain/tasks/model'
+import { changeAgentError, routingLine } from '#/domain/tasks/routing'
 import {
 	canRunAgent,
 	describeRunError,
@@ -99,6 +101,7 @@ import {
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
 import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
+import { RoutingLine } from '#/domain/tasks/ui/routing-line'
 import { StatusPill } from '#/domain/tasks/ui/status-icon'
 import { useStickToBottom } from '#/domain/tasks/ui/stick-to-bottom'
 import { TaskDetails } from '#/domain/tasks/ui/task-details'
@@ -171,6 +174,7 @@ export function TaskPage({ pathId }: Props) {
 	const [confirmDelete, setConfirmDelete] = useState(false)
 	const interrupt = useInterruptCard()
 	const relaunch = useRunCardAgent()
+	const changeAgent = useChangeCardAgent()
 	const refresh = useRefreshCard()
 	const agentOf = useAgentOf()
 	const [message, notify] = useNotice()
@@ -322,6 +326,10 @@ export function TaskPage({ pathId }: Props) {
 		agentOf,
 	)
 	const usage = activeRuns?.find((r) => r.run.card_id === task.id)
+	const routing = detail.data.routing
+	const routed = routing
+		? routingLine(routing, (agentId) => agentOf(agentId).fullName)
+		: null
 
 	const send = (interrupt: boolean) => {
 		const body = draft.trim()
@@ -440,6 +448,19 @@ export function TaskPage({ pathId }: Props) {
 			},
 		)
 
+	const changeRoutedAgent = (agentId: string) =>
+		changeAgent.mutate(
+			{ path: { card_id: task.id }, body: { agent_id: agentId } },
+			{
+				onSuccess: (changed) => {
+					notify(`Confiée à ${agentOf(agentId).name}`)
+					adopt(changed.agent_run)
+					void refresh()
+				},
+				onError: (error) => notify(changeAgentError(error)),
+			},
+		)
+
 	const changeAssignee = (agentId: string | null) =>
 		update.mutate(
 			{
@@ -527,6 +548,16 @@ export function TaskPage({ pathId }: Props) {
 									</Link>
 									. Le résultat remonte à l'agent parent.
 								</Banner>
+							) : null}
+							{routed ? (
+								<RoutingLine
+									agentName={agentOf(routed.agentId).fullName}
+									detail={routed.detail}
+									agents={(team ?? []).filter((a) => !a.paused)}
+									currentId={task.agentId ?? routed.agentId}
+									pending={changeAgent.isPending}
+									onChange={changeRoutedAgent}
+								/>
 							) : null}
 							<Thread>
 								{task.note ? (

@@ -5,6 +5,7 @@ import { renderAtPath } from '#/components/layout/test-router'
 import { NewTaskPage } from '#/domain/tasks/feature/new-task-page'
 import {
 	AGENT_LEAD,
+	AGENT_SUB,
 	AGENTS_ROUTE,
 	agent,
 	card,
@@ -22,6 +23,13 @@ const BASE = {
 	'GET /api/v1/organization/default-agent': { agent_id: AGENT_LEAD },
 	'GET /api/v1/projects': { items: [] },
 	'POST /api/v1/cards': { status: 201, body: CREATED },
+}
+
+const ONE_AGENT = {
+	...BASE,
+	'GET /api/v1/team/agents': {
+		items: [agent(AGENT_LEAD, 'Veille légale (lead)')],
+	},
 }
 
 beforeEach(() => {
@@ -52,7 +60,7 @@ async function write(text: string) {
 
 describe('NewTaskPage', () => {
 	it('starts with the default agent of the organization', async () => {
-		mockApi(BASE)
+		mockApi(ONE_AGENT)
 		await render()
 		expect(
 			await screen.findByRole('heading', {
@@ -62,7 +70,7 @@ describe('NewTaskPage', () => {
 	})
 
 	it('sends the request to the agent, titled with its first six words', async () => {
-		const fetchMock = mockApi(BASE)
+		const fetchMock = mockApi(ONE_AGENT)
 		const { router } = await render()
 		await write('Donne moi les 3 derniers commits de chaque repository')
 		await waitFor(() =>
@@ -386,6 +394,88 @@ describe('NewTaskPage', () => {
 				},
 			)
 			expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
+		})
+	})
+
+	describe('Automatique', () => {
+		it('is the default from two usable specialized agents and sends auto', async () => {
+			const fetchMock = mockApi(BASE)
+			await render()
+			expect(
+				await screen.findByRole('button', { name: 'Agent : Automatique' }),
+			).toBeTruthy()
+			expect(
+				screen.getByRole('heading', {
+					name: 'Que veux-tu confier à ton équipe ?',
+				}),
+			).toBeTruthy()
+			await write('Réduis les allocations du parser Rust')
+			await waitFor(() =>
+				expect(
+					screen
+						.getByRole('button', { name: 'Envoyer' })
+						.hasAttribute('disabled'),
+				).toBe(false),
+			)
+			fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+			await waitFor(() =>
+				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
+					assignee_agent_id: 'auto',
+					description: 'Réduis les allocations du parser Rust',
+				}),
+			)
+		})
+
+		it('comes first in the agent menu and gives way to a picked agent', async () => {
+			const fetchMock = mockApi(BASE)
+			const user = userEvent.setup()
+			await render()
+			await user.click(
+				await screen.findByRole('button', { name: 'Agent : Automatique' }),
+			)
+			const items = await screen.findAllByRole('menuitemradio')
+			expect(items[0]?.textContent).toMatch(/^Automatique/)
+			await user.click(screen.getByRole('menuitemradio', { name: /Registre/ }))
+			await write('Auditer')
+			await waitFor(() =>
+				expect(
+					screen
+						.getByRole('button', { name: 'Envoyer à Registre' })
+						.hasAttribute('disabled'),
+				).toBe(false),
+			)
+			fireEvent.click(
+				screen.getByRole('button', { name: 'Envoyer à Registre' }),
+			)
+			await waitFor(() =>
+				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
+					assignee_agent_id: AGENT_SUB,
+				}),
+			)
+		})
+
+		it('is not offered with a single usable agent, a paused one aside', async () => {
+			mockApi({
+				...BASE,
+				'GET /api/v1/organization/default-agent': { agent_id: null },
+				'GET /api/v1/team/agents': {
+					items: [
+						agent(AGENT_LEAD, 'Veille légale (lead)'),
+						agent(AGENT_SUB, 'Registre', { paused: true }),
+					],
+				},
+			})
+			const user = userEvent.setup()
+			await render()
+			await user.click(
+				await screen.findByRole('button', {
+					name: 'Agent : Veille légale (lead)',
+				}),
+			)
+			await screen.findAllByRole('menuitemradio')
+			expect(
+				screen.queryByRole('menuitemradio', { name: /Automatique/ }),
+			).toBeNull()
 		})
 	})
 
