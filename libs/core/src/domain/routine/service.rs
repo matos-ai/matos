@@ -1,13 +1,13 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Duration, Utc};
 use matos_common::{
     AgentId, CardId, CoreError, OrganizationId, ProjectId, RoutineId, RoutineTriggerId, RunId,
 };
 use matos_events::routine::{RoutineRunCreated, RoutineRunSkipped};
 
 use super::{
-    IfMissed, IfOpen, IssuedTrigger, NAME_MAX_CHARS, PENDING_TIMEOUT, PROMPT_MAX_CHARS, Plan,
-    Routine, RoutineListing, RoutineRun, RoutineRunStatus, RoutineRunView, RoutineToken, RunOrigin,
-    Situation, Step, TitleTemplate, Trigger, TriggerKind, plan,
+    HOOKS_PER_MINUTE, IfMissed, IfOpen, IssuedTrigger, NAME_MAX_CHARS, PENDING_TIMEOUT,
+    PROMPT_MAX_CHARS, Plan, Routine, RoutineListing, RoutineRun, RoutineRunStatus, RoutineRunView,
+    RoutineToken, RunOrigin, Situation, Step, TitleTemplate, Trigger, TriggerKind, plan,
     ports::{RoutineRepository, RoutineRunRepository},
     schedule::{Schedule, ScheduleSpec, parse_timezone},
 };
@@ -569,9 +569,17 @@ where
         routine: Routine,
         trigger: Trigger,
         now: DateTime<Utc>,
-    ) -> Result<Triggered, CoreError> {
+    ) -> Result<Result<Triggered, RoutineHookRefusal>, CoreError> {
+        let recent = self
+            .runs
+            .count_webhook_since(trigger.id, now - Duration::minutes(1))
+            .await?;
+        if recent >= HOOKS_PER_MINUTE {
+            return Ok(Err(RoutineHookRefusal::RateLimited));
+        }
         self.advance(&routine, trigger, RunOrigin::Webhook, Some(now), now)
             .await
+            .map(Ok)
     }
 
     /// A manual launch: a passage now, whatever the policies say.
@@ -725,6 +733,12 @@ where
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum RoutineHookRefusal {
+    #[error("the trigger passed more than {HOOKS_PER_MINUTE} times in the last minute")]
+    RateLimited,
+}
+
 /// What a claimed trigger or a webhook call produced.
 #[derive(Debug, Clone)]
 pub enum Triggered {
@@ -857,7 +871,81 @@ pub fn slugify(name: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use matos_events::DomainEvent;
+
     use super::*;
+    use crate::domain::routine::{
+        ports::{MockRoutineRepository, MockRoutineRunRepository},
+        tests::routine,
+    };
+
+    #[derive(Default)]
+    struct RecordingEmitter(Arc<Mutex<Vec<String>>>);
+
+    impl EventEmitter for RecordingEmitter {
+        fn emit<Ev: DomainEvent>(&self, _event: &Ev) -> Result<(), CoreError> {
+            self.0.lock().unwrap().push(Ev::KIND.to_owned());
+            Ok(())
+        }
+    }
+
+    fn webhook(routine: &Routine) -> Trigger {
+        Trigger {
+            id: RoutineTriggerId::new(),
+            organization_id: routine.organization_id,
+            routine_id: routine.id,
+            enabled: true,
+            kind: TriggerKind::Webhook {
+                token_hash: TokenHash::of("token"),
+                token_hint: "oken".into(),
+            },
+            next_run_at: None,
+            created_at: Utc::now(),
+        }
+    }
+
+    #[tokio::test]
+    async fn a_webhook_over_its_rate_stores_nothing() {
+        let routine = routine(OrganizationId::new());
+        let trigger = webhook(&routine);
+        let mut runs = MockRoutineRunRepository::new();
+        runs.expect_count_webhook_since()
+            .returning(|_, _| Box::pin(async { Ok(HOOKS_PER_MINUTE) }));
+        runs.expect_insert().never();
+        runs.expect_queued().never();
+        let emitter = RecordingEmitter::default();
+        let refused = RoutineScheduler::new(MockRoutineRepository::new(), runs, &emitter)
+            .trigger(routine, trigger, Utc::now())
+            .await
+            .unwrap();
+        assert_eq!(refused.unwrap_err(), RoutineHookRefusal::RateLimited);
+        assert!(emitter.0.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_webhook_under_its_rate_proceeds() {
+        let routine = routine(OrganizationId::new());
+        let trigger = webhook(&routine);
+        let mut runs = MockRoutineRunRepository::new();
+        runs.expect_count_webhook_since()
+            .returning(|_, _| Box::pin(async { Ok(HOOKS_PER_MINUTE - 1) }));
+        runs.expect_queued()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(None) }));
+        runs.expect_previous_card_open()
+            .returning(|_| Box::pin(async { Ok(false) }));
+        runs.expect_insert()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(()) }));
+        let emitter = RecordingEmitter::default();
+        let triggered = RoutineScheduler::new(MockRoutineRepository::new(), runs, &emitter)
+            .trigger(routine, trigger, Utc::now())
+            .await
+            .unwrap();
+        assert!(matches!(triggered, Ok(Triggered::Run(_))));
+    }
 
     #[test]
     fn a_slug_drops_accents_and_punctuation() {
