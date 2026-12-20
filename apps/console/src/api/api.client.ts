@@ -819,6 +819,7 @@ export namespace Schemas {
     embeddings: ModelRefDto;
     executor?: (string | null) | undefined;
     extractor: ModelRefDto;
+    fallbacks?: (Record<string, Array<ModelRefDto>> | null) | undefined;
     integrator?: (null | ModelRefDto) | undefined;
     judge: ModelRefDto;
     reader?: (null | ModelRefDto) | undefined;
@@ -877,7 +878,7 @@ export namespace Schemas {
   export type ProjectDetailResponse = { cards: Array<ColumnCountResponse>; project: ProjectResponse };
   export type ProjectListItemResponse = { open_cards: number; project: ProjectResponse };
   export type ProjectListResponse = { items: Array<ProjectListItemResponse> };
-  export type RoutingStrategyDto = "priority" | "round_robin";
+  export type RoutingStrategyDto = "priority" | "round_robin" | "most_remaining" | "sticky";
   export type ProviderGroupResponse = { keys: Array<KeyResponse>; kind: ProviderKindDto; strategy: RoutingStrategyDto };
   export type ProviderListResponse = { providers: Array<ProviderGroupResponse> };
   export type PutGithubPersonalTokenRequest = { token: string };

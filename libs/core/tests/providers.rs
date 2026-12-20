@@ -126,6 +126,7 @@ fn assignments(chat: ModelRef) -> ModelAssignments {
         integrator: None,
         router: None,
         executor: Default::default(),
+        fallbacks: Default::default(),
     }
 }
 
@@ -876,6 +877,74 @@ async fn round_robin_rotates_with_the_last_use() {
     assert_eq!(first(&usecase).await, Some(a.id));
     let listed = usecase.list_providers(admin).await.unwrap();
     assert_eq!(listed[0].strategy, RoutingStrategy::RoundRobin);
+}
+
+#[tokio::test]
+async fn sticky_keeps_the_last_used_key_and_most_remaining_spreads_the_use() {
+    let Some(pool) = pool().await else { return };
+    let organization_id = organization(&pool).await;
+    let usecase = usecase(&pool);
+    let admin = subject(organization_id, true);
+    let mut ids = Vec::new();
+    for (label, secret) in [("a", "sk-ant-a-aaaa"), ("b", "sk-ant-b-bbbb")] {
+        let key = usecase
+            .add_provider_key(add(&admin, ProviderKind::Anthropic, label, 0, secret))
+            .await
+            .unwrap();
+        ids.push(key.id);
+    }
+    let first = |usecase: &MatosUseCase| {
+        let usecase = usecase.clone();
+        async move {
+            usecase
+                .model_target(organization_id, None, claude())
+                .await
+                .unwrap()
+                .access
+                .and_then(|access| access.key)
+        }
+    };
+    let (a, b) = (ids[0], ids[1]);
+    usecase
+        .mark_key_used(organization_id, b, Utc::now())
+        .await
+        .unwrap();
+    usecase
+        .mark_key_used(organization_id, a, Utc::now() - Duration::seconds(60))
+        .await
+        .unwrap();
+
+    for (strategy, expected) in [
+        (RoutingStrategy::Sticky, b),
+        (RoutingStrategy::MostRemaining, a),
+    ] {
+        usecase
+            .set_provider_routing(
+                admin.clone(),
+                KeyOwner::Organization,
+                ProviderKind::Anthropic,
+                strategy,
+            )
+            .await
+            .unwrap();
+        assert_eq!(first(&usecase).await, Some(expected), "{strategy:?}");
+        let listed = usecase.list_providers(admin.clone()).await.unwrap();
+        assert_eq!(listed[0].strategy, strategy);
+    }
+    usecase
+        .cool_down_key(organization_id, b, Utc::now() + Duration::minutes(5))
+        .await
+        .unwrap();
+    usecase
+        .set_provider_routing(
+            admin,
+            KeyOwner::Organization,
+            ProviderKind::Anthropic,
+            RoutingStrategy::Sticky,
+        )
+        .await
+        .unwrap();
+    assert_eq!(first(&usecase).await, Some(a));
 }
 
 #[tokio::test]

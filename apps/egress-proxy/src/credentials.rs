@@ -1,5 +1,6 @@
 use std::future::Future;
 
+use chrono::{DateTime, Utc};
 use matos_common::{OrganizationId, ProviderKeyId, RunId};
 use matos_core::{
     MatosUseCase,
@@ -36,6 +37,22 @@ pub trait Credentials: Send + Sync + 'static {
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
     ) -> impl Future<Output = Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError>> + Send;
+
+    /// Writes the pause of a key in the database, where every replica reads it.
+    fn pause_key(
+        &self,
+        organization_id: OrganizationId,
+        key: ProviderKeyId,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), CredentialsError>> + Send;
+
+    /// Records the key an executor run's step went out with.
+    fn record_key(
+        &self,
+        run_id: RunId,
+        organization_id: OrganizationId,
+        key: ProviderKeyId,
+    ) -> impl Future<Output = Result<(), CredentialsError>> + Send;
 
     /// An installation token over the run's repository; a read-only run gets
     /// one that can only read its contents.
@@ -96,6 +113,30 @@ impl Credentials for Live {
             .into_iter()
             .filter_map(|access| Some((access.key?, access.secret)))
             .collect())
+    }
+
+    async fn pause_key(
+        &self,
+        organization_id: OrganizationId,
+        key: ProviderKeyId,
+        until: DateTime<Utc>,
+    ) -> Result<(), CredentialsError> {
+        self.usecase
+            .cool_down_key(organization_id, key, until)
+            .await
+            .map_err(CredentialsError::from_display)
+    }
+
+    async fn record_key(
+        &self,
+        run_id: RunId,
+        organization_id: OrganizationId,
+        key: ProviderKeyId,
+    ) -> Result<(), CredentialsError> {
+        self.usecase
+            .record_executor_key(organization_id, run_id, key)
+            .await
+            .map_err(CredentialsError::from_display)
     }
 
     async fn github_token(

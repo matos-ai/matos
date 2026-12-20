@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use axum_extra::routing::TypedPath;
 use chrono::{DateTime, Utc};
 use matos_common::{CoreError, ProviderKeyId};
@@ -6,8 +8,8 @@ use matos_core::{
     domain::execution::ExecutorModel,
     domain::execution::harness::Harness,
     domain::provider::{
-        KeySummary, ModelAssignments, ModelRef, ProviderKind, RoutingStrategy, keys::ProviderGroup,
-        ports::CatalogModel,
+        AgentRole, KeySummary, ModelAssignments, ModelRef, ProviderKind, RoutingStrategy,
+        keys::ProviderGroup, ports::CatalogModel,
     },
     domain::user_provider::{UserProviderGroup, UserProviderPreference},
 };
@@ -113,12 +115,16 @@ pub struct UserProviderPreferencesPath {
 }
 
 /// How keys of equal priority are picked: `priority` keeps the order of the
-/// ids, `round_robin` takes the least recently used first.
+/// ids, `round_robin` takes the least recently used first, `most_remaining`
+/// the least recently used whatever the priority, `sticky` keeps the last
+/// key that answered until it fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
 pub enum RoutingStrategyDto {
     Priority,
     RoundRobin,
+    MostRemaining,
+    Sticky,
 }
 
 impl From<RoutingStrategy> for RoutingStrategyDto {
@@ -126,6 +132,8 @@ impl From<RoutingStrategy> for RoutingStrategyDto {
         match strategy {
             RoutingStrategy::Priority => Self::Priority,
             RoutingStrategy::RoundRobin => Self::RoundRobin,
+            RoutingStrategy::MostRemaining => Self::MostRemaining,
+            RoutingStrategy::Sticky => Self::Sticky,
         }
     }
 }
@@ -135,6 +143,8 @@ impl From<RoutingStrategyDto> for RoutingStrategy {
         match strategy {
             RoutingStrategyDto::Priority => Self::Priority,
             RoutingStrategyDto::RoundRobin => Self::RoundRobin,
+            RoutingStrategyDto::MostRemaining => Self::MostRemaining,
+            RoutingStrategyDto::Sticky => Self::Sticky,
         }
     }
 }
@@ -442,6 +452,12 @@ pub struct ModelAssignmentsDto {
     /// current value (or the default) is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub executor: Option<String>,
+    /// Per role name (extractor, judge, writer, captain, integrator), the
+    /// models to try in order when every key of the role's provider is paused
+    /// or failing. On a PUT, an absent key keeps the current chains and a
+    /// present one replaces them all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fallbacks: Option<BTreeMap<String, Vec<ModelRefDto>>>,
 }
 
 fn present_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
@@ -465,6 +481,18 @@ impl From<ModelAssignments> for ModelAssignmentsDto {
             integrator: Some(assignments.integrator.map(Into::into)),
             router: Some(assignments.router.map(Into::into)),
             executor: Some(assignments.executor.as_str().to_owned()),
+            fallbacks: Some(
+                assignments
+                    .fallbacks
+                    .into_iter()
+                    .map(|(role, chain)| {
+                        (
+                            role.as_str().to_owned(),
+                            chain.into_iter().map(Into::into).collect(),
+                        )
+                    })
+                    .collect(),
+            ),
         }
     }
 }
@@ -498,6 +526,19 @@ impl ModelAssignmentsDto {
             Some(chosen) => chosen.map(Into::into),
             None => current.and_then(|c| c.router.clone()),
         };
+        let fallbacks = match self.fallbacks {
+            Some(chains) => chains
+                .into_iter()
+                .map(|(name, chain)| {
+                    let role = AgentRole::ALL
+                        .into_iter()
+                        .find(|role| role.as_str() == name)
+                        .ok_or_else(|| CoreError::Invalid(format!("unknown role {name}")))?;
+                    Ok((role, chain.into_iter().map(Into::into).collect()))
+                })
+                .collect::<Result<_, CoreError>>()?,
+            None => current.map(|c| c.fallbacks.clone()).unwrap_or_default(),
+        };
         Ok(ModelAssignments {
             extractor: self.extractor.into(),
             judge: self.judge.into(),
@@ -509,6 +550,7 @@ impl ModelAssignmentsDto {
             integrator,
             router,
             executor,
+            fallbacks,
         })
     }
 }

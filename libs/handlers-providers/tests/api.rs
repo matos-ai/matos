@@ -342,6 +342,39 @@ async fn an_anthropic_transcriber_is_a_422() {
 }
 
 #[tokio::test]
+async fn a_fallback_chain_on_an_unknown_or_non_chat_role_is_a_422() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
+    let client = reqwest::Client::new();
+    client
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "api_key": SECRET }))
+        .send()
+        .await
+        .unwrap();
+    let chat = json!({ "provider": "anthropic", "model": "claude-haiku-5-5" });
+    let other = json!({ "provider": "mistral", "model": "mistral-small" });
+    let embeddings = json!({ "provider": "openai_compatible", "model": "bge-m3" });
+
+    let mut statuses = Vec::new();
+    for role in ["pilot", "embeddings"] {
+        let response = client
+            .put(format!("{admin}/api/v1/model-assignments"))
+            .json(&json!({
+                "extractor": chat, "judge": chat, "writer": chat, "embeddings": embeddings,
+                "fallbacks": { role: [other] },
+            }))
+            .send()
+            .await
+            .unwrap();
+        statuses.push(response.status());
+    }
+
+    assert_eq!(statuses, [422, 422]);
+}
+
+#[tokio::test]
 async fn a_reader_outside_mistral_is_a_422() {
     let Some(pool) = pool().await else { return };
     let organization = organization(&pool).await;
@@ -470,7 +503,7 @@ async fn a_key_is_patched_routed_and_deleted_by_an_admin_only() {
         .send()
         .await
         .unwrap();
-    let routing = client
+    let first_routing = client
         .put(format!("{admin}/api/v1/providers/anthropic/routing"))
         .json(&json!({ "strategy": "round_robin" }))
         .send()
@@ -478,7 +511,25 @@ async fn a_key_is_patched_routed_and_deleted_by_an_admin_only() {
         .unwrap();
     let bad_routing = client
         .put(format!("{admin}/api/v1/providers/anthropic/routing"))
-        .json(&json!({ "strategy": "sticky" }))
+        .json(&json!({ "strategy": "random" }))
+        .send()
+        .await
+        .unwrap();
+    let mut accepted = Vec::new();
+    for strategy in ["sticky", "most_remaining"] {
+        accepted.push(
+            client
+                .put(format!("{admin}/api/v1/providers/anthropic/routing"))
+                .json(&json!({ "strategy": strategy }))
+                .send()
+                .await
+                .unwrap()
+                .status(),
+        );
+    }
+    let routing = client
+        .put(format!("{admin}/api/v1/providers/anthropic/routing"))
+        .json(&json!({ "strategy": "round_robin" }))
         .send()
         .await
         .unwrap();
@@ -503,7 +554,9 @@ async fn a_key_is_patched_routed_and_deleted_by_an_admin_only() {
     assert_eq!(patched["enabled"], false);
     assert_eq!(out_of_range.status(), 422);
     assert_eq!(member_patch.status(), 403);
+    assert_eq!(first_routing.status(), 204);
     assert_eq!(routing.status(), 204);
+    assert_eq!(accepted, [204, 204]);
     assert!(bad_routing.status().is_client_error());
     assert_eq!(listed["providers"][0]["strategy"], "round_robin");
     assert_eq!(listed["providers"][0]["keys"][0]["label"], "backup");

@@ -201,7 +201,7 @@ async fn run<C: Credentials>(
         proxy.config.anthropic_base,
         forwarded_query(uri.query())
     );
-    let upstream = failover::send(proxy, run_id, keys, |key| {
+    let upstream = failover::send(proxy, run_id, grant.organization_id, keys, |key| {
         let mut upstream_headers = forward::copy_allowed(headers, &KEPT);
         let (name, value, required_beta) = match AnthropicAuth::of(key.expose()) {
             AnthropicAuth::OAuthToken => (

@@ -231,6 +231,52 @@ describe('OrganizationProvidersPage', () => {
 		])
 	})
 
+	it('offers the sticky and most-remaining strategies', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			'GET /api/v1/providers': ORG,
+			'PUT /api/v1/providers/anthropic/routing': {
+				status: 204,
+				body: undefined,
+			},
+		})
+		const select = await screen.findByLabelText('Stratégie Anthropic')
+		await user.selectOptions(select, 'sticky')
+		await user.selectOptions(select, 'most_remaining')
+		await vi.waitFor(() => expect(calls(fetchMock, 'PUT')).toHaveLength(2))
+		expect(calls(fetchMock, 'PUT').map((call) => call.body)).toEqual([
+			{ strategy: 'sticky' },
+			{ strategy: 'most_remaining' },
+		])
+	})
+
+	it('lets an admin pick a fallback model per chat role and saves the chain', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			'GET /api/v1/providers': ORG,
+			'GET /api/v1/model-assignments': ASSIGNMENTS,
+			'GET /api/v1/models': CATALOG,
+			'PUT /api/v1/model-assignments': ASSIGNMENTS,
+		})
+		const fallback = await screen.findByRole('combobox', {
+			name: 'Modèle de repli du rôle Rédacteur',
+		})
+		await within(fallback).findByRole('option', { name: 'claude-opus-5-5' })
+		expect(
+			screen.queryByRole('combobox', {
+				name: 'Modèle de repli du rôle Recherche',
+			}),
+		).toBeNull()
+		await user.selectOptions(fallback, 'anthropic|claude-opus-5-5')
+		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+		expect(
+			await screen.findByText('Modèles des rôles enregistrés'),
+		).toBeTruthy()
+		expect(calls(fetchMock, 'PUT')[0]?.body.fallbacks).toEqual({
+			writer: [{ provider: 'anthropic', model: 'claude-opus-5-5' }],
+		})
+	})
+
 	it('shows a refused save and lets the admin cancel', async () => {
 		const user = userEvent.setup()
 		await open({

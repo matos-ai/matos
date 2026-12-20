@@ -130,6 +130,13 @@ struct Fake {
     token_modes: Arc<Mutex<Vec<ExecutionMode>>>,
     reservation: Option<ReservationStatus>,
     reserved: Arc<Mutex<Vec<(RunId, i64)>>>,
+    cooldowns: Arc<Mutex<HashMap<ProviderKeyId, chrono::DateTime<Utc>>>>,
+    recorded: Arc<Mutex<Vec<(RunId, ProviderKeyId)>>>,
+}
+
+fn key_id(secret: &str) -> ProviderKeyId {
+    let digest = sha256(secret);
+    ProviderKeyId(uuid::Uuid::from_slice(&digest[..16]).unwrap())
 }
 
 impl Fake {
@@ -148,6 +155,8 @@ impl Fake {
             token_modes: Arc::default(),
             reservation: Some(ReservationStatus::Reserved),
             reserved: Arc::default(),
+            cooldowns: Arc::default(),
+            recorded: Arc::default(),
         }
     }
 }
@@ -176,14 +185,51 @@ impl Credentials for Fake {
             ProviderKind::Mistral => self.mistral_key.into_iter().collect(),
             _ => Vec::new(),
         };
-        Ok(keys
+        let now = Utc::now();
+        let cooldowns = self.cooldowns.lock().unwrap();
+        let paused = |key: &str| {
+            cooldowns
+                .get(&key_id(key))
+                .copied()
+                .filter(|until| *until > now)
+        };
+        let mut open: Vec<&str> = keys
+            .iter()
+            .copied()
+            .filter(|key| paused(key).is_none())
+            .collect();
+        if open.is_empty() {
+            open = keys
+                .iter()
+                .copied()
+                .min_by_key(|key| paused(key))
+                .into_iter()
+                .collect();
+        }
+        Ok(open
             .into_iter()
-            .map(|key| {
-                let digest = sha256(key);
-                let id = uuid::Uuid::from_slice(&digest[..16]).unwrap();
-                (ProviderKeyId(id), SecretToken::new(key))
-            })
+            .map(|key| (key_id(key), SecretToken::new(key)))
             .collect())
+    }
+
+    async fn pause_key(
+        &self,
+        _: OrganizationId,
+        key: ProviderKeyId,
+        until: chrono::DateTime<Utc>,
+    ) -> Result<(), CredentialsError> {
+        self.cooldowns.lock().unwrap().insert(key, until);
+        Ok(())
+    }
+
+    async fn record_key(
+        &self,
+        run_id: RunId,
+        _: OrganizationId,
+        key: ProviderKeyId,
+    ) -> Result<(), CredentialsError> {
+        self.recorded.lock().unwrap().push((run_id, key));
+        Ok(())
     }
 
     async fn github_token(
@@ -3174,6 +3220,80 @@ async fn a_paused_key_is_skipped_on_the_next_request() {
         .map(credential_of)
         .collect();
     assert_eq!(used, [ANTHROPIC_KEY, SECOND_KEY, SECOND_KEY]);
+}
+
+#[tokio::test]
+async fn spec_116_1_a_pause_is_written_to_the_database_and_a_second_instance_skips_the_key() {
+    let script: Script = Arc::new(HashMap::from([(
+        ANTHROPIC_KEY,
+        (StatusCode::TOO_MANY_REQUESTS, Some("30")),
+    )]));
+    let log = Log::default();
+    let upstream = serve(
+        Router::new()
+            .fallback(scripted)
+            .with_state((log.clone(), script)),
+    )
+    .await;
+    let first = two_keys();
+    let cooldowns = first.cooldowns.clone();
+    let mut second = two_keys();
+    second.cooldowns = cooldowns.clone();
+    let (github_url, github) = capturing_upstream().await;
+    let a = start(
+        first,
+        upstream.clone(),
+        github_url.clone(),
+        log.clone(),
+        github.clone(),
+    )
+    .await;
+    let b = start(second, upstream, github_url, log.clone(), github).await;
+
+    assert_eq!(a.messages("/v1/messages", TASK_TOKEN).await.status(), 200);
+    let until = cooldowns.lock().unwrap()[&key_id(ANTHROPIC_KEY)];
+    let rest = until - Utc::now();
+    assert!(
+        rest > chrono::Duration::seconds(20) && rest <= chrono::Duration::seconds(30),
+        "{rest}"
+    );
+    assert!(!cooldowns.lock().unwrap().contains_key(&key_id(SECOND_KEY)));
+
+    assert_eq!(b.messages("/v1/messages", TASK_TOKEN).await.status(), 200);
+    let used: Vec<String> = Harness::received(&log).iter().map(credential_of).collect();
+    assert_eq!(used, [ANTHROPIC_KEY, SECOND_KEY, SECOND_KEY]);
+}
+
+#[tokio::test]
+async fn spec_116_2_the_key_that_served_is_recorded_once_for_the_run() {
+    let fake = two_keys();
+    let recorded = fake.recorded.clone();
+    let run_id = grant().run_id;
+    let fake = Fake {
+        grants: HashMap::from([(sha256(TASK_TOKEN), TaskGrant { run_id, ..grant() })]),
+        ..fake
+    };
+    let h = scripted_harness(
+        &[(ANTHROPIC_KEY, StatusCode::TOO_MANY_REQUESTS, None)],
+        fake,
+    )
+    .await;
+    assert_eq!(h.messages("/v1/messages", TASK_TOKEN).await.status(), 200);
+    assert_eq!(h.messages("/v1/messages", TASK_TOKEN).await.status(), 200);
+    assert_eq!(*recorded.lock().unwrap(), [(run_id, key_id(SECOND_KEY))]);
+}
+
+#[tokio::test]
+async fn a_refused_response_records_no_key_for_the_step() {
+    let fake = Fake::with(grant());
+    let recorded = fake.recorded.clone();
+    let h = scripted_harness(
+        &[(ANTHROPIC_KEY, StatusCode::TOO_MANY_REQUESTS, None)],
+        fake,
+    )
+    .await;
+    assert_eq!(h.messages("/v1/messages", TASK_TOKEN).await.status(), 429);
+    assert!(recorded.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

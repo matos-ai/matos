@@ -77,6 +77,24 @@ impl Credentials for Database {
         )])
     }
 
+    async fn pause_key(
+        &self,
+        _: OrganizationId,
+        _: ProviderKeyId,
+        _: chrono::DateTime<Utc>,
+    ) -> Result<(), CredentialsError> {
+        Ok(())
+    }
+
+    async fn record_key(
+        &self,
+        _: RunId,
+        _: OrganizationId,
+        _: ProviderKeyId,
+    ) -> Result<(), CredentialsError> {
+        Ok(())
+    }
+
     async fn github_token(
         &self,
         _: OrganizationId,

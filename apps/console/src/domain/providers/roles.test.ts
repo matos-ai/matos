@@ -7,11 +7,17 @@ import {
 	describeAssignmentsError,
 	draftOf,
 	encodeRef,
+	fallbackDraftOf,
+	fallbacksOf,
+	firstFallback,
 	harnessGroups,
+	isFallbackRole,
 	missingRoles,
 	ROLE_SPECS,
 	type RoleSpec,
+	sameFallbacks,
 	withCurrent,
+	withFirstFallback,
 } from '#/domain/providers/roles'
 
 const ASSIGNMENTS: Schemas.ModelAssignmentsDto = {
@@ -169,5 +175,45 @@ describe('model roles', () => {
 	it('explains a refused save', () => {
 		expect(describeAssignmentsError({ status: 422 })).toMatch(/Choix refusé/)
 		expect(describeAssignmentsError({ status: 403 })).toMatch(/admins/)
+	})
+
+	it('reads, edits and sends the fallback chain of a role', () => {
+		const chained: Schemas.ModelAssignmentsDto = {
+			...ASSIGNMENTS,
+			fallbacks: {
+				writer: [
+					{ provider: 'anthropic', model: 'claude-haiku-5-5' },
+					{ provider: 'openai', model: 'gpt-5-mini' },
+				],
+			},
+		}
+		const saved = fallbackDraftOf(chained)
+		expect(firstFallback(saved, 'writer')).toBe('anthropic|claude-haiku-5-5')
+		expect(firstFallback(saved, 'judge')).toBe('')
+
+		const changed = withFirstFallback(saved, 'writer', 'mistral|small')
+		expect(changed.writer).toEqual(['mistral|small', 'openai|gpt-5-mini'])
+		expect(sameFallbacks(saved, changed)).toBe(false)
+		expect(sameFallbacks(saved, fallbackDraftOf(chained))).toBe(true)
+
+		const removed = withFirstFallback(saved, 'writer', '')
+		expect(removed.writer).toEqual(['openai|gpt-5-mini'])
+		const added = withFirstFallback({}, 'judge', 'mistral|small')
+		expect(fallbacksOf(added)).toEqual({
+			judge: [{ provider: 'mistral', model: 'small' }],
+		})
+		expect(fallbacksOf(withFirstFallback({}, 'judge', ''))).toEqual({})
+
+		const draft = draftOf(ASSIGNMENTS)
+		expect(assignmentsOf(draft)).not.toHaveProperty('fallbacks')
+		expect(assignmentsOf(draft, {})).toHaveProperty('fallbacks', {})
+		expect(assignmentsOf(draft, saved)?.fallbacks?.writer).toHaveLength(2)
+	})
+
+	it('allows a fallback on chat roles only', () => {
+		expect(isFallbackRole('writer')).toBe(true)
+		expect(isFallbackRole('captain')).toBe(true)
+		expect(isFallbackRole('embeddings')).toBe(false)
+		expect(isFallbackRole('executor')).toBe(false)
 	})
 })

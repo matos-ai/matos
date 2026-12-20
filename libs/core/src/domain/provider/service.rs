@@ -323,6 +323,22 @@ pub fn validate_assignments(
 ) -> Result<(), CoreError> {
     assignments.check_transcriber()?;
     assignments.check_reader()?;
+    assignments.check_fallbacks()?;
+    for chosen in AgentRole::ALL
+        .iter()
+        .flat_map(|role| assignments.fallbacks_for(*role))
+    {
+        let offered = catalog.iter().any(|model| {
+            model.provider == chosen.provider && model.id == chosen.model && model.chat
+        });
+        if !offered {
+            return Err(CoreError::Invalid(format!(
+                "{} does not offer the chat model {} (fallback)",
+                chosen.provider.as_str(),
+                chosen.model
+            )));
+        }
+    }
     for role in AgentRole::ALL {
         let Some(chosen) = assignments.for_role(role) else {
             continue;
@@ -445,6 +461,7 @@ mod tests {
             integrator: None,
             router: None,
             executor: Default::default(),
+            fallbacks: Default::default(),
         }
     }
 
@@ -458,6 +475,28 @@ mod tests {
     #[test]
     fn a_consistent_choice_is_accepted() {
         validate_assignments(&assignments(), &catalog()).unwrap();
+    }
+
+    #[test]
+    fn a_fallback_must_be_a_chat_model_its_provider_offers() {
+        let mut chosen = assignments();
+        chosen.fallbacks.insert(
+            AgentRole::Writer,
+            vec![reference(ProviderKind::OpenAiCompatible, "bge-m3")],
+        );
+        assert!(validate_assignments(&chosen, &catalog()).is_err());
+        chosen.fallbacks.insert(
+            AgentRole::Writer,
+            vec![reference(ProviderKind::Anthropic, "claude-nope")],
+        );
+        assert!(validate_assignments(&chosen, &catalog()).is_err());
+        let mut catalog = catalog();
+        catalog.push(model(ProviderKind::Mistral, "mistral-small", true, false));
+        chosen.fallbacks.insert(
+            AgentRole::Writer,
+            vec![reference(ProviderKind::Mistral, "mistral-small")],
+        );
+        validate_assignments(&chosen, &catalog).unwrap();
     }
 
     #[test]

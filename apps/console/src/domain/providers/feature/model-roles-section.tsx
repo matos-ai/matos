@@ -14,12 +14,19 @@ import {
 	decodeRef,
 	describeAssignmentsError,
 	draftOf,
+	type FallbackDraft,
+	type FallbackRole,
+	fallbackDraftOf,
+	firstFallback,
 	harnessGroups,
+	isFallbackRole,
 	missingRoles,
 	ROLE_SPECS,
 	type RoleDraft,
 	type RoleKey,
+	sameFallbacks,
 	withCurrent,
+	withFirstFallback,
 } from '#/domain/providers/roles'
 import { ModelRoles, type RoleRow } from '#/domain/providers/ui/model-roles'
 
@@ -33,12 +40,17 @@ export function ModelRolesSection({ canManage }: Props) {
 	const harnesses = useHarnesses().data?.harnesses ?? []
 	const put = usePutModelAssignments()
 	const [edits, setEdits] = useState<Partial<RoleDraft>>({})
+	const [fallbackEdits, setFallbackEdits] = useState<FallbackDraft | null>(null)
 	const [saveError, setSaveError] = useState<string | null>(null)
 	const [notice, setNotice] = useNotice()
 
 	const saved = draftOf(query.data?.assignments)
 	const draft: RoleDraft = { ...saved, ...edits }
-	const dirty = ROLE_SPECS.some(({ key }) => draft[key] !== saved[key])
+	const savedFallbacks = fallbackDraftOf(query.data?.assignments)
+	const fallbacks = fallbackEdits ?? savedFallbacks
+	const dirty =
+		ROLE_SPECS.some(({ key }) => draft[key] !== saved[key]) ||
+		!sameFallbacks(fallbacks, savedFallbacks)
 	const models = catalog.data?.models ?? []
 	const providerName = (kind: Parameters<typeof specOf>[0]) => specOf(kind).name
 
@@ -50,8 +62,27 @@ export function ModelRolesSection({ canManage }: Props) {
 				: catalogGroups(spec, models, providerName),
 			value,
 		)
+		const chosen = isFallbackRole(spec.key)
+			? firstFallback(fallbacks, spec.key)
+			: null
+		const fallback =
+			chosen === null
+				? undefined
+				: {
+						value: chosen,
+						model: decodeRef(chosen)?.model ?? null,
+						groups: withCurrent(groups, chosen),
+					}
 		if (!value)
-			return { spec, value, model: null, provider: null, where: null, groups }
+			return {
+				spec,
+				value,
+				model: null,
+				provider: null,
+				where: null,
+				groups,
+				fallback,
+			}
 		if (spec.capability === 'harness') {
 			return {
 				spec,
@@ -70,11 +101,12 @@ export function ModelRolesSection({ canManage }: Props) {
 			provider: ref ? providerName(ref.provider) : null,
 			where: ref?.provider === 'openai_compatible' ? 'Local' : 'Cloud',
 			groups,
+			fallback,
 		}
 	})
 
 	const save = () => {
-		const body = assignmentsOf(draft)
+		const body = assignmentsOf(draft, fallbackEdits ?? undefined)
 		if (!body) return
 		setSaveError(null)
 		put.mutate(
@@ -82,6 +114,7 @@ export function ModelRolesSection({ canManage }: Props) {
 			{
 				onSuccess: () => {
 					setEdits({})
+					setFallbackEdits(null)
 					setNotice('Modèles des rôles enregistrés')
 				},
 				onError: (error) => setSaveError(describeAssignmentsError(error)),
@@ -103,9 +136,13 @@ export function ModelRolesSection({ canManage }: Props) {
 			onChange={(key: RoleKey, value: string) =>
 				setEdits((prev) => ({ ...prev, [key]: value }))
 			}
+			onFallback={(role: FallbackRole, value: string) =>
+				setFallbackEdits(withFirstFallback(fallbacks, role, value))
+			}
 			onSave={save}
 			onReset={() => {
 				setEdits({})
+				setFallbackEdits(null)
 				setSaveError(null)
 			}}
 			onRetry={() => void query.refetch()}

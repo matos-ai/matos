@@ -78,6 +78,8 @@ export const STRATEGIES: ReadonlyArray<{
 }> = [
 	{ value: 'priority', label: 'Priorité' },
 	{ value: 'round_robin', label: 'Tourniquet' },
+	{ value: 'most_remaining', label: 'Moins sollicitée' },
+	{ value: 'sticky', label: 'Fidèle' },
 ]
 
 export const MAX_PRIORITY = 100

@@ -6,7 +6,7 @@ use std::{
 
 use axum::http::{HeaderMap, StatusCode, header};
 use chrono::Utc;
-use matos_common::{ProviderKeyId, RunId};
+use matos_common::{OrganizationId, ProviderKeyId, RunId};
 use matos_core::domain::agent::SecretToken;
 
 use crate::{credentials::Credentials, error::ProxyError, proxy::Proxy};
@@ -14,15 +14,32 @@ use crate::{credentials::Credentials, error::ProxyError, proxy::Proxy};
 const DEFAULT_PAUSE: Duration = Duration::from_secs(60);
 const REFUSED_PAUSE: Duration = Duration::from_secs(15 * 60);
 const MAX_PAUSE: Duration = Duration::from_secs(60 * 60);
+const RECORDED_MAX: usize = 10_000;
 
 pub(crate) type Keys = Vec<(ProviderKeyId, SecretToken)>;
 
 #[derive(Default)]
-pub(crate) struct Pauses(Mutex<HashMap<ProviderKeyId, Instant>>);
+pub(crate) struct Pauses {
+    until: Mutex<HashMap<ProviderKeyId, Instant>>,
+    recorded: Mutex<HashMap<RunId, ProviderKeyId>>,
+}
 
 impl Pauses {
+    fn first_use(&self, run_id: RunId, key: ProviderKeyId) -> bool {
+        let mut recorded = self.recorded.lock().unwrap_or_else(|e| e.into_inner());
+        if recorded.len() >= RECORDED_MAX {
+            recorded.clear();
+        }
+        recorded.insert(run_id, key) != Some(key)
+    }
+
+    fn forget_use(&self, run_id: RunId) {
+        let mut recorded = self.recorded.lock().unwrap_or_else(|e| e.into_inner());
+        recorded.remove(&run_id);
+    }
+
     fn order(&self, keys: Keys, now: Instant) -> Keys {
-        let pauses = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let pauses = self.until.lock().unwrap_or_else(|e| e.into_inner());
         let paused = |id: &ProviderKeyId| pauses.get(id).copied().filter(|until| *until > now);
         let (open, mut waiting): (Keys, Keys) =
             keys.into_iter().partition(|(id, _)| paused(id).is_none());
@@ -35,7 +52,7 @@ impl Pauses {
     }
 
     fn pause(&self, id: ProviderKeyId, length: Duration, now: Instant) {
-        let mut pauses = self.0.lock().unwrap_or_else(|e| e.into_inner());
+        let mut pauses = self.until.lock().unwrap_or_else(|e| e.into_inner());
         pauses.retain(|_, until| *until > now);
         pauses.insert(id, now + length);
     }
@@ -68,9 +85,12 @@ fn retry_after(headers: &HeaderMap) -> Option<Duration> {
 /// Sends the request with the first usable key and moves to the next one
 /// while the provider refuses or cannot serve it. A response that is not
 /// refused, or the last one, is returned unread: nothing is relayed before.
+/// A pause is also written to the database, where the other replicas read
+/// it, and the key that served is recorded on the run's step.
 pub(crate) async fn send<C, F>(
     proxy: &Proxy<C>,
     run_id: RunId,
+    organization_id: OrganizationId,
     keys: Keys,
     build: F,
 ) -> Result<reqwest::Response, ProxyError>
@@ -97,13 +117,27 @@ where
             "provider key used"
         );
         if !fails_over(status) {
+            if proxy.pauses.first_use(run_id, *id)
+                && let Err(error) = proxy
+                    .credentials
+                    .record_key(run_id, organization_id, *id)
+                    .await
+            {
+                proxy.pauses.forget_use(run_id);
+                tracing::warn!(run_id = %run_id, %error, "the key of the step could not be recorded");
+            }
             return Ok(upstream);
         }
-        proxy.pauses.pause(
-            *id,
-            pause_length(status, upstream.headers()),
-            Instant::now(),
-        );
+        let length = pause_length(status, upstream.headers());
+        proxy.pauses.pause(*id, length, Instant::now());
+        if let Ok(rest) = chrono::Duration::from_std(length)
+            && let Err(error) = proxy
+                .credentials
+                .pause_key(organization_id, *id, Utc::now() + rest)
+                .await
+        {
+            tracing::warn!(run_id = %run_id, %error, "the key pause could not be shared");
+        }
         if index == last {
             return Ok(upstream);
         }

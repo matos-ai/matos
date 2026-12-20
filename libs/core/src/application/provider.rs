@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, ProviderKeyId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, RunId};
 use matos_macros::transactional;
 
 use super::MatosUseCase;
@@ -8,7 +8,7 @@ use crate::{
         authorization::{Action, Subject},
         provider::{
             AgentRole, KeyScope, KeySummary, ModelAssignments, ModelRef, ModelTarget,
-            ProviderAccess, ProviderKind, RoutingStrategy, candidates,
+            ProviderAccess, ProviderKind, RoutingStrategy, all_paused, candidates,
             keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
             ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
             service::{ProviderService, PutProvider, validate_assignments},
@@ -192,7 +192,12 @@ impl MatosUseCase {
         for access in &accesses {
             let chosen = AgentRole::ALL
                 .iter()
-                .filter_map(|role| assignments.for_role(*role))
+                .flat_map(|role| {
+                    assignments
+                        .for_role(*role)
+                        .into_iter()
+                        .chain(assignments.fallbacks_for(*role))
+                })
                 .any(|model| model.provider == access.kind);
             if !chosen {
                 continue;
@@ -264,6 +269,18 @@ impl MatosUseCase {
         keys.cool_down(organization_id, key, until).await
     }
 
+    /// For the credentials proxy: the key an executor run's step went out with.
+    #[transactional()]
+    pub async fn record_executor_key(
+        &self,
+        organization_id: OrganizationId,
+        run_id: RunId,
+        key: ProviderKeyId,
+    ) -> Result<(), CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        keys.record_executor_key(organization_id, run_id, key).await
+    }
+
     #[transactional()]
     pub async fn mark_key_used(
         &self,
@@ -275,13 +292,27 @@ impl MatosUseCase {
         keys.mark_used(organization_id, key, at).await
     }
 
-    #[transactional()]
     async fn ordered_keys(
         &self,
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
         kind: ProviderKind,
     ) -> Result<Vec<ProviderAccess>, CoreError> {
+        Ok(self
+            .ordered_keys_state(organization_id, initiated_by, kind)
+            .await?
+            .0)
+    }
+
+    /// The keys as `ordered_keys` gives them, and whether every enabled one is
+    /// paused (the list then holds the one whose pause ends first).
+    #[transactional()]
+    pub(super) async fn ordered_keys_state(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: Option<&str>,
+        kind: ProviderKind,
+    ) -> Result<(Vec<ProviderAccess>, bool), CoreError> {
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         let (member, member_strategy) = match initiated_by {
             Some(subject) => {
@@ -301,12 +332,17 @@ impl MatosUseCase {
         let organization_strategy = keys
             .strategy(organization_id, &KeyScope::Organization, kind)
             .await?;
-        Ok(candidates(
-            member,
-            member_strategy,
-            organization,
-            organization_strategy,
-            Utc::now(),
+        let now = Utc::now();
+        let paused = all_paused(&member, &organization, now);
+        Ok((
+            candidates(
+                member,
+                member_strategy,
+                organization,
+                organization_strategy,
+                now,
+            ),
+            paused,
         ))
     }
 

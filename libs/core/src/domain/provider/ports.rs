@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, ProviderKeyId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, RunId};
 
 use super::{
     KeyScope, ModelAssignments, ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy,
@@ -56,6 +56,13 @@ pub trait ProviderKeyRepository: Send {
         organization_id: OrganizationId,
         id: ProviderKeyId,
         at: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    fn record_executor_key(
+        &mut self,
+        organization_id: OrganizationId,
+        run_id: RunId,
+        key: ProviderKeyId,
     ) -> impl Future<Output = Result<(), CoreError>> + Send;
 }
 

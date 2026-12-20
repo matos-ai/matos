@@ -150,7 +150,7 @@ async fn run<C: Credentials>(
 
     let url = format!("{}/{ALLOWED_PATH}", proxy.config.openai_base);
     let body = Bytes::from(body);
-    let upstream = failover::send(proxy, run_id, keys, |key| {
+    let upstream = failover::send(proxy, run_id, grant.organization_id, keys, |key| {
         let mut upstream_headers = forward::copy_allowed(headers, &KEPT);
         let mut credential =
             HeaderValue::from_str(&format!("Bearer {}", key.expose())).map_err(|_| {

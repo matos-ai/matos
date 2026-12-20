@@ -5,7 +5,12 @@ import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import { hueOf } from '#/domain/agent-team/agent-identity'
-import type { ModelGroup, RoleKey, RoleSpec } from '#/domain/providers/roles'
+import type {
+	FallbackRole,
+	ModelGroup,
+	RoleKey,
+	RoleSpec,
+} from '#/domain/providers/roles'
 
 export interface RoleRow {
 	spec: RoleSpec
@@ -15,6 +20,12 @@ export interface RoleRow {
 	provider: string | null
 	where: 'Local' | 'Cloud' | null
 	groups: ReadonlyArray<ModelGroup>
+	/** Premier modèle de repli du rôle, absent pour un rôle sans repli possible. */
+	fallback?: {
+		value: string
+		model: string | null
+		groups: ReadonlyArray<ModelGroup>
+	}
 }
 
 interface Props {
@@ -28,6 +39,7 @@ interface Props {
 	saveError: string | null
 	notice: string | null
 	onChange: (key: RoleKey, value: string) => void
+	onFallback: (role: FallbackRole, value: string) => void
 	onSave: () => void
 	onReset: () => void
 	onRetry: () => void
@@ -47,6 +59,7 @@ export function ModelRoles({
 	saveError,
 	notice,
 	onChange,
+	onFallback,
 	onSave,
 	onReset,
 	onRetry,
@@ -84,6 +97,7 @@ export function ModelRoles({
 								canManage={canManage}
 								saving={saving}
 								onChange={onChange}
+								onFallback={onFallback}
 							/>
 						))}
 					</ul>
@@ -128,9 +142,10 @@ interface ItemProps {
 	canManage: boolean
 	saving: boolean
 	onChange: (key: RoleKey, value: string) => void
+	onFallback: (role: FallbackRole, value: string) => void
 }
 
-function RoleItem({ row, canManage, saving, onChange }: ItemProps) {
+function RoleItem({ row, canManage, saving, onChange, onFallback }: ItemProps) {
 	const { spec } = row
 	return (
 		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-3.5">
@@ -186,6 +201,37 @@ function RoleItem({ row, canManage, saving, onChange }: ItemProps) {
 					</span>
 				) : null}
 			</span>
+			{row.fallback && canManage ? (
+				<label className="flex w-full flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+					<span className="w-full sm:w-auto">
+						Repli si toutes les clés échouent
+					</span>
+					<select
+						aria-label={`Modèle de repli du rôle ${spec.label}`}
+						value={row.fallback.value}
+						disabled={saving}
+						onChange={(event) =>
+							onFallback(spec.key as FallbackRole, event.target.value)
+						}
+						className={CONTROL}
+					>
+						<option value="">Aucun repli</option>
+						{row.fallback.groups.map((group) => (
+							<optgroup key={group.label} label={group.label}>
+								{group.options.map((option) => (
+									<option key={option.value} value={option.value}>
+										{option.model}
+									</option>
+								))}
+							</optgroup>
+						))}
+					</select>
+				</label>
+			) : row.fallback?.model ? (
+				<span className="w-full text-[13px] text-muted-foreground">
+					Repli : <span className="font-mono">{row.fallback.model}</span>
+				</span>
+			) : null}
 		</li>
 	)
 }
