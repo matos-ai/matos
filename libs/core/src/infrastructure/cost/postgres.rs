@@ -3,8 +3,8 @@ use matos_macros::repository;
 
 use crate::{
     domain::cost::{
-        AgentRef, AgentRow, CostFilter, DaySpend, Period, ProjectAgentRow, Spent, TaskAgentRow,
-        UserModelRow, ports::CostRepository,
+        AgentRef, AgentRow, CardFlow, CostFilter, DaySpend, Period, ProjectAgentRow, Spent,
+        TaskAgentRow, UserModelRow, ports::CostRepository,
     },
     infrastructure::postgres::{SharedTx, map_sqlx_error},
 };
@@ -380,6 +380,75 @@ impl CostRepository for PgCostRepository<'_> {
                 spent: spent(row.input_tokens, row.output_tokens, row.cost_micros),
             })
             .collect())
+    }
+
+    async fn card_flow(
+        &mut self,
+        organization_id: OrganizationId,
+        period: &Period,
+    ) -> Result<CardFlow, CoreError> {
+        let mut tx = self.tx.lock().await;
+        let row = sqlx::query!(
+            r#"
+            WITH moves AS (
+                SELECT o.id, o.envelope->'payload'->>'card_id' AS card_id,
+                       o.envelope->'payload'->>'from' AS from_column,
+                       o.envelope->'payload'->>'to' AS to_column,
+                       o.created_at
+                FROM outbox_events o
+                WHERE o.organization_id = $1 AND o.kind = 'card.moved'
+            ),
+            finished AS (
+                SELECT card_id, min(created_at) AS finished_at
+                FROM moves
+                WHERE to_column = 'done' AND created_at >= $2 AND created_at < $3
+                GROUP BY card_id
+            ),
+            proposals AS (
+                SELECT o.envelope->'payload'->>'card_id' AS card_id, min(o.created_at) AS proposed_at
+                FROM outbox_events o
+                WHERE o.organization_id = $1 AND o.kind = 'card.proposed'
+                  AND o.created_at >= $2 AND o.created_at < $3
+                GROUP BY 1
+            ),
+            decisions AS (
+                SELECT p.card_id, d.to_column,
+                       extract(epoch FROM d.created_at - p.proposed_at)::float8 AS delay
+                FROM proposals p
+                JOIN LATERAL (
+                    SELECT m.to_column, m.created_at FROM moves m
+                    WHERE m.card_id = p.card_id AND m.from_column = 'proposed'
+                      AND m.created_at >= p.proposed_at
+                    ORDER BY m.created_at, m.id
+                    LIMIT 1
+                ) d ON d.created_at < $3
+            )
+            SELECT (SELECT count(*) FROM finished) AS "finished!",
+                   (SELECT count(*) FROM finished f WHERE NOT EXISTS (
+                        SELECT 1 FROM moves m
+                        WHERE m.card_id = f.card_id AND m.from_column = 'done'
+                          AND m.created_at < f.finished_at)) AS "finished_first_time!",
+                   (SELECT count(*) FROM proposals) AS "proposed!",
+                   (SELECT count(*) FROM decisions WHERE to_column = 'rejected') AS "rejected!",
+                   (SELECT count(*) FROM decisions WHERE to_column <> 'rejected') AS "validated!",
+                   (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY delay) FROM decisions)
+                       AS "median?"
+            "#,
+            organization_id.0,
+            period.from(),
+            period.to(),
+        )
+        .fetch_one(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(CardFlow {
+            finished: row.finished,
+            finished_first_time: row.finished_first_time,
+            proposed: row.proposed,
+            proposed_validated: row.validated,
+            proposed_rejected: row.rejected,
+            decision_delay_median_seconds: row.median.map(|seconds| seconds.round() as i64),
+        })
     }
 
     async fn project_exists(

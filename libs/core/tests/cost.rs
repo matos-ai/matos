@@ -924,3 +924,257 @@ async fn a_day_with_run_and_captain_spend_is_one_row() {
     assert_eq!(days.rows[0].spent.cost_micros, 14);
     assert_eq!(days.rows[0].spent.input_tokens, 28);
 }
+
+#[tokio::test]
+async fn models_sum_to_the_user_rows_of_the_same_filter() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let ann = agent(&pool, org, "Ann", false).await;
+    let c1 = card(&pool, org, "one", None).await;
+    agent_run(&pool, org, c1, ann, "u1", &[step("m1", 100), step("m2", 5)]).await;
+    pipeline_run(&pool, org, None, "u1", &[step("m1", 7)]).await;
+    pipeline_run(&pool, org, None, "u2", &[step("m1", 20), step("m2", 30)]).await;
+    let case = usecase(&pool);
+
+    for filter in [CostFilter::default(), only_agent(ann), only_card(c1)] {
+        let models = case
+            .model_costs(admin(org), period(), filter)
+            .await
+            .unwrap();
+        let users = case.user_costs(admin(org), period(), filter).await.unwrap();
+        assert_eq!(models.total, users.total, "{filter:?}");
+        for model in &models.rows {
+            let mut sum = matos_core::domain::cost::Spent::default();
+            users
+                .rows
+                .iter()
+                .flat_map(|user| &user.models)
+                .filter(|m| m.model == model.model)
+                .for_each(|m| sum.add(&m.spent));
+            assert_eq!(model.spent, sum, "{} {filter:?}", model.model);
+        }
+    }
+    let models = case
+        .model_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    let rows: Vec<_> = models
+        .rows
+        .iter()
+        .map(|m| (m.model.as_str(), m.spent.cost_micros))
+        .collect();
+    assert_eq!(rows, [("m1", 127), ("m2", 35)]);
+}
+
+#[tokio::test]
+async fn models_with_an_unknown_agent_are_not_found() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let result = usecase(&pool)
+        .model_costs(admin(org), period(), only_agent(Uuid::now_v7()))
+        .await;
+    assert!(matches!(result, Err(CoreError::NotFound)));
+}
+
+async fn outbox(
+    pool: &PgPool,
+    org: OrganizationId,
+    card: Uuid,
+    kind: &str,
+    payload: serde_json::Value,
+    at: DateTime<Utc>,
+) {
+    let mut payload = payload;
+    payload["card_id"] = serde_json::json!(card);
+    sqlx::query(
+        "INSERT INTO outbox_events (id, organization_id, topic, kind, partition_key, envelope, created_at, published_at)
+         VALUES ($1, $2, 'cards', $3, $4, $5, $6, $6)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(org.0)
+    .bind(kind)
+    .bind(card)
+    .bind(full_envelope(org.0, "cards", kind, payload, at))
+    .bind(at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn proposed(pool: &PgPool, org: OrganizationId, card: Uuid, at: DateTime<Utc>) {
+    outbox(pool, org, card, "card.proposed", serde_json::json!({}), at).await;
+}
+
+async fn moved(
+    pool: &PgPool,
+    org: OrganizationId,
+    card: Uuid,
+    from: &str,
+    to: &str,
+    at: DateTime<Utc>,
+) {
+    outbox(
+        pool,
+        org,
+        card,
+        "card.moved",
+        serde_json::json!({ "from": from, "to": to }),
+        at,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn card_flow_counts_finished_proposed_and_the_median_delay() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let to = Utc::now();
+    let from = to - Duration::days(10);
+    let period = Period::new(Some(from), Some(to), to).unwrap();
+    let at = |days: i64, minutes: i64| to - Duration::days(days) + Duration::minutes(minutes);
+
+    let validated_fast = Uuid::now_v7();
+    proposed(&pool, org, validated_fast, at(5, 0)).await;
+    moved(&pool, org, validated_fast, "proposed", "todo", at(5, 10)).await;
+    moved(&pool, org, validated_fast, "todo", "done", at(4, 0)).await;
+
+    let validated_slow = Uuid::now_v7();
+    proposed(&pool, org, validated_slow, at(6, 0)).await;
+    moved(
+        &pool,
+        org,
+        validated_slow,
+        "proposed",
+        "in_progress",
+        at(6, 50),
+    )
+    .await;
+    moved(&pool, org, validated_slow, "in_progress", "done", at(3, 0)).await;
+    moved(&pool, org, validated_slow, "done", "todo", at(2, 0)).await;
+    moved(&pool, org, validated_slow, "todo", "done", at(1, 0)).await;
+
+    let rejected = Uuid::now_v7();
+    proposed(&pool, org, rejected, at(7, 0)).await;
+    moved(&pool, org, rejected, "proposed", "rejected", at(7, 30)).await;
+
+    let decided_later = Uuid::now_v7();
+    proposed(&pool, org, decided_later, at(2, 0)).await;
+    moved(
+        &pool,
+        org,
+        decided_later,
+        "proposed",
+        "todo",
+        to + Duration::hours(1),
+    )
+    .await;
+
+    let undecided = Uuid::now_v7();
+    proposed(&pool, org, undecided, at(1, 0)).await;
+
+    let proposed_before = Uuid::now_v7();
+    proposed(&pool, org, proposed_before, from - Duration::days(3)).await;
+    moved(&pool, org, proposed_before, "proposed", "todo", at(8, 0)).await;
+    moved(&pool, org, proposed_before, "todo", "done", at(8, 5)).await;
+
+    let redone_in_period = Uuid::now_v7();
+    moved(
+        &pool,
+        org,
+        redone_in_period,
+        "todo",
+        "done",
+        from - Duration::days(2),
+    )
+    .await;
+    moved(
+        &pool,
+        org,
+        redone_in_period,
+        "done",
+        "todo",
+        from - Duration::days(1),
+    )
+    .await;
+    moved(&pool, org, redone_in_period, "todo", "done", at(9, 0)).await;
+
+    let flow = usecase(&pool).card_flow(admin(org), period).await.unwrap();
+
+    assert_eq!(flow.finished, 4);
+    assert_eq!(flow.finished_first_time, 3);
+    assert_eq!(flow.proposed, 5);
+    assert_eq!(flow.proposed_validated, 2);
+    assert_eq!(flow.proposed_rejected, 1);
+    assert_eq!(flow.decision_delay_median_seconds, Some(30 * 60));
+}
+
+#[tokio::test]
+async fn card_flow_without_any_event_has_no_median() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let flow = usecase(&pool)
+        .card_flow(admin(org), period())
+        .await
+        .unwrap();
+    assert_eq!(flow.finished, 0);
+    assert_eq!(flow.proposed, 0);
+    assert_eq!(flow.decision_delay_median_seconds, None);
+}
+
+#[tokio::test]
+async fn card_flow_ignores_another_organization() {
+    let Some(pool) = pool().await else { return };
+    let (mine, other) = (organization(&pool).await, organization(&pool).await);
+    let card = Uuid::now_v7();
+    proposed(&pool, other, card, inside()).await;
+    moved(&pool, other, card, "proposed", "todo", inside()).await;
+    moved(&pool, other, card, "todo", "done", inside()).await;
+
+    let case = usecase(&pool);
+    let flow = case.card_flow(admin(mine), period()).await.unwrap();
+    assert_eq!(flow.finished, 0);
+    assert_eq!(flow.proposed, 0);
+    assert_eq!(flow.proposed_validated, 0);
+    assert_eq!(flow.decision_delay_median_seconds, None);
+    let theirs = case.card_flow(admin(other), period()).await.unwrap();
+    assert_eq!(theirs.finished, 1);
+    assert_eq!(theirs.proposed, 1);
+}
+
+fn full_envelope(
+    organization: Uuid,
+    topic: &str,
+    kind: &str,
+    payload: serde_json::Value,
+    at: chrono::DateTime<chrono::Utc>,
+) -> serde_json::Value {
+    let mut payload = payload;
+    if let Some(fields) = payload.as_object_mut() {
+        let defaults = [
+            ("organization_id", serde_json::json!(organization)),
+            ("approval_id", serde_json::json!(Uuid::now_v7())),
+            ("card_id", serde_json::Value::Null),
+            ("run_id", serde_json::Value::Null),
+            ("version", serde_json::json!(1)),
+            ("decided_by", serde_json::json!("u")),
+            ("kind", serde_json::json!("tool_call")),
+            ("requested_by_agent_id", serde_json::Value::Null),
+            ("author", serde_json::json!({"subject": "u", "actor": null})),
+            ("title", serde_json::json!("t")),
+            ("transcript_id", serde_json::Value::Null),
+        ];
+        for (key, value) in defaults {
+            fields.entry(key).or_insert(value);
+        }
+    }
+    serde_json::json!({
+        "id": Uuid::now_v7(),
+        "kind": kind,
+        "topic": topic,
+        "organization_id": organization,
+        "partition_key": Uuid::now_v7(),
+        "occurred_at": at,
+        "traceparent": null,
+        "payload": payload,
+    })
+}

@@ -9,6 +9,7 @@ use uuid::Uuid;
 use crate::domain::agent_task::AGENT_ACTOR_PREFIX;
 
 pub const DEFAULT_PAGE: u32 = 50;
+pub const SUMMARY_WINDOW_DAYS: i64 = 14;
 pub const MAX_PAGE: u32 = 200;
 const TITLE_IN_SUMMARY_CHARS: usize = 80;
 const REASON_IN_SUMMARY_CHARS: usize = 160;
@@ -21,6 +22,15 @@ pub struct AuditEvent {
     pub kind: String,
     pub occurred_at: DateTime<Utc>,
     pub payload: Value,
+}
+
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct AuditSummary {
+    pub approvals_decided: i64,
+    pub approvals_rejected: i64,
+    pub approvals_pending_created: i64,
+    pub runs_total: i64,
+    pub runs_read_only: i64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq)]

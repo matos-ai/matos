@@ -61,6 +61,20 @@ const BASE: MockRoutes = {
 		total,
 		rows: [],
 	},
+	'GET /api/v1/analytics/costs/models': {
+		from: '2026-10-19T00:00:00Z',
+		to: '2026-11-18T00:00:00Z',
+		total,
+		rows: [],
+	},
+	'GET /api/v1/analytics/cards': {
+		finished: 38,
+		finished_first_time: 31,
+		proposed: 52,
+		proposed_validated: 44,
+		proposed_rejected: 8,
+		decision_delay_median_seconds: 1380,
+	},
 	'GET /api/v1/analytics/costs/tasks': {
 		from: '2026-10-19T00:00:00Z',
 		to: '2026-11-18T00:00:00Z',
@@ -201,10 +215,18 @@ describe('MetricsPage', () => {
 		expect(row.querySelector('svg')).toBeTruthy()
 	})
 
-	it('groups the cost per model from the people report', async () => {
-		await open('modeles', {
+	it('reads the cost per model from the models report', async () => {
+		const fetchMock = await open('modeles', {
 			...BASE,
-			'GET /api/v1/analytics/costs/users': USERS,
+			'GET /api/v1/analytics/costs/models': {
+				from: '2026-10-19T00:00:00Z',
+				to: '2026-11-18T00:00:00Z',
+				total,
+				rows: [
+					{ model: 'claude-code', ...figures, cost_micros: 1_300_000 },
+					{ model: 'qwen3-32b', ...figures, cost_micros: 200_000 },
+				],
+			},
 		})
 		expect(
 			await screen.findByRole('heading', { name: 'Coût par modèle' }),
@@ -212,8 +234,26 @@ describe('MetricsPage', () => {
 		const [first, second] = screen.getAllByRole('rowheader')
 		expect(first?.textContent).toContain('claude-code')
 		expect(second?.textContent).toContain('qwen3-32b')
-		await userEvent.click(screen.getByRole('button', { name: /claude-code/ }))
-		expect(screen.getByRole('cell', { name: 'bob@example.test' })).toBeTruthy()
+		expect(urls(fetchMock, '/api/v1/analytics/costs/models')).not.toHaveLength(
+			0,
+		)
+		expect(urls(fetchMock, '/api/v1/analytics/costs/users')).toHaveLength(0)
+	})
+
+	it('shows the finished tasks, proposed cards and decision delay', async () => {
+		const fetchMock = await open('projets')
+		expect(await screen.findByText('Tâches terminées')).toBeTruthy()
+		expect(screen.getByText('38')).toBeTruthy()
+		expect(screen.getByText('dont 31 validées du premier coup')).toBeTruthy()
+		expect(screen.getByText('Cartes proposées')).toBeTruthy()
+		expect(screen.getByText('52')).toBeTruthy()
+		expect(screen.getByText('44 validées, 8 rejetées')).toBeTruthy()
+		expect(screen.getByText('Délai avant décision')).toBeTruthy()
+		expect(screen.getByText('23 min')).toBeTruthy()
+		const last = urls(fetchMock, '/api/v1/analytics/cards').at(-1)
+		expect(last?.searchParams.get('from')).toBeTruthy()
+		expect(last?.searchParams.get('to')).toBeTruthy()
+		expect(last?.searchParams.get('agent_id')).toBeNull()
 	})
 
 	it('lists the people with their models', async () => {

@@ -65,41 +65,15 @@ export function userRows(
 	}))
 }
 
-const add = (a: Figures, b: Figures): Figures => ({
-	input_tokens: a.input_tokens + b.input_tokens,
-	output_tokens: a.output_tokens + b.output_tokens,
-	cost_micros: a.cost_micros + b.cost_micros,
-})
-
-const byCost = (a: CostRow, b: CostRow) =>
-	b.figures.cost_micros - a.figures.cost_micros
-
-/** Dépenses par modèle, regroupées depuis celles des personnes ; le détail liste qui l'a utilisé. */
 export function modelRows(
-	rows: ReadonlyArray<Schemas.UserSpendResponse>,
+	rows: ReadonlyArray<Schemas.ModelSpendResponse>,
 ): CostRow[] {
-	const models = new Map<string, CostRow & { details: CostRow[] }>()
-	for (const user of rows) {
-		for (const model of user.models) {
-			const row = models.get(model.model) ?? {
-				key: model.model,
-				label: model.model,
-				figures: { input_tokens: 0, output_tokens: 0, cost_micros: 0 },
-				details: [],
-			}
-			row.figures = add(row.figures, model)
-			row.details.push({
-				key: user.user,
-				label: user.user,
-				figures: model,
-				details: [],
-			})
-			models.set(model.model, row)
-		}
-	}
-	return [...models.values()]
-		.map((row) => ({ ...row, details: row.details.sort(byCost) }))
-		.sort(byCost)
+	return rows.map((row) => ({
+		key: row.model,
+		label: row.model,
+		figures: row,
+		details: [],
+	}))
 }
 
 /** Total des exécutions, absent quand les lignes n'en portent pas. */

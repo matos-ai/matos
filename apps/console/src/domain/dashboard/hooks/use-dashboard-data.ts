@@ -66,3 +66,15 @@ export function useAgentSpend() {
 		enabled: Boolean(accessToken),
 	})
 }
+
+export function useAuditSummary() {
+	const accessToken = useAccessToken()
+	const window = useMemo(() => dayWindow(new Date()), [])
+	const query = useQuery({
+		...tanstackApi.get('/api/v1/audit/summary', {
+			query: { from: window.from, to: window.to },
+		}).queryOptions,
+		enabled: Boolean(accessToken),
+	})
+	return { query, days: window.days.length }
+}

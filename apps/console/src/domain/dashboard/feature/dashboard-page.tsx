@@ -5,6 +5,7 @@ import {
 	useActiveRuns,
 	useAgentAnalytics,
 	useAgentSpend,
+	useAuditSummary,
 	useDailyCosts,
 	useDashboardCards,
 	useRecentRuns,
@@ -21,6 +22,7 @@ export function DashboardPage() {
 	const agents = useAgentAnalytics()
 	const approvals = useApprovals('pending')
 	const spend = useAgentSpend()
+	const { query: audit, days: auditDays } = useAuditSummary()
 	return (
 		<DashboardView
 			active={active}
@@ -30,6 +32,8 @@ export function DashboardPage() {
 			cards={cards}
 			agents={agents}
 			approvals={approvals}
+			audit={audit}
+			auditDays={auditDays}
 			spend={spend}
 			composer={<TaskComposer />}
 			mode={mode}

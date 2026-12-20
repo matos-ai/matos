@@ -234,6 +234,7 @@ use utoipa::{
         approvals::envelopes::create_handler,
         approvals::envelopes::revoke_handler,
         audit::events::handler,
+        audit::summary::handler,
         audit::budgets::get_handler,
         audit::budgets::put_handler,
         audit::budgets::override_handler,
@@ -241,7 +242,9 @@ use utoipa::{
         audit::costs::agents_handler,
         audit::costs::tasks_handler,
         audit::costs::users_handler,
+        audit::costs::models_handler,
         audit::costs::days_handler,
+        audit::cards::handler,
         inbox::list_handler,
         inbox::read_handler,
         artifacts::list_handler,
@@ -843,12 +846,14 @@ mod tests {
         let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
         let paths = &spec["paths"];
         assert!(paths["/api/v1/audit/events"]["get"].is_object());
+        assert!(paths["/api/v1/audit/summary"]["get"].is_object());
         assert!(paths["/api/v1/budgets"]["get"].is_object());
         assert!(paths["/api/v1/budgets"]["put"].is_object());
         assert!(paths["/api/v1/budgets/{budget_id}/overrides"]["post"].is_object());
-        for route in ["projects", "agents", "tasks", "users", "days"] {
+        for route in ["projects", "agents", "tasks", "users", "models", "days"] {
             assert!(paths[format!("/api/v1/analytics/costs/{route}")]["get"].is_object());
         }
+        assert!(paths["/api/v1/analytics/cards"]["get"].is_object());
         assert!(paths["/api/v1/inbox"]["get"].is_object());
         assert!(paths["/api/v1/inbox/read"]["post"].is_object());
         assert!(paths["/api/v1/artifacts"]["get"].is_object());

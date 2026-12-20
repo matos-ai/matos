@@ -129,6 +129,13 @@ const FULL = {
 		total: { cost_micros: 8_100_000, input_tokens: 0, output_tokens: 0 },
 	},
 	'GET /api/v1/projects': { items: [] },
+	'GET /api/v1/audit/summary': {
+		approvals_decided: 12,
+		approvals_rejected: 3,
+		approvals_pending_created: 20,
+		runs_total: 40,
+		runs_read_only: 10,
+	},
 }
 
 const EMPTY = {
@@ -284,10 +291,16 @@ describe('DashboardPage', () => {
 		await renderDashboard(FULL)
 		const footer = screen.getByRole('contentinfo')
 		await waitFor(() =>
-			expect(within(footer).getByText('exécutions tracées')).toBeTruthy(),
+			expect(within(footer).getByText('décisions')).toBeTruthy(),
 		)
-		expect(within(footer).getByText('6')).toBeTruthy()
+		expect(within(footer).getByText('12')).toBeTruthy()
+		expect(within(footer).getByText('écritures refusées')).toBeTruthy()
 		expect(within(footer).getByText('3')).toBeTruthy()
+		expect(within(footer).getByText('10 / 40')).toBeTruthy()
+		expect(
+			within(footer).getByText(/exécutions en lecture seule \(25/),
+		).toBeTruthy()
+		expect(within(footer).getByText('Garde-fous · 14 jours')).toBeTruthy()
 		expect(hrefOf("Journal d'audit", footer)).toBe('/audit')
 	})
 
