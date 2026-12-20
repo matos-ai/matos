@@ -44,13 +44,16 @@ describe('agent templates', () => {
 		).toBe('')
 	})
 
-	it('count only active agents as usable', () => {
+	it('count only active specialized agents as usable', () => {
 		expect(hasUsableAgent([])).toBe(false)
 		expect(
 			hasUsableAgent([
 				teamAgent('a', 'A', { paused: true }),
 				teamAgent('b', 'B', { archived: true }),
 			]),
+		).toBe(false)
+		expect(
+			hasUsableAgent([teamAgent('g', 'Généraliste', { generalist: true })]),
 		).toBe(false)
 		expect(hasUsableAgent([teamAgent('c', 'C')])).toBe(true)
 	})

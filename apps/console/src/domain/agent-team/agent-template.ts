@@ -26,5 +26,7 @@ export function wizardFromTemplate(
 }
 
 export function hasUsableAgent(agents: ReadonlyArray<TeamAgent>): boolean {
-	return agents.some((agent) => !agent.archived && !agent.paused)
+	return agents.some(
+		(agent) => !agent.generalist && !agent.archived && !agent.paused,
+	)
 }
