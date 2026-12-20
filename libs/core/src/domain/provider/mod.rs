@@ -33,6 +33,7 @@ pub enum AgentRole {
     Reader,
     Captain,
     Integrator,
+    Router,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -57,6 +58,8 @@ pub struct ModelAssignments {
     pub captain: Option<ModelRef>,
     #[serde(default)]
     pub integrator: Option<ModelRef>,
+    #[serde(default)]
+    pub router: Option<ModelRef>,
     /// Always an Anthropic model; runs queued before it existed take the default.
     #[serde(default)]
     pub executor: ExecutorModel,
@@ -298,7 +301,7 @@ impl TryFrom<&str> for ProviderKind {
 }
 
 impl AgentRole {
-    pub const ALL: [AgentRole; 8] = [
+    pub const ALL: [AgentRole; 9] = [
         Self::Extractor,
         Self::Judge,
         Self::Writer,
@@ -307,6 +310,7 @@ impl AgentRole {
         Self::Reader,
         Self::Captain,
         Self::Integrator,
+        Self::Router,
     ];
 
     pub fn as_str(self) -> &'static str {
@@ -319,6 +323,7 @@ impl AgentRole {
             Self::Reader => "reader",
             Self::Captain => "captain",
             Self::Integrator => "integrator",
+            Self::Router => "router",
         }
     }
 }
@@ -334,6 +339,7 @@ impl ModelAssignments {
             AgentRole::Reader => self.reader.as_ref(),
             AgentRole::Captain => self.captain.as_ref().or(Some(&self.writer)),
             AgentRole::Integrator => self.integrator.as_ref().or(Some(&self.writer)),
+            AgentRole::Router => self.router.as_ref(),
         }
     }
 
@@ -378,6 +384,7 @@ impl ModelAssignments {
             reader: None,
             captain: None,
             integrator: None,
+            router: None,
             executor: ExecutorModel::default(),
         }
     }
@@ -741,7 +748,12 @@ mod tests {
         assert!(
             AgentRole::ALL
                 .iter()
-                .filter(|role| !matches!(role, AgentRole::Transcriber | AgentRole::Reader))
+                .filter(|role| {
+                    !matches!(
+                        role,
+                        AgentRole::Transcriber | AgentRole::Reader | AgentRole::Router
+                    )
+                })
                 .all(|role| matches!(
                     defaults.for_role(*role),
                     Some(model) if model.provider == ProviderKind::OpenAiCompatible
@@ -749,6 +761,7 @@ mod tests {
         );
         assert_eq!(defaults.for_role(AgentRole::Transcriber), None);
         assert_eq!(defaults.for_role(AgentRole::Reader), None);
+        assert_eq!(defaults.for_role(AgentRole::Router), None);
     }
 
     #[test]

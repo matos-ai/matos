@@ -26,7 +26,7 @@ use matos_handlers::{AppState, Delegation, auth::LocalUser};
 use matos_handlers_integrations::{GithubIntegration, signer::StateSigner};
 use matos_handlers_realtime::{Gateway, Hub, StreamHub, auth::LocalSessions, consumer, run_stream};
 use matos_integrations::{HttpConnector, McpHttp, NetworkPolicy};
-use matos_runtime_rig::{LlmArgs, RigCaptain};
+use matos_runtime_rig::{LlmArgs, RigCaptain, RigRouter};
 use std::sync::Arc;
 use tokio::net::TcpListener;
 
@@ -224,6 +224,7 @@ async fn main() -> anyhow::Result<()> {
                 runtime: RigCaptain::new(&args.llm).context("building the Captain runtime")?,
                 exchanger: captain_exchanger,
             },
+            router: RigRouter::new(&args.llm).context("building the Routeur")?,
             integrations: router::IntegrationAdapters { connector },
             mcp: router::McpAdapters {
                 http: mcp_http,

@@ -263,6 +263,8 @@ pub struct CardDetailResponse {
     pub comments: Vec<CommentResponse>,
     /// The run that proposed the card, then its executions, newest first.
     pub runs: Vec<RunResponse>,
+    /// How the card found its agent when it was sent with `auto`.
+    pub routing: Option<crate::routing::RoutingResponse>,
 }
 
 impl From<CardComment> for CommentResponse {
@@ -288,6 +290,15 @@ impl CardDetailResponse {
                 .map(|comment| CommentResponse::from(comment).with_attachments(attachments))
                 .collect(),
             runs: detail.runs.into_iter().map(Into::into).collect(),
+            routing: None,
         }
+    }
+
+    pub fn with_routing(
+        mut self,
+        routing: Option<&matos_core::domain::routing::CardRouting>,
+    ) -> Self {
+        self.routing = routing.map(Into::into);
+        self
     }
 }

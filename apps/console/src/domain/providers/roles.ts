@@ -42,6 +42,13 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 		capability: 'chat',
 	},
 	{
+		key: 'router',
+		label: 'Routeur',
+		need: "Choix de l'agent d'une tâche",
+		capability: 'chat',
+		unset: 'Aucun : le Généraliste reçoit les tâches',
+	},
+	{
 		key: 'integrator',
 		label: 'Intégrateur',
 		need: 'Actions dans les outils connectés',
@@ -127,6 +134,7 @@ export function assignmentsOf(draft: RoleDraft): Assignments | null {
 		embeddings,
 		captain: ref('captain'),
 		integrator: ref('integrator'),
+		router: ref('router'),
 		reader: ref('reader'),
 		transcriber: ref('transcriber'),
 		...(draft.executor ? { executor: draft.executor } : {}),

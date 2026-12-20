@@ -51,7 +51,7 @@ impl MatosUseCase {
         self.ensure_generalist_in(&tx, organization_id).await
     }
 
-    async fn ensure_generalist_in(
+    pub(crate) async fn ensure_generalist_in(
         &self,
         tx: &SharedTx<'_>,
         organization_id: OrganizationId,

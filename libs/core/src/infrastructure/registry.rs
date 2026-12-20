@@ -12,6 +12,7 @@ pub mod domain {
     pub struct Budget;
     pub struct Card;
     pub struct CardComment;
+    pub struct CardRouting;
     pub struct Checkpoint;
     pub struct Client;
     pub struct Conversation;

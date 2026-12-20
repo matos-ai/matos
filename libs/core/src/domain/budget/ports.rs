@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{AgentId, ConversationId, CoreError, OrganizationId, RunId};
+use matos_common::{AgentId, CardId, ConversationId, CoreError, OrganizationId, RunId};
 use uuid::Uuid;
 
 use super::{Budget, BudgetOverride, BudgetReservation, BudgetSettings, Spend};
@@ -66,6 +66,13 @@ pub trait BudgetRepository: Send {
         &mut self,
         organization_id: OrganizationId,
         conversation_id: ConversationId,
+        estimate_micros: i64,
+    ) -> impl Future<Output = Result<BudgetReservation, CoreError>> + Send;
+
+    fn reserve_for_card(
+        &mut self,
+        organization_id: OrganizationId,
+        card_id: CardId,
         estimate_micros: i64,
     ) -> impl Future<Output = Result<BudgetReservation, CoreError>> + Send;
 

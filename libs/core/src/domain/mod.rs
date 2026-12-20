@@ -28,6 +28,7 @@ pub mod project;
 pub mod provider;
 pub mod receipt;
 pub mod routine;
+pub mod routing;
 pub mod run;
 pub mod similarity;
 pub mod skill;

@@ -4,7 +4,7 @@ use matos_analytics::Analytics;
 use matos_core::domain::{
     conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
     document::ports::DocumentReaderFactory, provider::ports::ModelCatalog,
-    transcription::ports::TranscriberFactory,
+    routing::ports::TaskRouter, transcription::ports::TranscriberFactory,
 };
 use matos_handlers::{
     AppState,
@@ -12,6 +12,7 @@ use matos_handlers::{
     health,
     idempotency::idempotency,
 };
+use matos_handlers_cards::routing::TaskRouting;
 use matos_handlers_conversations::ConversationsState;
 use matos_handlers_integrations::GithubIntegration;
 use matos_integrations::{HttpConnector, McpHttp};
@@ -53,9 +54,10 @@ pub struct AttachmentAdapters {
     pub hard_max_bytes: u64,
 }
 
-pub struct Adapters<T, D, R, X> {
+pub struct Adapters<T, D, R, X, Q> {
     pub intake: IntakeAdapters<T, D>,
     pub captain: CaptainAdapters<R, X>,
+    pub router: Q,
     pub integrations: IntegrationAdapters,
     pub mcp: McpAdapters,
     pub sources: SourceAdapters,
@@ -76,12 +78,13 @@ pub fn router<
     D: DocumentReaderFactory + 'static,
     R: CaptainRuntime + 'static,
     X: TokenExchanger + 'static,
+    Q: TaskRouter + 'static,
 >(
     state: AppState,
     sign_in: SignIn,
     analytics: A,
     catalog: C,
-    adapters: Adapters<T, D, R, X>,
+    adapters: Adapters<T, D, R, X, Q>,
     github: GithubIntegration,
     allowed_origins: &[String],
 ) -> anyhow::Result<Router> {
@@ -96,7 +99,10 @@ pub fn router<
     let protected = Router::new()
         .merge(matos_handlers_identity::router())
         .merge(matos_handlers_runs::router())
-        .merge(matos_handlers_cards::router(github.apps.clone()))
+        .merge(matos_handlers_cards::router(
+            github.apps.clone(),
+            TaskRouting::new(adapters.router, matos_runtime_rig::price_book()),
+        ))
         .merge(matos_handlers_clients::router())
         .merge(matos_handlers_team::router())
         .merge(matos_handlers_skills::router())

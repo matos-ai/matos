@@ -124,6 +124,7 @@ fn assignments(chat: ModelRef) -> ModelAssignments {
         reader: None,
         captain: None,
         integrator: None,
+        router: None,
         executor: Default::default(),
     }
 }

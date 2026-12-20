@@ -431,6 +431,13 @@ pub struct ModelAssignmentsDto {
     #[serde(default, deserialize_with = "present_or_null")]
     #[schema(value_type = Option<ModelRefDto>)]
     pub integrator: Option<Option<ModelRefDto>>,
+    /// The model of the Routeur, which picks the specialized agent of a task
+    /// sent with `assignee_agent_id: "auto"` (a chat model). On a PUT, an
+    /// absent key keeps the current one and an explicit `null` clears it;
+    /// without one, such tasks go to the Généraliste.
+    #[serde(default, deserialize_with = "present_or_null")]
+    #[schema(value_type = Option<ModelRefDto>)]
+    pub router: Option<Option<ModelRefDto>>,
     /// The Anthropic model Claude Code runs on. When absent on a PUT, the
     /// current value (or the default) is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -456,6 +463,7 @@ impl From<ModelAssignments> for ModelAssignmentsDto {
             reader: Some(assignments.reader.map(Into::into)),
             captain: Some(assignments.captain.map(Into::into)),
             integrator: Some(assignments.integrator.map(Into::into)),
+            router: Some(assignments.router.map(Into::into)),
             executor: Some(assignments.executor.as_str().to_owned()),
         }
     }
@@ -486,6 +494,10 @@ impl ModelAssignmentsDto {
             Some(chosen) => chosen.map(Into::into),
             None => current.and_then(|c| c.integrator.clone()),
         };
+        let router = match self.router {
+            Some(chosen) => chosen.map(Into::into),
+            None => current.and_then(|c| c.router.clone()),
+        };
         Ok(ModelAssignments {
             extractor: self.extractor.into(),
             judge: self.judge.into(),
@@ -495,6 +507,7 @@ impl ModelAssignmentsDto {
             reader,
             captain,
             integrator,
+            router,
             executor,
         })
     }
@@ -804,5 +817,35 @@ mod tests {
             ))
         );
         assert_eq!(first_time.captain, None);
+    }
+
+    #[test]
+    fn an_absent_router_keeps_the_current_one_and_null_clears_it() {
+        let mut current = ModelAssignments::defaults("chat", "embed");
+        current.router = Some(ModelRef {
+            provider: matos_core::domain::provider::ProviderKind::Anthropic,
+            model: "claude-haiku-5-5".into(),
+        });
+        let wire = |router: Option<serde_json::Value>| {
+            let mut body = serde_json::to_value(dto(None)).unwrap();
+            body.as_object_mut().unwrap().remove("router");
+            if let Some(value) = router {
+                body["router"] = value;
+            }
+            serde_json::from_value::<ModelAssignmentsDto>(body).unwrap()
+        };
+        let kept = wire(None).into_assignments(Some(&current)).unwrap();
+        let cleared = wire(Some(serde_json::Value::Null))
+            .into_assignments(Some(&current))
+            .unwrap();
+        assert_eq!(kept.router, current.router);
+        assert_eq!(cleared.router, None);
+        assert_eq!(
+            ModelAssignmentsDto::from(current).router,
+            Some(Some(ModelRefDto {
+                provider: ProviderKindDto::Anthropic,
+                model: "claude-haiku-5-5".into()
+            }))
+        );
     }
 }

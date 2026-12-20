@@ -199,6 +199,36 @@ where
         })
     }
 
+    /// The model of the Routeur, which has no fallback. `None` when the
+    /// organization assigned none or its provider has no key.
+    pub async fn router_target(
+        mut self,
+        subject: Subject,
+    ) -> Result<Option<ModelTarget>, CoreError> {
+        let organization_id = subject.organization_id;
+        self.require(subject, Action::CardCreate, ResourceKind::Card, None)
+            .await?;
+        let Some(model) = self
+            .assignments
+            .get(organization_id)
+            .await?
+            .and_then(|assignments| assignments.for_role(AgentRole::Router).cloned())
+        else {
+            return Ok(None);
+        };
+        let accesses =
+            organization_candidates(&mut self.providers, organization_id, model.provider).await?;
+        Ok(match (model.provider, target_of(model.clone(), accesses)) {
+            (_, Some(target)) => Some(target),
+            (ProviderKind::OpenAiCompatible, None) => Some(ModelTarget {
+                model,
+                access: None,
+                fallbacks: Vec::new(),
+            }),
+            (_, None) => None,
+        })
+    }
+
     pub async fn reader_target(
         mut self,
         subject: Subject,
@@ -413,6 +443,7 @@ mod tests {
             reader: None,
             captain: None,
             integrator: None,
+            router: None,
             executor: Default::default(),
         }
     }
