@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, organization_id, slug, name, role, description, model, status, hue,\n                   reports_to, archived, instructions, connector_grants, config, skills, paused, revision,\n                   created_by, created_at, updated_at, repository_grants\n            FROM agents\n            WHERE organization_id = $1 AND ($2::bool IS NULL OR archived = $2)\n            ORDER BY lower(name), id\n            LIMIT $3\n            ",
+  "query": "\n            SELECT id, organization_id, slug, name, role, description, model, status, hue,\n                   reports_to, archived, instructions, connector_grants, config, skills, paused, revision,\n                   created_by, created_at, updated_at, repository_grants, generalist\n            FROM agents\n            WHERE organization_id = $1 AND ($2::bool IS NULL OR archived = $2)\n            ORDER BY lower(name), id\n            LIMIT $3\n            ",
   "describe": {
     "columns": [
       {
@@ -107,6 +107,11 @@
         "ordinal": 20,
         "name": "repository_grants",
         "type_info": "TextArray"
+      },
+      {
+        "ordinal": 21,
+        "name": "generalist",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -137,8 +142,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "af4be550eb7d1cb2e628720118da1d1861487ae6a8361f89b57259ab0a107850"
+  "hash": "f7f08458f86a386217ae5176227d1a802c3e216820ca7a40f50db0868cd60f09"
 }
