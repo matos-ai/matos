@@ -11,6 +11,21 @@ use opentelemetry::{
 };
 
 const UNMATCHED: &str = "unmatched";
+const OTHER_METHOD: &str = "_OTHER";
+const KNOWN_METHODS: [&str; 9] = [
+    "CONNECT", "DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT", "TRACE",
+];
+const REQUEST_BOUNDARIES: [f64; 14] = [
+    0.005, 0.01, 0.025, 0.05, 0.075, 0.1, 0.25, 0.5, 0.75, 1.0, 2.5, 5.0, 7.5, 10.0,
+];
+
+fn method_label(method: &str) -> &str {
+    if KNOWN_METHODS.contains(&method) {
+        method
+    } else {
+        OTHER_METHOD
+    }
+}
 
 pub struct HttpMetrics {
     duration: Histogram<f64>,
@@ -23,6 +38,7 @@ impl HttpMetrics {
                 .f64_histogram("http.server.request.duration")
                 .with_unit("s")
                 .with_description("Duration of inbound HTTP requests")
+                .with_boundaries(REQUEST_BOUNDARIES.to_vec())
                 .build(),
         }
     }
@@ -31,7 +47,7 @@ impl HttpMetrics {
         self.duration.record(
             seconds,
             &[
-                KeyValue::new("http.request.method", method.to_owned()),
+                KeyValue::new("http.request.method", method_label(method).to_owned()),
                 KeyValue::new("http.route", route.to_owned()),
                 KeyValue::new("http.response.status_code", i64::from(status)),
             ],
@@ -120,6 +136,12 @@ mod tests {
             }
         }
         found
+    }
+
+    #[test]
+    fn an_unknown_method_is_recorded_as_other() {
+        assert_eq!(method_label("GET"), "GET");
+        assert_eq!(method_label("PURGE"), "_OTHER");
     }
 
     #[tokio::test]

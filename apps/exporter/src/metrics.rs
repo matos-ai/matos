@@ -1,4 +1,7 @@
-use std::{collections::HashMap, sync::OnceLock};
+use std::{
+    collections::{HashMap, VecDeque},
+    sync::OnceLock,
+};
 
 use chrono::{DateTime, Utc};
 use matos_analytics::{EventRecord, RUN_FINISHED, RUN_STARTED};
@@ -9,6 +12,9 @@ use opentelemetry::{
 use uuid::Uuid;
 
 const MAX_TRACKED_RUNS: usize = 10_000;
+const RUN_BOUNDARIES: [f64; 12] = [
+    1.0, 5.0, 10.0, 30.0, 60.0, 120.0, 300.0, 600.0, 1800.0, 3600.0, 7200.0, 14400.0,
+];
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct RunMeasurement {
@@ -19,16 +25,27 @@ pub struct RunMeasurement {
 #[derive(Debug, Default)]
 pub struct RunTracker {
     started: HashMap<Uuid, DateTime<Utc>>,
+    order: VecDeque<Uuid>,
 }
 
 impl RunTracker {
     pub fn observe(&mut self, record: &EventRecord) -> Option<RunMeasurement> {
         match record.kind.as_str() {
             RUN_STARTED => {
-                if self.started.len() < MAX_TRACKED_RUNS {
-                    self.started
-                        .entry(record.run_id)
-                        .or_insert(record.occurred_at);
+                if self.started.contains_key(&record.run_id) {
+                    return None;
+                }
+                while self.started.len() >= MAX_TRACKED_RUNS {
+                    let Some(oldest) = self.order.pop_front() else {
+                        break;
+                    };
+                    self.started.remove(&oldest);
+                }
+                self.started.insert(record.run_id, record.occurred_at);
+                self.order.push_back(record.run_id);
+                if self.order.len() > 2 * MAX_TRACKED_RUNS {
+                    let started = &self.started;
+                    self.order.retain(|id| started.contains_key(id));
                 }
                 None
             }
@@ -77,6 +94,7 @@ impl ExporterMetrics {
                     .f64_histogram("matos.run.duration")
                     .with_unit("s")
                     .with_description("Time between a run's start and its end")
+                    .with_boundaries(RUN_BOUNDARIES.to_vec())
                     .build(),
             }
         })
@@ -121,6 +139,26 @@ mod tests {
             status: status.map(str::to_owned),
             failure: None,
         }
+    }
+
+    #[test]
+    fn a_full_tracker_forgets_the_oldest_start_and_keeps_the_new_one() {
+        let mut tracker = RunTracker::default();
+        let at = Utc::now();
+        let first = Uuid::now_v7();
+        tracker.observe(&record(RUN_STARTED, first, at, None));
+        for _ in 1..MAX_TRACKED_RUNS {
+            tracker.observe(&record(RUN_STARTED, Uuid::now_v7(), at, None));
+        }
+        let newest = Uuid::now_v7();
+        tracker.observe(&record(RUN_STARTED, newest, at, None));
+
+        let forgotten = tracker.observe(&record(RUN_FINISHED, first, at, Some("succeeded")));
+        let kept = tracker.observe(&record(RUN_FINISHED, newest, at, Some("succeeded")));
+
+        assert_eq!(forgotten.and_then(|m| m.duration_seconds), None);
+        assert_eq!(kept.and_then(|m| m.duration_seconds), Some(0.0));
+        assert!(tracker.order.len() <= 2 * MAX_TRACKED_RUNS);
     }
 
     #[test]

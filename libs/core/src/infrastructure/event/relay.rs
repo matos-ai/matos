@@ -49,10 +49,15 @@ fn metrics() -> &'static RelayMetrics {
                 .f64_histogram("matos.outbox.lag")
                 .with_unit("s")
                 .with_description("Delay between an event's creation and its publication")
+                .with_boundaries(LAG_BOUNDARIES.to_vec())
                 .build(),
         }
     })
 }
+
+const LAG_BOUNDARIES: [f64; 12] = [
+    0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.5, 5.0, 10.0, 30.0, 60.0, 300.0,
+];
 
 fn lag_seconds(occurred_at: DateTime<Utc>, published_at: DateTime<Utc>) -> f64 {
     (published_at - occurred_at)
