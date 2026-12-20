@@ -160,7 +160,11 @@ use matos_handlers_transcriptions::{
 };
 use utoipa::{
     Modify, OpenApi,
-    openapi::security::{Http, HttpAuthScheme, SecurityScheme},
+    openapi::{
+        ObjectBuilder, Required, Type,
+        path::{Operation, Parameter, ParameterBuilder, ParameterIn},
+        security::{Http, HttpAuthScheme, SecurityScheme},
+    },
 };
 
 #[derive(OpenApi)]
@@ -534,7 +538,7 @@ use utoipa::{
         ProposedCardResponse,
         ChatToolCallResponse,
     )),
-    modifiers(&BearerAuth),
+    modifiers(&BearerAuth, &IdempotencyKey),
     tags(
         (name = health::TAG, description = "Liveness and readiness probes"),
         (name = identity::TAG, description = "The authenticated caller"),
@@ -572,9 +576,70 @@ impl Modify for BearerAuth {
     }
 }
 
+const IDEMPOTENCY_KEY_HEADER: &str = "Idempotency-Key";
+const IDEMPOTENCY_KEY_DESCRIPTION: &str = "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.";
+
+struct IdempotencyKey;
+
+impl Modify for IdempotencyKey {
+    fn modify(&self, openapi: &mut utoipa::openapi::OpenApi) {
+        for item in openapi.paths.paths.values_mut() {
+            let writes = [
+                item.post.as_mut(),
+                item.put.as_mut(),
+                item.patch.as_mut(),
+                item.delete.as_mut(),
+            ];
+            for operation in writes.into_iter().flatten() {
+                document_idempotency_key(operation);
+            }
+        }
+    }
+}
+
+fn document_idempotency_key(operation: &mut Operation) {
+    operation
+        .parameters
+        .get_or_insert_with(Vec::new)
+        .push(idempotency_key_parameter());
+}
+
+fn idempotency_key_parameter() -> Parameter {
+    ParameterBuilder::new()
+        .name(IDEMPOTENCY_KEY_HEADER)
+        .parameter_in(ParameterIn::Header)
+        .required(Required::False)
+        .description(Some(IDEMPOTENCY_KEY_DESCRIPTION))
+        .schema(Some(
+            ObjectBuilder::new()
+                .schema_type(Type::String)
+                .min_length(Some(1))
+                .max_length(Some(255)),
+        ))
+        .build()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_write_operation_documents_the_idempotency_key() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        for (path, operations) in spec["paths"].as_object().unwrap() {
+            for (method, operation) in operations.as_object().unwrap() {
+                let documented = operation["parameters"]
+                    .as_array()
+                    .is_some_and(|parameters| {
+                        parameters
+                            .iter()
+                            .any(|p| p["in"] == "header" && p["name"] == IDEMPOTENCY_KEY_HEADER)
+                    });
+                let write = matches!(method.as_str(), "post" | "put" | "patch" | "delete");
+                assert_eq!(documented, write, "{method} {path}");
+            }
+        }
+    }
 
     #[test]
     fn every_operation_has_an_operation_id() {

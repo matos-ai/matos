@@ -7,6 +7,7 @@ import {
 import { useMemo } from 'react'
 import { api, tanstackApi } from '#/api'
 import type { Schemas } from '#/api/api.client'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { monthWindow } from '#/domain/audit/model'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 
@@ -81,7 +82,7 @@ export function useBudgets() {
 
 export function useGrantOverride() {
 	const client = useQueryClient()
-	return useMutation({
+	return useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/budgets/{budget_id}/overrides')
 			.mutationOptions,
 		onSuccess: () =>

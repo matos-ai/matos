@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { tanstackApi } from '#/api'
 import type { Schemas } from '#/api/api.client'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 import type {
 	ProviderGroup,
@@ -69,7 +70,7 @@ export function useMyProviderKeys(): ProviderKeysApi {
 	const query = useMyProviders()
 	const refresh = () => invalidatePrefix(client, '/api/v1/me/providers')
 	const options = { onSuccess: refresh }
-	const add = useMutation({
+	const add = useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/me/providers/{kind}/keys')
 			.mutationOptions,
 		...options,
@@ -126,7 +127,7 @@ export function useOrgProviderKeys(): ProviderKeysApi {
 	const query = useOrgProviders()
 	const refresh = () => invalidatePrefix(client, '/api/v1/providers')
 	const options = { onSuccess: refresh }
-	const add = useMutation({
+	const add = useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/providers/{kind}/keys')
 			.mutationOptions,
 		...options,

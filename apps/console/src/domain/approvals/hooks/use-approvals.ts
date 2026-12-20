@@ -6,6 +6,7 @@ import {
 } from '@tanstack/react-query'
 import { tanstackApi } from '#/api'
 import type { Schemas } from '#/api/api.client'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 
 export function invalidateApprovals(client: QueryClient) {
@@ -63,7 +64,7 @@ export function useEnvelopes(includeInactive: boolean) {
 
 export function useCreateEnvelope() {
 	const client = useQueryClient()
-	return useMutation({
+	return useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/approval-envelopes')
 			.mutationOptions,
 		onSettled: () => invalidateEnvelopes(client),

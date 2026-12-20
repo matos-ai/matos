@@ -7,6 +7,7 @@ import {
 	useQueryClient,
 } from '@tanstack/react-query'
 import { tanstackApi } from '#/api'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 import {
 	LATEST_EVENTS,
@@ -86,7 +87,7 @@ export function useLatestSourceEvents(
 
 export function useCreateSource() {
 	const client = useQueryClient()
-	return useMutation({
+	return useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/sources').mutationOptions,
 		onSuccess: () => invalidateSources(client),
 	})

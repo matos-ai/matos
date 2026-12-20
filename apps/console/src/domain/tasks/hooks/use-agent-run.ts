@@ -1,11 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback } from 'react'
 import { tanstackApi } from '#/api'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 import { isActiveRun, RUN_POLL_MS } from '#/domain/tasks/run-agent'
 
 export function useRunCardAgent() {
-	return useMutation(
+	return useIdempotentMutation(
 		tanstackApi.mutation('post', '/api/v1/cards/{card_id}/agent-runs')
 			.mutationOptions,
 	)
