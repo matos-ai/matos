@@ -509,7 +509,7 @@ Goal
   Après une exécution, un membre voit le diff de chaque étape d'écriture de l'agent, pas seulement le diff final.
 
 Context
-  `claude -p` mène toute l'exécution en un seul processus, sans événement de fin de tour (`deploy/executor/entrypoint.sh:140-149`) ; Codex émet `turn.completed`. Avant le push, `repositories.sh` écrase l'historique sur la base (`git reset --soft`), puis pousse un seul commit. Les marqueurs du conteneur (`{"type":"matos",…}`) passent par la sortie standard, lue dans les logs du pod ; un rapport y passe déjà en morceaux base64 avec sa somme SHA-256 (`emit_report`).
+  `claude -p` mène toute l'exécution en un seul processus, sans événement de fin de tour (`run_agent`, `deploy/executor/entrypoint.sh:164-200`) ; Codex émet `turn.completed`. Avant le push, `repositories.sh` écrase l'historique sur la base (`git reset --soft`), puis pousse un seul commit. Les marqueurs du conteneur (`{"type":"matos",…}`) passent par la sortie standard, lue dans les logs du pod ; un rapport y passe déjà en morceaux base64 avec sa somme SHA-256 (`emit_report`).
 
 Glossary
   - Instantané (`Checkpoint`) : l'arbre de travail figé après une étape d'écriture, rangé sous `refs/matos/checkpoints/<n>` dans le clone du conteneur, sans toucher à HEAD ni à l'index.
@@ -523,10 +523,10 @@ Invariants
 Out of scope
   - « Approuver jusqu'à l'étape N » et le retour à une étape.
   - Le diff en direct pendant l'exécution : les instantanés sortent à la fin, avant le push.
-  - Mistral Vibe et Antigravity : ils gardent le seul diff final.
+  - Le diff en direct de Mistral Vibe et d'Antigravity : aucun hook connu (Antigravity 1.5.3, Vibe 3.1.4), ils n'ont qu'un instantané final.
 
 Design
-  Conteneur : `deploy/executor/checkpoint.sh snapshot <outil>`, appelé par un hook `PostToolUse` de Claude Code sur `Edit|Write|MultiEdit|NotebookEdit|Bash` (fichier `settings.json` écrit par l'entrypoint dans `/home/executor/.claude/`) et par `notify` de Codex à chaque fin de tour. Après l'agent et avant `publish_stage`, `checkpoint.sh emit` envoie un marqueur `checkpoint` par instantané : numéro, outil, fichiers, lignes ajoutées et retirées, puis le patch en morceaux base64 avec sa somme SHA-256, sur le modèle d'`emit_report`.
+  Conteneur : `deploy/executor/checkpoint.sh snapshot <outil>`, appelé par un hook `PostToolUse` de Claude Code sur `Edit|Write|MultiEdit|NotebookEdit|Bash` (fichier `settings.json` écrit par l'entrypoint dans `/home/executor/.claude/`) et par `notify` de Codex à chaque fin de tour (non prouvé en mode `codex exec`). Claude Code prend un instantané par étape d'écriture ; Codex un par tour quand `notify` se déclenche ; Antigravity et Mistral Vibe un seul, à la fin. Si l'agent n'a laissé aucun instantané, `checkpoint.sh final <harnais>` en prend un, nommé d'après le harnais, sans toucher à HEAD ni à l'index ; un harnais qui en a déjà produit n'en reçoit pas de plus. Après l'agent et avant `publish_stage`, `checkpoint.sh emit` envoie un marqueur `checkpoint` par instantané : numéro, outil, fichiers, lignes ajoutées et retirées, puis le patch en morceaux base64 avec sa somme SHA-256, sur le modèle d'`emit_report`.
   Worker : `TaskMarker` gagne `CheckpointChunk` et `CheckpointEnd` ; les morceaux sont réassemblés, vérifiés, puis rangés dans `execution_checkpoints (run_id, seq, tool, files, insertions, deletions, patch, truncated, sha256, created_at)`, clé `(run_id, seq)`.
   HTTP : `GET /api/v1/runs/{run_id}/checkpoints` (liste sans patch), `GET /api/v1/runs/{run_id}/checkpoints/{seq}` (patch), action PDP `run.read`.
   Console : sur la page d'une tâche, la liste des étapes d'une exécution et le diff de l'étape choisie.
