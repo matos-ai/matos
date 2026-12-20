@@ -44,6 +44,7 @@ const LONG = new Intl.DateTimeFormat('fr-FR', {
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`)
 
 function axisIndexes(count: number): number[] {
+	if (count === 0) return []
 	return [...new Set([0, Math.floor((count - 1) / 2), count - 1])]
 }
 
@@ -138,10 +139,9 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 						))}
 					</div>
 					<div className="min-w-0 flex-1">
-						<div
-							role="img"
+						<fieldset
 							aria-label={`Évolution du coût, ${points.length} jours`}
-							className="relative h-[160px]"
+							className="relative m-0 h-[160px] min-w-0 border-0 p-0"
 						>
 							<div
 								aria-hidden="true"
@@ -255,7 +255,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 									</span>
 								</output>
 							) : null}
-						</div>
+						</fieldset>
 						{previous ? (
 							<div className="mt-1 flex items-center gap-1.5 text-[11px] text-muted-foreground">
 								<i
