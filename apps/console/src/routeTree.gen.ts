@@ -21,6 +21,7 @@ import { Route as AppApprovalsRouteImport } from './routes/_app.approvals'
 import { Route as AppTasksIndexRouteImport } from './routes/_app.tasks.index'
 import { Route as AppSourcesIndexRouteImport } from './routes/_app.sources.index'
 import { Route as AppRoutinesIndexRouteImport } from './routes/_app.routines.index'
+import { Route as AppClientsIndexRouteImport } from './routes/_app.clients.index'
 import { Route as AppArtifactsIndexRouteImport } from './routes/_app.artifacts.index'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
 import { Route as AppTranscriptsNouveauRouteImport } from './routes/_app.transcripts.nouveau'
@@ -33,6 +34,7 @@ import { Route as AppRoutinesNouvelleRouteImport } from './routes/_app.routines.
 import { Route as AppMetricsChar123TabChar125RouteImport } from './routes/_app.metrics.{-$tab}'
 import { Route as AppInboxChar123TabChar125RouteImport } from './routes/_app.inbox.{-$tab}'
 import { Route as AppConnectorsChar123TabChar125RouteImport } from './routes/_app.connectors.{-$tab}'
+import { Route as AppClientsClientIdRouteImport } from './routes/_app.clients.$clientId'
 import { Route as AppAuditChar123TabChar125RouteImport } from './routes/_app.audit.{-$tab}'
 import { Route as AppArtifactsArtifactIdRouteImport } from './routes/_app.artifacts.$artifactId'
 import { Route as AppAgentsOrganigrammeRouteImport } from './routes/_app.agents.organigramme'
@@ -104,6 +106,11 @@ const AppRoutinesIndexRoute = AppRoutinesIndexRouteImport.update({
   path: '/routines/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClientsIndexRoute = AppClientsIndexRouteImport.update({
+  id: '/clients/',
+  path: '/clients/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppArtifactsIndexRoute = AppArtifactsIndexRouteImport.update({
   id: '/artifacts/',
   path: '/artifacts/',
@@ -167,6 +174,11 @@ const AppConnectorsChar123TabChar125Route =
     path: '/connectors/{-$tab}',
     getParentRoute: () => AppRoute,
   } as any)
+const AppClientsClientIdRoute = AppClientsClientIdRouteImport.update({
+  id: '/clients/$clientId',
+  path: '/clients/$clientId',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAuditChar123TabChar125Route =
   AppAuditChar123TabChar125RouteImport.update({
     id: '/audit/{-$tab}',
@@ -244,6 +256,7 @@ export interface FileRoutesByFullPath {
   '/agents/organigramme': typeof AppAgentsOrganigrammeRoute
   '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/audit/{-$tab}': typeof AppAuditChar123TabChar125Route
+  '/clients/$clientId': typeof AppClientsClientIdRoute
   '/connectors/{-$tab}': typeof AppConnectorsChar123TabChar125Route
   '/inbox/{-$tab}': typeof AppInboxChar123TabChar125Route
   '/metrics/{-$tab}': typeof AppMetricsChar123TabChar125Route
@@ -256,6 +269,7 @@ export interface FileRoutesByFullPath {
   '/transcripts/nouveau': typeof AppTranscriptsNouveauRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/artifacts/': typeof AppArtifactsIndexRoute
+  '/clients/': typeof AppClientsIndexRoute
   '/routines/': typeof AppRoutinesIndexRoute
   '/sources/': typeof AppSourcesIndexRoute
   '/tasks/': typeof AppTasksIndexRoute
@@ -280,6 +294,7 @@ export interface FileRoutesByTo {
   '/agents/organigramme': typeof AppAgentsOrganigrammeRoute
   '/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/audit/{-$tab}': typeof AppAuditChar123TabChar125Route
+  '/clients/$clientId': typeof AppClientsClientIdRoute
   '/connectors/{-$tab}': typeof AppConnectorsChar123TabChar125Route
   '/inbox/{-$tab}': typeof AppInboxChar123TabChar125Route
   '/metrics/{-$tab}': typeof AppMetricsChar123TabChar125Route
@@ -292,6 +307,7 @@ export interface FileRoutesByTo {
   '/transcripts/nouveau': typeof AppTranscriptsNouveauRoute
   '/agents': typeof AppAgentsIndexRoute
   '/artifacts': typeof AppArtifactsIndexRoute
+  '/clients': typeof AppClientsIndexRoute
   '/routines': typeof AppRoutinesIndexRoute
   '/sources': typeof AppSourcesIndexRoute
   '/tasks': typeof AppTasksIndexRoute
@@ -318,6 +334,7 @@ export interface FileRoutesById {
   '/_app/agents/organigramme': typeof AppAgentsOrganigrammeRoute
   '/_app/artifacts/$artifactId': typeof AppArtifactsArtifactIdRoute
   '/_app/audit/{-$tab}': typeof AppAuditChar123TabChar125Route
+  '/_app/clients/$clientId': typeof AppClientsClientIdRoute
   '/_app/connectors/{-$tab}': typeof AppConnectorsChar123TabChar125Route
   '/_app/inbox/{-$tab}': typeof AppInboxChar123TabChar125Route
   '/_app/metrics/{-$tab}': typeof AppMetricsChar123TabChar125Route
@@ -330,6 +347,7 @@ export interface FileRoutesById {
   '/_app/transcripts/nouveau': typeof AppTranscriptsNouveauRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/artifacts/': typeof AppArtifactsIndexRoute
+  '/_app/clients/': typeof AppClientsIndexRoute
   '/_app/routines/': typeof AppRoutinesIndexRoute
   '/_app/sources/': typeof AppSourcesIndexRoute
   '/_app/tasks/': typeof AppTasksIndexRoute
@@ -356,6 +374,7 @@ export interface FileRouteTypes {
     | '/agents/organigramme'
     | '/artifacts/$artifactId'
     | '/audit/{-$tab}'
+    | '/clients/$clientId'
     | '/connectors/{-$tab}'
     | '/inbox/{-$tab}'
     | '/metrics/{-$tab}'
@@ -368,6 +387,7 @@ export interface FileRouteTypes {
     | '/transcripts/nouveau'
     | '/agents/'
     | '/artifacts/'
+    | '/clients/'
     | '/routines/'
     | '/sources/'
     | '/tasks/'
@@ -392,6 +412,7 @@ export interface FileRouteTypes {
     | '/agents/organigramme'
     | '/artifacts/$artifactId'
     | '/audit/{-$tab}'
+    | '/clients/$clientId'
     | '/connectors/{-$tab}'
     | '/inbox/{-$tab}'
     | '/metrics/{-$tab}'
@@ -404,6 +425,7 @@ export interface FileRouteTypes {
     | '/transcripts/nouveau'
     | '/agents'
     | '/artifacts'
+    | '/clients'
     | '/routines'
     | '/sources'
     | '/tasks'
@@ -429,6 +451,7 @@ export interface FileRouteTypes {
     | '/_app/agents/organigramme'
     | '/_app/artifacts/$artifactId'
     | '/_app/audit/{-$tab}'
+    | '/_app/clients/$clientId'
     | '/_app/connectors/{-$tab}'
     | '/_app/inbox/{-$tab}'
     | '/_app/metrics/{-$tab}'
@@ -441,6 +464,7 @@ export interface FileRouteTypes {
     | '/_app/transcripts/nouveau'
     | '/_app/agents/'
     | '/_app/artifacts/'
+    | '/_app/clients/'
     | '/_app/routines/'
     | '/_app/sources/'
     | '/_app/tasks/'
@@ -545,6 +569,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRoutinesIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/clients/': {
+      id: '/_app/clients/'
+      path: '/clients'
+      fullPath: '/clients/'
+      preLoaderRoute: typeof AppClientsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/artifacts/': {
       id: '/_app/artifacts/'
       path: '/artifacts'
@@ -627,6 +658,13 @@ declare module '@tanstack/react-router' {
       path: '/connectors/{-$tab}'
       fullPath: '/connectors/{-$tab}'
       preLoaderRoute: typeof AppConnectorsChar123TabChar125RouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/clients/$clientId': {
+      id: '/_app/clients/$clientId'
+      path: '/clients/$clientId'
+      fullPath: '/clients/$clientId'
+      preLoaderRoute: typeof AppClientsClientIdRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/audit/{-$tab}': {
@@ -720,6 +758,7 @@ interface AppRouteChildren {
   AppAgentsOrganigrammeRoute: typeof AppAgentsOrganigrammeRoute
   AppArtifactsArtifactIdRoute: typeof AppArtifactsArtifactIdRoute
   AppAuditChar123TabChar125Route: typeof AppAuditChar123TabChar125Route
+  AppClientsClientIdRoute: typeof AppClientsClientIdRoute
   AppConnectorsChar123TabChar125Route: typeof AppConnectorsChar123TabChar125Route
   AppInboxChar123TabChar125Route: typeof AppInboxChar123TabChar125Route
   AppMetricsChar123TabChar125Route: typeof AppMetricsChar123TabChar125Route
@@ -732,6 +771,7 @@ interface AppRouteChildren {
   AppTranscriptsNouveauRoute: typeof AppTranscriptsNouveauRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppArtifactsIndexRoute: typeof AppArtifactsIndexRoute
+  AppClientsIndexRoute: typeof AppClientsIndexRoute
   AppRoutinesIndexRoute: typeof AppRoutinesIndexRoute
   AppSourcesIndexRoute: typeof AppSourcesIndexRoute
   AppTasksIndexRoute: typeof AppTasksIndexRoute
@@ -755,6 +795,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppAgentsOrganigrammeRoute: AppAgentsOrganigrammeRoute,
   AppArtifactsArtifactIdRoute: AppArtifactsArtifactIdRoute,
   AppAuditChar123TabChar125Route: AppAuditChar123TabChar125Route,
+  AppClientsClientIdRoute: AppClientsClientIdRoute,
   AppConnectorsChar123TabChar125Route: AppConnectorsChar123TabChar125Route,
   AppInboxChar123TabChar125Route: AppInboxChar123TabChar125Route,
   AppMetricsChar123TabChar125Route: AppMetricsChar123TabChar125Route,
@@ -767,6 +808,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppTranscriptsNouveauRoute: AppTranscriptsNouveauRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppArtifactsIndexRoute: AppArtifactsIndexRoute,
+  AppClientsIndexRoute: AppClientsIndexRoute,
   AppRoutinesIndexRoute: AppRoutinesIndexRoute,
   AppSourcesIndexRoute: AppSourcesIndexRoute,
   AppTasksIndexRoute: AppTasksIndexRoute,

@@ -32,6 +32,7 @@ const DESTINATIONS = [
 	'Tableau de bord',
 	'Boîte de réception',
 	'Tâches',
+	'Clients',
 	'Projets',
 	'Chantiers',
 	'Routines',

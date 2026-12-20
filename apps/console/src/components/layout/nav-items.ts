@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react'
 import {
 	Box,
+	Building2,
 	ChartColumn,
 	CircleCheck,
 	Cpu,
@@ -24,6 +25,7 @@ export interface NavItem {
 		| '/'
 		| '/inbox/{-$tab}'
 		| '/tasks'
+		| '/clients'
 		| '/projects'
 		| '/worksites'
 		| '/routines'
@@ -62,6 +64,7 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
 		label: 'Travailler',
 		items: [
 			{ to: '/tasks', label: 'Tâches', icon: CircleCheck },
+			{ to: '/clients', label: 'Clients', icon: Building2 },
 			{ to: '/projects', label: 'Projets', icon: Folder },
 			{ to: '/worksites', label: 'Chantiers', icon: HardHat },
 			{ to: '/routines', label: 'Routines', icon: Repeat },
