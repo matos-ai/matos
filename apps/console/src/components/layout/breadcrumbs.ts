@@ -32,12 +32,14 @@ const SECTION_LABELS: Readonly<Record<string, string>> = {
 }
 
 const NEW_LABELS: Readonly<Record<string, string>> = {
+	tasks: 'Nouvelle tâche',
 	routines: 'Nouvelle routine',
 	sources: 'Nouvelle source',
 	agents: 'Nouvel agent',
 }
 
 const NEW_SEGMENTS: Readonly<Record<string, string>> = {
+	tasks: 'nouvelle',
 	routines: 'nouvelle',
 	sources: 'nouvelle',
 	agents: 'nouveau',
