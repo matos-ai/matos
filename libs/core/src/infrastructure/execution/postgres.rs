@@ -76,9 +76,10 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
             r#"
             INSERT INTO task_grants (
                 token_sha256, run_id, organization_id, repository, branch, model, expires_at,
-                revoked_at, mode, initiated_by, companions, git_identity, writable_repositories
+                revoked_at, mode, initiated_by, companions, git_identity, writable_repositories,
+                attachment_paths
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
             "#,
             token_sha256.as_slice(),
             grant.run_id.0,
@@ -101,6 +102,7 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
                 .iter()
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
+            &grant.attachment_paths,
         )
         .execute(&mut ***tx)
         .await
@@ -113,7 +115,8 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
         let row = sqlx::query!(
             r#"
             SELECT run_id, organization_id, repository, branch, model, expires_at, revoked_at,
-                   mode, initiated_by, companions, git_identity, writable_repositories
+                   mode, initiated_by, companions, git_identity, writable_repositories,
+                attachment_paths
             FROM task_grants
             WHERE token_sha256 = $1
             "#,
@@ -135,6 +138,7 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
                     .iter()
                     .map(|companion| companion.parse())
                     .collect::<Result<_, _>>()?,
+                attachment_paths: row.attachment_paths,
                 writable_repositories: row
                     .writable_repositories
                     .iter()

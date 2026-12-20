@@ -107,6 +107,7 @@ fn grant() -> TaskGrant {
         mode: ExecutionMode::Change,
         companions: Vec::new(),
         writable_repositories: Vec::new(),
+        attachment_paths: Vec::new(),
         initiated_by: Some(INITIATOR.into()),
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(30),
@@ -2231,6 +2232,7 @@ async fn nothing_can_be_pushed_to_a_companion_even_in_a_change_run() {
 fn with_writable(repository: &str) -> Fake {
     Fake::with(TaskGrant {
         writable_repositories: vec![repository.parse().unwrap()],
+        attachment_paths: Vec::new(),
         ..grant()
     })
 }
@@ -2291,6 +2293,7 @@ async fn a_writable_repository_matches_without_case_and_is_pushed_with_the_membe
     let mut fake = Fake::with(TaskGrant {
         git_identity: GitIdentity::Member,
         writable_repositories: vec!["Acme/API".parse().unwrap()],
+        attachment_paths: Vec::new(),
         ..grant()
     });
     fake.member_tokens.insert(INITIATOR, MEMBER_TOKEN);
@@ -2319,6 +2322,7 @@ async fn a_companion_stays_read_only_beside_a_writable_repository() {
     let h = harness_with(Fake::with(TaskGrant {
         companions: vec!["acme/sdk".parse().unwrap()],
         writable_repositories: vec!["acme/api".parse().unwrap()],
+        attachment_paths: Vec::new(),
         ..grant()
     }))
     .await;
@@ -2763,6 +2767,15 @@ struct Storage {
 
 const PRESIGNED: &str = "attachments/matos/org-1/file-1?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=sealed";
 
+const GRANTED: &str = "matos/org-1/file-1";
+
+fn grant_with_attachment() -> TaskGrant {
+    TaskGrant {
+        attachment_paths: vec![GRANTED.into()],
+        ..grant()
+    }
+}
+
 async fn storage_with(configured: bool, grant: TaskGrant) -> Storage {
     let (s3_url, s3) = logged(Router::new().route(
         "/matos/{org}/{file}",
@@ -2793,7 +2806,7 @@ async fn storage_with(configured: bool, grant: TaskGrant) -> Storage {
 
 #[tokio::test]
 async fn a_task_downloads_its_file_from_the_s3_host_with_the_query_of_the_presigned_url() {
-    let s = storage_with(true, grant()).await;
+    let s = storage_with(true, grant_with_attachment()).await;
     let response = s
         .client
         .get(format!("{}/{PRESIGNED}", s.url))
@@ -2817,7 +2830,7 @@ async fn a_task_downloads_its_file_from_the_s3_host_with_the_query_of_the_presig
 
 #[tokio::test]
 async fn a_download_without_a_known_task_token_never_reaches_s3() {
-    let s = storage_with(true, grant()).await;
+    let s = storage_with(true, grant_with_attachment()).await;
     let anonymous = s
         .client
         .get(format!("{}/{PRESIGNED}", s.url))
@@ -2839,7 +2852,7 @@ async fn a_download_without_a_known_task_token_never_reaches_s3() {
 
 #[tokio::test]
 async fn only_a_get_of_a_clean_path_goes_to_s3() {
-    let s = storage_with(true, grant()).await;
+    let s = storage_with(true, grant_with_attachment()).await;
     let put = s
         .client
         .put(format!("{}/{PRESIGNED}", s.url))
@@ -2863,6 +2876,81 @@ async fn only_a_get_of_a_clean_path_goes_to_s3() {
     );
     assert_eq!(hidden_climb.status(), 400);
     assert!(Harness::received(&s.s3).is_empty());
+}
+
+#[tokio::test]
+async fn only_the_objects_of_the_grant_are_relayed() {
+    let s = storage_with(true, grant_with_attachment()).await;
+    let other_key = s
+        .client
+        .get(format!(
+            "{}/attachments/matos/org-1/file-2?X-Amz-Signature=x",
+            s.url
+        ))
+        .bearer_auth(TASK_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    let other_bucket = s
+        .client
+        .get(format!(
+            "{}/attachments/secrets/org-1/file-1?X-Amz-Signature=x",
+            s.url
+        ))
+        .bearer_auth(TASK_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    let empty = storage_with(true, grant()).await;
+    let nothing = empty
+        .client
+        .get(format!("{}/{PRESIGNED}", empty.url))
+        .bearer_auth(TASK_TOKEN)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(other_key.status(), 403);
+    assert_eq!(other_bucket.status(), 403);
+    assert_eq!(nothing.status(), 403);
+    assert!(Harness::received(&s.s3).is_empty());
+    assert!(Harness::received(&empty.s3).is_empty());
+}
+
+#[tokio::test]
+async fn an_encoded_path_is_compared_as_the_grant_wrote_it() {
+    let s = storage_with(
+        true,
+        TaskGrant {
+            attachment_paths: vec!["matos/org-1/my%20file.png".into()],
+            ..grant()
+        },
+    )
+    .await;
+    let granted = s
+        .client
+        .get(format!(
+            "{}/attachments/matos/org-1/my%20file.png?X-Amz-Signature=x",
+            s.url
+        ))
+        .bearer_auth(TASK_TOKEN)
+        .send()
+        .await
+        .unwrap();
+    let respelled = s
+        .client
+        .get(format!(
+            "{}/attachments/matos/org-1/my%20file%2Epng?X-Amz-Signature=x",
+            s.url
+        ))
+        .bearer_auth(TASK_TOKEN)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(granted.status(), 200);
+    assert_eq!(respelled.status(), 403);
+    assert_eq!(Harness::received(&s.s3).len(), 1);
 }
 
 #[tokio::test]

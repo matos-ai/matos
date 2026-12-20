@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT run_id, organization_id, repository, branch, model, expires_at, revoked_at,\n                   mode, initiated_by, companions, git_identity, writable_repositories\n            FROM task_grants\n            WHERE token_sha256 = $1\n            ",
+  "query": "\n            SELECT run_id, organization_id, repository, branch, model, expires_at, revoked_at,\n                   mode, initiated_by, companions, git_identity, writable_repositories,\n                attachment_paths\n            FROM task_grants\n            WHERE token_sha256 = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -62,6 +62,11 @@
         "ordinal": 11,
         "name": "writable_repositories",
         "type_info": "TextArray"
+      },
+      {
+        "ordinal": 12,
+        "name": "attachment_paths",
+        "type_info": "TextArray"
       }
     ],
     "parameters": {
@@ -81,8 +86,9 @@
       true,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "27bd5fd62945693d3cb9a999c5f95f724587b1136e4da4f85a463925b6d0fece"
+  "hash": "3ab862c4173fd5364c73b828cff071c3d786ad5c0981c68b6213e2de354e4de7"
 }
