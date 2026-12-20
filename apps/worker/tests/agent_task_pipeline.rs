@@ -2351,6 +2351,92 @@ async fn delegating_with_a_repository_the_agent_holds_runs_the_subtask_on_it_alo
     assert_eq!((repository.as_str(), base.as_str()), ("acme/web", "trunk"));
 }
 
+async fn run_helper_subtask(
+    darnold_connectors: &[&str],
+    helper_connectors: &[&str],
+) -> Option<(Vec<String>, usize, ToolAnswer)> {
+    let oauth = OAuth::new(3600, true);
+    let world = delegating_world(&oauth, &[], &[]).await?;
+    let organization_id = world.organization_id;
+    let admin = Subject {
+        is_admin: true,
+        ..human(organization_id)
+    };
+    let darnold = world.card.attributes.assignee_agent_id.unwrap();
+    let helper: Uuid =
+        sqlx::query_scalar("SELECT id FROM agents WHERE slug = 'helper' AND organization_id = $1")
+            .bind(organization_id.0)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    for (agent, connectors) in [
+        (darnold, darnold_connectors),
+        (matos_common::AgentId(helper), helper_connectors),
+    ] {
+        world
+            .usecase
+            .update_crew_agent(
+                admin.clone(),
+                agent,
+                UpdateAgent {
+                    connector_grants: Some(connectors.iter().map(|c| (*c).to_owned()).collect()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+    }
+    let delegate = script(
+        vec![(
+            "delegate_task",
+            json!({"agent": "helper", "title": "Relancer", "description": "Les factures d'avril"}),
+        )],
+        "Délégué.",
+    );
+    let gateway = Gateway::default();
+    pipeline(&world, &delegate, &oauth, &gateway)
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+    let subtask = subtasks(&world).await;
+    let subtask_run: Uuid = sqlx::query_scalar("SELECT id FROM runs WHERE card_id = $1")
+        .bind(subtask[0].0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    let worker = script(
+        vec![("mestier__list_orders", json!({"q": "avril"}))],
+        "Fait.",
+    );
+    pipeline(&world, &worker, &oauth, &gateway)
+        .execute(RunId(subtask_run), None)
+        .await
+        .unwrap();
+    let specs = worker.seen.specs.lock().unwrap().clone();
+    let answer = worker.seen.answers.lock().unwrap()[0].clone();
+    Some((specs, gateway.calls().len(), answer))
+}
+
+#[tokio::test]
+async fn a_subtask_is_offered_no_connector_its_delegator_lacks() {
+    let Some((specs, calls, answer)) = run_helper_subtask(&[], &["mestier"]).await else {
+        return;
+    };
+    assert!(specs.iter().all(|spec| !spec.starts_with("mestier__")));
+    assert_eq!(calls, 0);
+    assert!(!answer.succeeded);
+}
+
+#[tokio::test]
+async fn a_subtask_keeps_a_connector_its_delegator_holds() {
+    let Some((specs, calls, answer)) = run_helper_subtask(&["mestier"], &["mestier"]).await else {
+        return;
+    };
+    assert!(specs.iter().any(|spec| spec == "mestier__list_orders"));
+    assert_eq!(calls, 1);
+    assert!(answer.succeeded);
+}
+
 #[tokio::test]
 async fn delegating_what_the_agent_does_not_hold_or_to_a_stranger_creates_nothing() {
     let oauth = OAuth::new(3600, true);

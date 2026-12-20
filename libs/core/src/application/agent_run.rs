@@ -12,7 +12,7 @@ use crate::{
         agent_task::{
             AgentRunError, AgentRunRefusal, AgentTask, ExtraRepositories, RepositoryTarget,
             StartAgentRun, actor_of,
-            delegated_access::{Delegator, delegated},
+            delegated_access::{Delegator, delegated, delegated_connectors},
             ports::AgentTaskRepository,
         },
         approval::{
@@ -26,7 +26,7 @@ use crate::{
             ports::{CardCommentRepository, CardRepository},
             service::CardService,
         },
-        crew::{Autonomy, CrewAgent, ports::CrewRepository},
+        crew::{Autonomy, ConnectorGrants, CrewAgent, ports::CrewRepository},
         delegation::{
             DelegatedToken,
             ports::{DelegationVault, TokenExchanger},
@@ -181,6 +181,23 @@ pub(super) async fn delegating_parents(
         parents.push((parent, agent));
     }
     Ok(parents)
+}
+
+async fn usable_connectors<'a>(
+    tx: &SharedTx<'_>,
+    organization_id: OrganizationId,
+    card: &Card,
+    own: &'a ConnectorGrants,
+) -> Result<Vec<&'a str>, CoreError> {
+    if card.attributes.parent_id.is_none() {
+        return Ok(own.as_slice().iter().map(String::as_str).collect());
+    }
+    let parents = delegating_parents(tx, organization_id, card).await?;
+    let chain: Vec<Delegator<'_>> = parents
+        .iter()
+        .map(|(card, agent)| Delegator { card, agent })
+        .collect();
+    Ok(delegated_connectors(own, card, &chain))
 }
 
 fn holder_of(spent: &BudgetStatus, agent: &CrewAgent) -> String {
@@ -412,14 +429,14 @@ impl MatosUseCase {
         let usable = mcp_connector_repository
             .list(organization_id, Some(false))
             .await?;
-        let granted: Vec<&McpConnector> = agent
-            .connector_grants
-            .as_slice()
+        let effective =
+            usable_connectors(&tx, organization_id, &card, &agent.connector_grants).await?;
+        let granted: Vec<&McpConnector> = effective
             .iter()
             .filter_map(|slug| {
                 usable
                     .iter()
-                    .find(|connector| connector.slug.as_str() == slug)
+                    .find(|connector| connector.slug.as_str() == *slug)
             })
             .collect();
         let connected = PgMcpConnectionRepository::new(&tx, self.secrets.as_deref())
@@ -930,10 +947,9 @@ impl MatosUseCase {
         let usable = mcp_connector_repository
             .list(organization_id, Some(false))
             .await?;
-        let connectors = agent
-            .connector_grants
-            .as_slice()
-            .iter()
+        let connectors = usable_connectors(&tx, organization_id, &card, &agent.connector_grants)
+            .await?
+            .into_iter()
             .filter_map(|slug| {
                 usable
                     .iter()

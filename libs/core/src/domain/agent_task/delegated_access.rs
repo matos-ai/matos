@@ -1,6 +1,7 @@
+use super::AGENT_ACTOR_PREFIX;
 use crate::domain::{
     card::{Card, Column},
-    crew::CrewAgent,
+    crew::{ConnectorGrants, CrewAgent},
     execution::RepositoryRef,
 };
 
@@ -48,6 +49,40 @@ pub fn delegated(repository: &RepositoryRef, task: &Card, parents: &[Delegator<'
     false
 }
 
+pub fn delegated_connectors<'a>(
+    own: &'a ConnectorGrants,
+    task: &Card,
+    parents: &[Delegator<'_>],
+) -> Vec<&'a str> {
+    let mut allowed: Vec<&str> = own.as_slice().iter().map(String::as_str).collect();
+    let mut current = task;
+    let mut above = parents.iter();
+    while let Some(delegator) = current
+        .created_by
+        .actor
+        .as_deref()
+        .and_then(|actor| actor.strip_prefix(AGENT_ACTOR_PREFIX))
+        .filter(|_| current.attributes.parent_id.is_some())
+    {
+        let Some(parent) = above
+            .next()
+            .filter(|parent| parent.agent.slug.as_str() == delegator)
+        else {
+            return Vec::new();
+        };
+        allowed.retain(|slug| {
+            parent
+                .agent
+                .connector_grants
+                .as_slice()
+                .iter()
+                .any(|held| held == slug)
+        });
+        current = parent.card;
+    }
+    allowed
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use chrono::Utc;
@@ -56,9 +91,10 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::domain::{
+        agent_task::actor_of,
         card::{Author, Card, CardTitle, attributes::Attributes},
         client::links::Links,
-        crew::{AgentConfig, RepositoryGrants, tests::agent},
+        crew::{AgentConfig, ConnectorGrants, RepositoryGrants, tests::agent},
     };
 
     fn repository(name: &str) -> RepositoryRef {
@@ -238,5 +274,164 @@ pub(crate) mod tests {
     #[test]
     fn a_task_without_parent_has_nothing_handed_down() {
         assert!(!delegated(&repository("acme/web"), &own(), &[]));
+    }
+
+    fn grants(slugs: &[&str]) -> ConnectorGrants {
+        ConnectorGrants::try_from(slugs.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>())
+            .unwrap()
+    }
+
+    fn holder(slugs: &[&str]) -> CrewAgent {
+        let mut agent = lead(&[], true);
+        agent.connector_grants = grants(slugs);
+        agent
+    }
+
+    fn by_agent(mut card: Card) -> Card {
+        card.created_by.actor = Some(actor_of("lead"));
+        card.attributes.parent_id = Some(CardId::new());
+        card
+    }
+
+    #[test]
+    fn a_subtask_keeps_only_the_connectors_its_delegator_holds() {
+        let parent = holder(&["github", "mestier"]);
+        let task = card(&[], Column::InProgress);
+        let subtask = by_agent(card(&[], Column::Todo));
+        let chain = [Delegator {
+            card: &task,
+            agent: &parent,
+        }];
+        let own = grants(&["mestier", "slack", "github"]);
+        assert_eq!(
+            delegated_connectors(&own, &subtask, &chain),
+            vec!["mestier", "github"]
+        );
+    }
+
+    #[test]
+    fn a_nested_subtask_keeps_only_what_every_delegator_holds() {
+        let root = holder(&["github", "mestier"]);
+        let middle = holder(&["mestier", "slack"]);
+        let root_task = card(&[], Column::InProgress);
+        let middle_task = by_agent(card(&[], Column::InProgress));
+        let subtask = by_agent(card(&[], Column::Todo));
+        let chain = [
+            Delegator {
+                card: &middle_task,
+                agent: &middle,
+            },
+            Delegator {
+                card: &root_task,
+                agent: &root,
+            },
+        ];
+        let own = grants(&["github", "mestier", "slack"]);
+        assert_eq!(
+            delegated_connectors(&own, &subtask, &chain),
+            vec!["mestier"]
+        );
+    }
+
+    #[test]
+    fn a_card_created_by_a_human_keeps_all_the_connectors() {
+        let parent = holder(&[]);
+        let task = by_agent(card(&[], Column::InProgress));
+        let subtask = card(&[], Column::Todo);
+        let chain = [Delegator {
+            card: &task,
+            agent: &parent,
+        }];
+        let own = grants(&["github", "mestier"]);
+        assert_eq!(
+            delegated_connectors(&own, &subtask, &chain),
+            vec!["github", "mestier"]
+        );
+    }
+
+    #[test]
+    fn a_human_card_in_the_middle_stops_the_walk() {
+        let root = holder(&[]);
+        let middle = holder(&["mestier"]);
+        let root_task = card(&[], Column::InProgress);
+        let middle_task = card(&[], Column::InProgress);
+        let subtask = by_agent(card(&[], Column::Todo));
+        let chain = [
+            Delegator {
+                card: &middle_task,
+                agent: &middle,
+            },
+            Delegator {
+                card: &root_task,
+                agent: &root,
+            },
+        ];
+        let own = grants(&["github", "mestier"]);
+        assert_eq!(
+            delegated_connectors(&own, &subtask, &chain),
+            vec!["mestier"]
+        );
+    }
+
+    #[test]
+    fn a_task_without_parent_keeps_all_the_connectors() {
+        let own = grants(&["github", "mestier"]);
+        let mut task = card(&[], Column::Todo);
+        task.created_by.actor = Some(actor_of("lead"));
+        assert_eq!(
+            delegated_connectors(&own, &task, &[]),
+            vec!["github", "mestier"]
+        );
+    }
+
+    #[test]
+    fn a_delegated_card_whose_chain_is_broken_keeps_no_connector() {
+        let own = grants(&["github", "mestier"]);
+        let subtask = by_agent(card(&[], Column::Todo));
+        assert!(delegated_connectors(&own, &subtask, &[]).is_empty());
+    }
+
+    #[test]
+    fn a_parent_now_held_by_another_agent_hands_down_nothing() {
+        let mut other = holder(&["github", "mestier"]);
+        other.slug = crate::domain::crew::Slug::try_from("other".to_owned()).unwrap();
+        let task = card(&[], Column::InProgress);
+        let subtask = by_agent(card(&[], Column::Todo));
+        let chain = [Delegator {
+            card: &task,
+            agent: &other,
+        }];
+        let own = grants(&["github", "mestier"]);
+        assert!(delegated_connectors(&own, &subtask, &chain).is_empty());
+    }
+
+    #[test]
+    fn a_card_the_captain_created_keeps_all_the_connectors() {
+        let parent = holder(&[]);
+        let task = card(&[], Column::InProgress);
+        let mut subtask = card(&[], Column::Todo);
+        subtask.created_by.actor = Some(crate::domain::conversation::CAPTAIN_AGENT.to_owned());
+        let chain = [Delegator {
+            card: &task,
+            agent: &parent,
+        }];
+        let own = grants(&["github", "mestier"]);
+        assert_eq!(
+            delegated_connectors(&own, &subtask, &chain),
+            vec!["github", "mestier"]
+        );
+    }
+
+    #[test]
+    fn a_delegator_cannot_add_a_connector_the_assignee_lacks() {
+        let parent = holder(&["github", "slack"]);
+        let task = card(&[], Column::InProgress);
+        let subtask = by_agent(card(&[], Column::Todo));
+        let chain = [Delegator {
+            card: &task,
+            agent: &parent,
+        }];
+        let own = grants(&["github"]);
+        assert_eq!(delegated_connectors(&own, &subtask, &chain), vec!["github"]);
     }
 }
