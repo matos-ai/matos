@@ -241,7 +241,30 @@ export namespace Schemas {
     created_at: string;
     id: CardCommentId;
   };
-  export type CardDetailResponse = { card: CardResponse; comments: Array<CommentResponse>; runs: Array<RunResponse> };
+  export type FallbackCauseDto =
+    | "no_router"
+    | "no_candidates"
+    | "budget_spent"
+    | "provider_error"
+    | "invalid_answer"
+    | "no_match";
+  export type RoutingResponse = {
+    agent_id: AgentId;
+    changed_at?: (string | null) | undefined;
+    changed_by?: (string | null) | undefined;
+    changed_to_agent_id?: (null | AgentId) | undefined;
+    cost_micros: number;
+    created_at: string;
+    fallback?: (null | FallbackCauseDto) | undefined;
+    reason?: (string | null) | undefined;
+    router_model?: (string | null) | undefined;
+  };
+  export type CardDetailResponse = {
+    card: CardResponse;
+    comments: Array<CommentResponse>;
+    routing?: (null | RoutingResponse) | undefined;
+    runs: Array<RunResponse>;
+  };
   export type CardListResponse = { items: Array<CardResponse> };
   export type ChatToolCallResponse = {
     arguments: string;
@@ -366,8 +389,10 @@ export namespace Schemas {
   };
   export type CostTotals = { cost_micros: number; input_tokens: number; output_tokens: number };
   export type CostsResponse = { rows: Array<CostRowResponse>; total: CostTotals };
+  export type ChangeAgentRequest = { agent_id: AgentId };
+  export type ChangedAgentResponse = { agent_run?: (null | AgentRunOutcome) | undefined; routing: RoutingResponse };
   export type CreateCardRequest = {
-    assignee_agent_id?: (null | AgentId) | undefined;
+    assignee_agent_id?: (string | null) | undefined;
     attachment_ids?: Array<string> | undefined;
     client_id?: (null | ClientId) | undefined;
     description?: (string | null) | undefined;
@@ -465,7 +490,8 @@ export namespace Schemas {
     slug: string;
   };
   export type CreateTranscriptionRequest = { file: string };
-  export type CreatedCardResponse = CardResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
+  export type CreatedCardResponse = CardResponse &
+    Partial<{ agent_run: null | AgentRunOutcome; routing: null | RoutingResponse }>;
   export type CreatedConversationResponse = { id: ConversationId };
   export type DaySpendResponse = { cost_micros: number; day: string; input_tokens: number; output_tokens: number };
   export type DayCostsResponse = { from: string; rows: Array<DaySpendResponse>; to: string; total: SpentResponse };
@@ -795,6 +821,7 @@ export namespace Schemas {
     integrator?: (null | ModelRefDto) | undefined;
     judge: ModelRefDto;
     reader?: (null | ModelRefDto) | undefined;
+    router?: (null | ModelRefDto) | undefined;
     transcriber?: (null | ModelRefDto) | undefined;
     writer: ModelRefDto;
   };
@@ -1583,6 +1610,24 @@ export namespace Endpoints {
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_ChangeCardAgent = {
+    method: "POST";
+    path: "/api/v1/cards/{card_id}/routing/change";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string };
+
+      body: Schemas.ChangeAgentRequest;
+    };
+    responses: {
+      200: Schemas.ChangedAgentResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      409: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
     };
   };
   export type post_InterruptCard = {
@@ -3274,6 +3319,7 @@ export type EndpointByMethod = {
     "/api/v1/cards/{card_id}/interrupt": Endpoints.post_InterruptCard;
     "/api/v1/cards/{card_id}/interventions": Endpoints.post_InterveneCard;
     "/api/v1/cards/{card_id}/move": Endpoints.post_MoveCard;
+    "/api/v1/cards/{card_id}/routing/change": Endpoints.post_ChangeCardAgent;
     "/api/v1/clients": Endpoints.post_CreateClient;
     "/api/v1/clients/{client_id}/integrations": Endpoints.post_CreateIntegrationInstance;
     "/api/v1/conversations": Endpoints.post_CreateConversation;
