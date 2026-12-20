@@ -1077,3 +1077,167 @@ describe('TaskPage routing', () => {
 		expect(await screen.findByText('Cet agent est en pause.')).toBeTruthy()
 	})
 })
+
+const PROD_INSTANCE = {
+	id: 'i1',
+	client_id: 'c1',
+	kind: 'odoo_json2',
+	name: 'Odoo prod',
+	environment: 'production',
+	base_url: 'https://acme.odoo.com',
+	database: null,
+	login: null,
+	secret_preview: '…c3d4',
+	server_version: '19.0',
+	checked_at: null,
+	created_by: 'ada',
+	created_at: '2026-10-16T09:00:00Z',
+	updated_at: '2026-10-16T09:00:00Z',
+	archived_at: null,
+}
+
+const JOURNAL_ACTION = {
+	id: 'ac1',
+	run_id: 'run-1',
+	card_id: ROOT,
+	instance_id: 'i1',
+	instance_name: 'Odoo prod',
+	instance_environment: 'production',
+	instance_kind: 'odoo_json2',
+	actor: 'agent',
+	tool: 'odoo_write',
+	access: 'write',
+	target: { model: 'res.partner', ids: [2] },
+	arguments: {},
+	outcome: 'succeeded',
+	revertible: true,
+	created_at: new Date().toISOString(),
+}
+
+const call = (
+	fetchMock: ReturnType<typeof mockApi>,
+	method: string,
+	path: string,
+) =>
+	fetchMock.mock.calls.find(
+		([url, init]) =>
+			init?.method === method && new URL(String(url)).pathname === path,
+	)
+
+describe('TaskPage integrations', () => {
+	it('confides the task to the Intervenant with grants and the production confirmation', async () => {
+		const fetchMock = mockApi({
+			...BASE,
+			'GET /api/v1/clients/c1/integrations': { items: [PROD_INSTANCE] },
+			[`POST /api/v1/cards/${ROOT}/interventions`]: {
+				status: 202,
+				body: { run_id: 'run-9', card: root },
+			},
+		})
+		await open(ROOT)
+		const user = userEvent.setup()
+		await user.click(
+			await screen.findByRole('button', { name: 'Actions de la tâche' }),
+		)
+		await user.click(
+			await screen.findByRole('menuitem', { name: 'Intervenir' }),
+		)
+		const dialog = await screen.findByRole('dialog')
+		await user.click(
+			await within(
+				await within(dialog).findByRole('radiogroup', { name: 'Odoo prod' }),
+			).findByRole('radio', { name: 'Écriture' }),
+		)
+		const send = within(dialog).getByRole('button', { name: 'Confier' })
+		expect((send as HTMLButtonElement).disabled).toBe(true)
+		await user.click(
+			within(dialog).getByLabelText('J’autorise l’écriture en production'),
+		)
+		await user.click(send)
+		await waitFor(() =>
+			expect(call(fetchMock, 'POST', `/api/v1/cards/${ROOT}/interventions`)),
+		)
+		const posted = call(
+			fetchMock,
+			'POST',
+			`/api/v1/cards/${ROOT}/interventions`,
+		)
+		expect(JSON.parse(String(posted?.[1]?.body))).toEqual({
+			grants: [{ instance_id: 'i1', access: 'write' }],
+			expected_version: 7,
+			confirm_production_writes: true,
+		})
+	})
+
+	it('shows the French message of a production write refusal', async () => {
+		mockApi({
+			...BASE,
+			'GET /api/v1/clients/c1/integrations': { items: [PROD_INSTANCE] },
+			[`POST /api/v1/cards/${ROOT}/interventions`]: {
+				status: 422,
+				body: {
+					code: 'production_write_not_confirmed',
+					message: 'confirm',
+					status: 422,
+				},
+			},
+		})
+		await open(ROOT)
+		const user = userEvent.setup()
+		await user.click(
+			await screen.findByRole('button', { name: 'Actions de la tâche' }),
+		)
+		await user.click(
+			await screen.findByRole('menuitem', { name: 'Intervenir' }),
+		)
+		const dialog = await screen.findByRole('dialog')
+		await user.click(
+			await within(
+				await within(dialog).findByRole('radiogroup', { name: 'Odoo prod' }),
+			).findByRole('radio', { name: 'Écriture' }),
+		)
+		await user.click(
+			within(dialog).getByLabelText('J’autorise l’écriture en production'),
+		)
+		await user.click(within(dialog).getByRole('button', { name: 'Confier' }))
+		expect(
+			await within(dialog).findByText(
+				'Cochez l’autorisation d’écriture en production.',
+			),
+		).toBeTruthy()
+	})
+
+	it('lists the journal and reverts a production action with the confirmation', async () => {
+		const fetchMock = mockApi({
+			...BASE,
+			[`GET /api/v1/cards/${ROOT}/integration-actions`]: {
+				items: [JOURNAL_ACTION],
+			},
+			'POST /api/v1/integration-actions/ac1/revert': {
+				items: [{ ...JOURNAL_ACTION, id: 'ac2', reverts_action_id: 'ac1' }],
+			},
+		})
+		await open(ROOT)
+		const user = userEvent.setup()
+		expect(await screen.findByText('Journal des actions')).toBeTruthy()
+		await user.click(await screen.findByRole('button', { name: 'Annuler' }))
+		const dialog = await screen.findByRole('alertdialog')
+		await user.click(
+			within(dialog).getByLabelText('J’autorise l’écriture en production'),
+		)
+		await user.click(
+			within(dialog).getByRole('button', { name: 'Annuler l’action' }),
+		)
+		await waitFor(() =>
+			expect(call(fetchMock, 'POST', '/api/v1/integration-actions/ac1/revert')),
+		)
+		const posted = call(
+			fetchMock,
+			'POST',
+			'/api/v1/integration-actions/ac1/revert',
+		)
+		expect(JSON.parse(String(posted?.[1]?.body))).toEqual({
+			confirm_production: true,
+		})
+	})
+})

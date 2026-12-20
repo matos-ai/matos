@@ -101,4 +101,38 @@ describe('ClientPage', () => {
 			expect(JSON.parse(String(patch?.[1]?.body))).toEqual({ archived: true })
 		})
 	})
+
+	it('lists the integration instances of the client without any secret', async () => {
+		mockApi({
+			'GET /api/v1/clients/c1': DETAIL,
+			'GET /api/v1/clients/c1/integrations': {
+				items: [
+					{
+						id: 'i1',
+						client_id: 'c1',
+						kind: 'odoo_json2',
+						name: 'Odoo prod',
+						environment: 'production',
+						base_url: 'https://acme.odoo.com',
+						database: null,
+						login: null,
+						secret_preview: '…c3d4',
+						server_version: '19.0',
+						checked_at: null,
+						created_by: 'u',
+						created_at: '2026-11-01T00:00:00Z',
+						updated_at: '2026-11-01T00:00:00Z',
+						archived_at: null,
+					},
+				],
+			},
+		})
+		await renderPage()
+		expect(
+			await screen.findByRole('heading', { name: 'Intégrations' }),
+		).toBeTruthy()
+		expect(await screen.findByText('Odoo prod')).toBeTruthy()
+		expect(screen.getByText('https://acme.odoo.com')).toBeTruthy()
+		expect(screen.getByText('…c3d4')).toBeTruthy()
+	})
 })
