@@ -42,44 +42,18 @@ describe('userRows', () => {
 })
 
 describe('modelRows', () => {
-	it('sums each model across people, the costliest first', () => {
+	it('keeps the API order and figures of each model', () => {
 		const rows = modelRows([
-			{
-				user: 'ann',
-				...figures,
-				models: [
-					{ model: 'qwen', input_tokens: 1, output_tokens: 1, cost_micros: 1 },
-					{
-						model: 'claude',
-						input_tokens: 5,
-						output_tokens: 2,
-						cost_micros: 9,
-					},
-				],
-			},
-			{
-				user: 'bob',
-				...figures,
-				models: [
-					{
-						model: 'claude',
-						input_tokens: 3,
-						output_tokens: 1,
-						cost_micros: 4,
-					},
-				],
-			},
+			{ model: 'claude', input_tokens: 8, output_tokens: 3, cost_micros: 13 },
+			{ model: 'qwen', input_tokens: 1, output_tokens: 1, cost_micros: 1 },
 		])
 		expect(rows.map((row) => row.label)).toEqual(['claude', 'qwen'])
-		expect(rows[0]?.figures).toEqual({
+		expect(rows[0]?.figures).toMatchObject({
 			input_tokens: 8,
 			output_tokens: 3,
 			cost_micros: 13,
 		})
-		expect(rows[0]?.details.map((detail) => detail.label)).toEqual([
-			'ann',
-			'bob',
-		])
+		expect(rows[0]?.details).toEqual([])
 	})
 })
 

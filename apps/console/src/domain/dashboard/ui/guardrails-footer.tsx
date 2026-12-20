@@ -8,12 +8,15 @@ interface Figure {
 
 interface Props {
 	figures: ReadonlyArray<Figure>
+	days: number
 }
 
-export function GuardrailsFooter({ figures }: Props) {
+export function GuardrailsFooter({ figures, days }: Props) {
 	return (
 		<footer className="flex flex-wrap items-center gap-x-7 gap-y-2.5 border-t pt-5 text-[13px] text-muted-foreground">
-			<span className="font-medium text-foreground">Garde-fous · 14 jours</span>
+			<span className="font-medium text-foreground">
+				Garde-fous · {days} jours
+			</span>
 			{figures.map((figure) => (
 				<span key={figure.label}>
 					<span className="font-semibold text-foreground figures">

@@ -13,6 +13,7 @@ import {
 	formatCount,
 	formatTokens,
 } from '#/domain/dashboard/format'
+import { guardrailFigures } from '#/domain/dashboard/guardrails'
 import {
 	activeAgentCount,
 	attentionItems,
@@ -36,6 +37,8 @@ interface Props {
 	cards: UseQueryResult<Schemas.CardListResponse>
 	agents: UseQueryResult<Schemas.TeamAgentResponse[]>
 	approvals: UseQueryResult<Schemas.ApprovalListResponse>
+	audit: UseQueryResult<Schemas.AuditSummaryResponse>
+	auditDays: number
 	spend: UseQueryResult<Schemas.AgentSpendResponse[]>
 	composer: ReactNode
 	mode: ActivityMode
@@ -87,6 +90,8 @@ export function DashboardView({
 	cards,
 	agents,
 	approvals,
+	audit,
+	auditDays,
 	spend,
 	composer,
 	mode,
@@ -191,21 +196,7 @@ export function DashboardView({
 				members={members.slice(0, TEAM_LIMIT)}
 				hidden={Math.max(0, members.length - TEAM_LIMIT)}
 			/>
-			<GuardrailsFooter
-				figures={[
-					{
-						value: figure(costs, () => formatCount(totalRuns)),
-						label: totalRuns > 1 ? 'exécutions tracées' : 'exécution tracée',
-					},
-					{
-						value: figure(approvals, (data) => formatCount(data.pending)),
-						label:
-							(approvals.data?.pending ?? 0) > 1
-								? 'approbations en attente'
-								: 'approbation en attente',
-					},
-				]}
-			/>
+			<GuardrailsFooter figures={guardrailFigures(audit)} days={auditDays} />
 		</Page>
 	)
 }

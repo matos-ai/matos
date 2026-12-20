@@ -840,6 +840,27 @@ export namespace Schemas {
   };
   export type ModelCatalogResponse = { errors: Array<ProviderErrorResponse>; models: Array<ModelResponse> };
   export type ModelSpendResponse = { cost_micros: number; input_tokens: number; model: string; output_tokens: number };
+  export type ModelCostsResponse = {
+    from: string;
+    rows: Array<ModelSpendResponse>;
+    to: string;
+    total: SpentResponse;
+  };
+  export type AuditSummaryResponse = {
+    approvals_decided: number;
+    approvals_pending_created: number;
+    approvals_rejected: number;
+    runs_read_only: number;
+    runs_total: number;
+  };
+  export type CardFlowResponse = {
+    decision_delay_median_seconds?: (number | null) | undefined;
+    finished: number;
+    finished_first_time: number;
+    proposed: number;
+    proposed_rejected: number;
+    proposed_validated: number;
+  };
   export type MoveCardRequest = { expected_version: number; to: ColumnDto };
   export type PatchCardRequest = {
     acceptance_criteria?: (Array<CriterionDto> | null) | undefined;
@@ -1230,6 +1251,35 @@ export namespace Endpoints {
       422: Schemas.ApiErrorResponse;
     };
   };
+  export type get_ListModelCosts = {
+    method: "GET";
+    path: "/api/v1/analytics/costs/models";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ from: string; to: string; agent_id: string; card_id: string }>;
+    };
+    responses: {
+      200: Schemas.ModelCostsResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type get_GetCardFlow = {
+    method: "GET";
+    path: "/api/v1/analytics/cards";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ from: string; to: string }>;
+    };
+    responses: {
+      200: Schemas.CardFlowResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_ListUserCosts = {
     method: "GET";
     path: "/api/v1/analytics/costs/users";
@@ -1408,6 +1458,20 @@ export namespace Endpoints {
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
+    };
+  };
+  export type get_GetAuditSummary = {
+    method: "GET";
+    path: "/api/v1/audit/summary";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ from: string; to: string }>;
+    };
+    responses: {
+      200: Schemas.AuditSummaryResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
     };
   };
   export type get_ListAuditEvents = {
@@ -3264,9 +3328,11 @@ export namespace Endpoints {
 export type EndpointByMethod = {
   get: {
     "/api/v1/agents": Endpoints.get_ListAgents;
+    "/api/v1/analytics/cards": Endpoints.get_GetCardFlow;
     "/api/v1/analytics/costs": Endpoints.get_GetCosts;
     "/api/v1/analytics/costs/agents": Endpoints.get_ListAgentCosts;
     "/api/v1/analytics/costs/days": Endpoints.get_ListDayCosts;
+    "/api/v1/analytics/costs/models": Endpoints.get_ListModelCosts;
     "/api/v1/analytics/costs/projects": Endpoints.get_ListProjectCosts;
     "/api/v1/analytics/costs/tasks": Endpoints.get_ListTaskCosts;
     "/api/v1/analytics/costs/users": Endpoints.get_ListUserCosts;
@@ -3277,6 +3343,7 @@ export type EndpointByMethod = {
     "/api/v1/artifacts/{artifact_id}": Endpoints.get_GetArtifact;
     "/api/v1/attachments/{attachment_id}/content": Endpoints.get_GetAttachmentContent;
     "/api/v1/audit/events": Endpoints.get_ListAuditEvents;
+    "/api/v1/audit/summary": Endpoints.get_GetAuditSummary;
     "/api/v1/budgets": Endpoints.get_ListBudgets;
     "/api/v1/cards": Endpoints.get_ListCards;
     "/api/v1/cards/{card_id}": Endpoints.get_GetCard;

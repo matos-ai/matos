@@ -10,6 +10,7 @@ import { hueOf } from '#/domain/agent-team/agent-identity'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { formatCost, formatTokens } from '#/domain/dashboard/format'
 import { toDay } from '#/domain/metrics/calendar'
+import { cardFlowIndicators } from '#/domain/metrics/card-flow'
 import {
 	assignSlots,
 	deltaPercent,
@@ -20,7 +21,9 @@ import {
 import {
 	type MetricsQuery,
 	useAgentCostReport,
+	useCardFlow,
 	useDayCosts,
+	useModelCosts,
 	useProjectCosts,
 	useTaskCosts,
 	useUserCosts,
@@ -197,7 +200,7 @@ function ModelsTab({ query, slots }: TabProps) {
 	return (
 		<ReportView
 			tab="modeles"
-			query={useUserCosts(query)}
+			query={useModelCosts(query)}
 			toRows={modelRows}
 			kind="model"
 			columns={['input', 'output', 'cost']}
@@ -314,6 +317,7 @@ function MetricsBody({
 	const money = useMoney()
 	const days = useDayCosts(query)
 	const tasks = useTaskCosts(query)
+	const flow = useCardFlow(query.window)
 	const beforeWindow = useMemo(
 		() => previousWindow(query.window),
 		[query.window],
@@ -344,6 +348,7 @@ function MetricsBody({
 					),
 					tokensIndicator(days),
 					perTaskIndicator(tasks, money),
+					...cardFlowIndicators(flow),
 				]}
 			/>
 			<TabView query={query} slots={slots.current} agents={agents} />
