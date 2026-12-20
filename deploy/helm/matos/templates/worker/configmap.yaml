@@ -42,6 +42,11 @@ data:
   EXECUTOR_MAX_TURNS: {{ .Values.executor.maxTurns | quote }}
   EXECUTOR_DEADLINE_SECS: {{ .Values.executor.deadlineSeconds | quote }}
   EXECUTOR_CONCURRENCY: {{ .Values.executor.concurrency | quote }}
+  EXECUTOR_CPU_LIMIT: {{ .Values.executor.limits.cpu | quote }}
+  EXECUTOR_MEMORY_LIMIT: {{ .Values.executor.limits.memory | quote }}
+  EXECUTOR_STORAGE_LIMIT: {{ .Values.executor.limits.ephemeralStorage | quote }}
+  EXECUTOR_WORKSPACE_SIZE: {{ .Values.executor.volumes.workspace | quote }}
+  EXECUTOR_TMP_SIZE: {{ .Values.executor.volumes.tmp | quote }}
   {{- end }}
   {{- include "matos.githubBases" . | nindent 2 }}
   INTEGRATIONS_ALLOW_INSECURE_HTTP: {{ .Values.config.integrations.allowInsecureHttp | quote }}
