@@ -29,12 +29,8 @@ import { AgentChip } from '#/domain/tasks/ui/agent-chip'
 import { Sev } from '#/domain/tasks/ui/sev'
 import { useCopyToClipboard } from '#/hooks/use-copy-to-clipboard'
 import { shortName } from '#/lib/agent-name'
+import { formatDateTimeLong } from '#/lib/format'
 import { cn } from '#/lib/utils'
-
-const DATE = new Intl.DateTimeFormat('fr-FR', {
-	dateStyle: 'long',
-	timeStyle: 'short',
-})
 
 function downloadText(content: string, filename: string, type: string) {
 	const url = URL.createObjectURL(new Blob([content], { type }))
@@ -224,7 +220,9 @@ function ArtifactView({ artifact }: { artifact: ArtifactDetail }) {
 				<time
 					dateTime={artifact.updated_at}
 					title={
-						Number.isNaN(updated.getTime()) ? undefined : DATE.format(updated)
+						Number.isNaN(updated.getTime())
+							? undefined
+							: formatDateTimeLong(updated)
 					}
 				>
 					Mis à jour {relativeAge(artifact.updated_at)}

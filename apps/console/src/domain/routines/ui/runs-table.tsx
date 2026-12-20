@@ -8,6 +8,7 @@ import {
 import { RunBadge } from '#/domain/routines/ui/run-badge'
 import { Tbl, Td, Th, Tr } from '#/domain/sources/ui/kit'
 import { shortTaskId, taskPathId } from '#/domain/tasks/task-ids'
+import { formatDateTimeSeconds } from '#/lib/format'
 
 interface Props {
 	runs: ReadonlyArray<RoutineRun>
@@ -33,7 +34,7 @@ export function RunsTable({ runs, now }: Props) {
 						<Td className="whitespace-nowrap text-muted-foreground">
 							<time
 								dateTime={run.scheduled_for}
-								title={new Date(run.scheduled_for).toLocaleString('fr-FR')}
+								title={formatDateTimeSeconds(run.scheduled_for)}
 							>
 								{relativeTime(run.scheduled_for, now)}
 							</time>

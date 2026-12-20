@@ -1,4 +1,5 @@
 import { isApiRequestError } from '#/lib/api-error'
+import { formatMebibytes } from '#/lib/format'
 
 export const MAX_ATTACHMENTS = 5
 
@@ -13,7 +14,7 @@ export function isImage(mediaType: string): boolean {
 export function formatSize(bytes: number): string {
 	const mib = bytes / MIB
 	const rounded = mib < 10 ? Math.round(mib * 10) / 10 : Math.round(mib)
-	return `${rounded.toLocaleString('fr-FR')} Mio`
+	return formatMebibytes(rounded)
 }
 
 export function uploadErrorMessage(

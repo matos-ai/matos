@@ -5,6 +5,7 @@ import {
 } from '#/domain/dashboard/format'
 import { type Slice, slotColor } from '#/domain/metrics/charts'
 import type { Figures } from '#/domain/metrics/rows'
+import { formatPercent } from '#/lib/format'
 
 interface Props {
 	/** Ce que la barre répartit, au singulier et en minuscules. */
@@ -15,11 +16,6 @@ interface Props {
 	/** Emplacement de couleur d'une part, par clé. */
 	slotOf: (key: string) => number
 }
-
-const PERCENT = new Intl.NumberFormat('fr-FR', {
-	style: 'percent',
-	maximumFractionDigits: 0,
-})
 
 const colorOf = (slice: Slice, slotOf: (key: string) => number) =>
 	slice.other ? 'var(--chart-other)' : slotColor(slotOf(slice.key))
@@ -56,7 +52,7 @@ export function CostBar({ subject, slices, total, runs, slotOf }: Props) {
 					<div
 						role="img"
 						aria-label={`Coût réparti par ${subject} : ${slices
-							.map((slice) => `${slice.label} ${PERCENT.format(slice.share)}`)
+							.map((slice) => `${slice.label} ${formatPercent(slice.share)}`)
 							.join(', ')}`}
 						className="mt-3.5 flex h-3.5 gap-[3px]"
 					>
@@ -85,7 +81,7 @@ export function CostBar({ subject, slices, total, runs, slotOf }: Props) {
 								/>
 								{slice.label}
 								<span className="figures text-muted-foreground">
-									{PERCENT.format(slice.share)}
+									{formatPercent(slice.share)}
 								</span>
 							</li>
 						))}

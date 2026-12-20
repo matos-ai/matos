@@ -5,6 +5,7 @@ import {
 	type SourceEventStatus,
 } from '#/domain/sources/model'
 import { taskPathId } from '#/domain/tasks/task-ids'
+import { formatDateTimeSeconds } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 const OUTCOME: Record<SourceEventStatus, { label: string; tone: string }> = {
@@ -46,7 +47,7 @@ export function LatestEvents({ events, sourceName, now }: Props) {
 					>
 						<time
 							dateTime={event.received_at}
-							title={new Date(event.received_at).toLocaleString('fr-FR')}
+							title={formatDateTimeSeconds(event.received_at)}
 							className="w-12 font-mono text-[12px] text-muted-foreground tabular-nums"
 						>
 							{eventTime(event.received_at, now)}

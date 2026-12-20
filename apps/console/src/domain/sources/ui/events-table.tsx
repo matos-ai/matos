@@ -3,6 +3,7 @@ import { relativeAge } from '#/domain/dashboard/format'
 import { EVENT_STATUS, type SourceEvent } from '#/domain/sources/model'
 import { Sev, Tbl, Td, Th, Tr } from '#/domain/sources/ui/kit'
 import { shortTaskId, taskPathId } from '#/domain/tasks/task-ids'
+import { formatDateTimeSeconds } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -29,7 +30,7 @@ export function EventsTable({ events }: Props) {
 							<Td className="whitespace-nowrap text-muted-foreground">
 								<time
 									dateTime={event.received_at}
-									title={new Date(event.received_at).toLocaleString('fr-FR')}
+									title={formatDateTimeSeconds(event.received_at)}
 								>
 									{relativeAge(event.received_at)}
 								</time>

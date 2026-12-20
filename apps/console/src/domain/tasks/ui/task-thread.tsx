@@ -7,6 +7,7 @@ import { pullRequestLinks } from '#/domain/tasks/pull-request'
 import { AgentTile } from '#/domain/tasks/ui/agent-chip'
 import { MessageAttachments } from '#/domain/tasks/ui/attachment-chips'
 import { useCopyToClipboard } from '#/hooks/use-copy-to-clipboard'
+import { formatDateTimeSeconds } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 /** Au-delà de cette hauteur, un message est replié derrière « Afficher plus ». */
@@ -220,7 +221,7 @@ export function ThreadMessage({
 	const time = (
 		<time
 			dateTime={at}
-			title={new Date(at).toLocaleString('fr-FR')}
+			title={formatDateTimeSeconds(at)}
 			className="text-xs text-muted-foreground"
 		>
 			{relativeAge(at)}

@@ -1,4 +1,5 @@
 import type { Schemas } from '#/api/api.client'
+import { formatDate } from '#/lib/format'
 
 export type ConnectorState =
 	| 'connected'
@@ -115,11 +116,7 @@ export function expiryLabel(
 	if (!expiresAt) return null
 	const date = new Date(expiresAt)
 	if (Number.isNaN(date.getTime())) return null
-	const text = date.toLocaleDateString('fr-FR', {
-		day: 'numeric',
-		month: 'short',
-		year: 'numeric',
-	})
+	const text = formatDate(date)
 	return date < now
 		? { text: `Expiré le ${text}`, expired: true }
 		: { text: `Expire le ${text}`, expired: false }

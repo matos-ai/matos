@@ -20,6 +20,7 @@ import { EmptyNote } from '#/domain/audit/ui/rows'
 import { formatCost } from '#/domain/dashboard/format'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { shortName } from '#/lib/agent-name'
+import { formatDateTimeSeconds } from '#/lib/format'
 
 interface Props {
 	events: ReadonlyArray<AuditEvent>
@@ -71,7 +72,7 @@ function ActivityRow({
 				<summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-[8px] px-1 py-3 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
 					<time
 						dateTime={event.occurred_at}
-						title={new Date(event.occurred_at).toLocaleString('fr-FR')}
+						title={formatDateTimeSeconds(event.occurred_at)}
 						className="w-[60px] font-mono text-[12px] text-muted-foreground"
 					>
 						{eventWhen(event.occurred_at)}
@@ -114,9 +115,7 @@ function ActivityRow({
 						</Fact>
 					) : null}
 					{reason ? <Fact label="Motif">{reason}</Fact> : null}
-					<Fact label="Quand">
-						{new Date(event.occurred_at).toLocaleString('fr-FR')}
-					</Fact>
+					<Fact label="Quand">{formatDateTimeSeconds(event.occurred_at)}</Fact>
 					{event.card_id ? (
 						<Fact label="Tâche">
 							<Link

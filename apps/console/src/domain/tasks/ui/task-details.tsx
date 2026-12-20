@@ -17,6 +17,7 @@ import {
 	DescriptionField,
 	LabelsField,
 } from '#/domain/tasks/ui/card-fields'
+import { formatDateTimeFull, formatDateTimeYear } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 export interface TaskDetailsProps {
@@ -56,23 +57,11 @@ const SELECT = 'h-8 w-44 text-[13px]'
 const LINK = 'text-link hover:text-foreground'
 const MONO = 'font-mono text-xs'
 
-const fullFormat = new Intl.DateTimeFormat('fr-FR', {
-	dateStyle: 'full',
-	timeStyle: 'medium',
-})
-const dayFormat = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'short',
-	year: 'numeric',
-	hour: '2-digit',
-	minute: '2-digit',
-})
-
 function When({ iso, relative = false }: { iso: string; relative?: boolean }) {
 	const time = Date.parse(iso)
 	return (
-		<time dateTime={iso} title={fullFormat.format(time)}>
-			{relative ? relativeAge(iso) : dayFormat.format(time)}
+		<time dateTime={iso} title={formatDateTimeFull(time)}>
+			{relative ? relativeAge(iso) : formatDateTimeYear(time)}
 		</time>
 	)
 }

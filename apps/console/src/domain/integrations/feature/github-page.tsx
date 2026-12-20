@@ -38,6 +38,7 @@ import {
 } from '#/domain/integrations/manifest'
 import { Chip, GithubCard } from '#/domain/integrations/ui/github-card'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
+import { formatDate as formatInstantDate } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -45,15 +46,9 @@ interface Props {
 	banner?: string | undefined
 }
 
-const DATE = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'short',
-	year: 'numeric',
-})
-
 function formatDate(value: string): string {
 	const date = new Date(value)
-	return Number.isNaN(date.getTime()) ? value : DATE.format(date)
+	return Number.isNaN(date.getTime()) ? value : formatInstantDate(date)
 }
 
 const APP_ICON = (

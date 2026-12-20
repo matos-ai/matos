@@ -1,5 +1,13 @@
 import type { Schemas } from '#/api/api.client'
 import type { SevTone } from '#/domain/audit/ui/sev'
+import {
+	formatCents,
+	formatDateLong,
+	formatDay,
+	formatDurationPadded,
+	formatTime,
+	formatWeekday,
+} from '#/lib/format'
 
 export type AuditEvent = Schemas.AuditEventResponse
 export type Severity = Schemas.SeverityDto
@@ -60,11 +68,7 @@ export function runDuration(
 		Math.round((end - Date.parse(run.started_at)) / 1000),
 	)
 	if (Number.isNaN(seconds)) return '–'
-	if (seconds < 60) return `${seconds} s`
-	const minutes = Math.floor(seconds / 60)
-	if (minutes < 60)
-		return `${minutes} min ${String(seconds % 60).padStart(2, '0')}`
-	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
+	return formatDurationPadded(seconds)
 }
 
 export interface MonthWindow {
@@ -90,25 +94,9 @@ export function initials(name: string): string {
 		.toUpperCase()
 }
 
-const TIME = new Intl.DateTimeFormat('fr-FR', {
-	hour: '2-digit',
-	minute: '2-digit',
-})
-const DAY = new Intl.DateTimeFormat('fr-FR', {
-	weekday: 'long',
-	day: 'numeric',
-	month: 'long',
-})
+export const dateOf = (iso: string): string => formatDateLong(iso)
 
-const DATE = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'long',
-	year: 'numeric',
-})
-
-export const dateOf = (iso: string): string => DATE.format(new Date(iso))
-
-export const timeOf = (iso: string): string => TIME.format(new Date(iso))
+export const timeOf = (iso: string): string => formatTime(iso)
 
 export interface DayGroup {
 	day: string
@@ -119,7 +107,7 @@ export interface DayGroup {
 export function groupByDay(events: ReadonlyArray<AuditEvent>): DayGroup[] {
 	const groups: { day: string; events: AuditEvent[] }[] = []
 	for (const event of events) {
-		const day = DAY.format(new Date(event.occurred_at))
+		const day = formatWeekday(event.occurred_at)
 		const last = groups.at(-1)
 		if (last?.day === day) last.events.push(event)
 		else groups.push({ day, events: [event] })
@@ -132,14 +120,7 @@ const MICROS_PER_CENT = 10_000
 export const microsToCents = (micros: number): number =>
 	Math.round(micros / MICROS_PER_CENT)
 
-const USD = new Intl.NumberFormat('fr-FR', {
-	style: 'currency',
-	currency: 'USD',
-	currencyDisplay: 'narrowSymbol',
-})
-
-export const formatCents = (cents: number): string =>
-	USD.format(cents / 100).replace(/ /g, ' ')
+export { formatCents }
 
 export interface BudgetDraft {
 	/** `null` pour le budget de l'organisation. */
@@ -310,11 +291,6 @@ export function subjectOf(actor: AuditEvent['actor']): string {
 	return `${prefix}:${actor.id ?? actor.name}`
 }
 
-const SHORT_DAY = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'short',
-})
-
 const dayKey = (date: Date) =>
 	`${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 
@@ -322,9 +298,9 @@ const dayKey = (date: Date) =>
 export function eventWhen(iso: string, now: Date = new Date()): string {
 	const date = new Date(iso)
 	if (Number.isNaN(date.getTime())) return ''
-	if (dayKey(date) === dayKey(now)) return TIME.format(date)
+	if (dayKey(date) === dayKey(now)) return formatTime(date)
 	const yesterday = new Date(now)
 	yesterday.setDate(now.getDate() - 1)
 	if (dayKey(date) === dayKey(yesterday)) return 'hier'
-	return SHORT_DAY.format(date)
+	return formatDay(date)
 }

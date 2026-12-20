@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { DataTable, Td, Th, Tr } from '#/domain/audit/ui/data-table'
 import { formatCost, formatTokens } from '#/domain/dashboard/format'
 import { cumulate, type DayPoint, niceMax } from '#/domain/metrics/charts'
+import { formatDayUtc, formatWeekdayUtc } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -28,18 +29,6 @@ const path = (values: ReadonlyArray<number>, max: number): string =>
 
 const MICROS = 1_000_000
 const GRID = [1, 0.5, 0]
-
-const SHORT = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'short',
-	timeZone: 'UTC',
-})
-const LONG = new Intl.DateTimeFormat('fr-FR', {
-	weekday: 'long',
-	day: 'numeric',
-	month: 'long',
-	timeZone: 'UTC',
-})
 
 const asDate = (day: string) => new Date(`${day}T00:00:00Z`)
 
@@ -209,7 +198,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 									<button
 										key={point.day}
 										type="button"
-										aria-label={`${LONG.format(asDate(point.day))} : ${formatCost(point.cost_micros)}`}
+										aria-label={`${formatWeekdayUtc(asDate(point.day))} : ${formatCost(point.cost_micros)}`}
 										onMouseEnter={() => setActive(index)}
 										onMouseLeave={() => setActive(null)}
 										onFocus={() => setActive(index)}
@@ -239,7 +228,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 									}}
 								>
 									<b className="block font-medium">
-										{LONG.format(asDate(current.day))}
+										{formatWeekdayUtc(asDate(current.day))}
 									</b>
 									<span className="figures font-mono">
 										{formatCost(current.cost_micros)}
@@ -268,7 +257,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 						<div className="mt-1 flex justify-between font-mono text-[10.5px] text-faint">
 							{axisIndexes(points.length).map((index) => (
 								<span key={index}>
-									{SHORT.format(asDate(points[index]?.day ?? ''))}
+									{formatDayUtc(asDate(points[index]?.day ?? ''))}
 								</span>
 							))}
 						</div>
