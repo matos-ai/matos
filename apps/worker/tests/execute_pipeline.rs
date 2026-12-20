@@ -816,6 +816,14 @@ async fn the_files_of_the_card_reach_the_pod_as_links_and_never_the_prompt() {
     assert!(spec.prompt.contains("devis.pdf (application/pdf)"));
     assert!(!spec.prompt.contains(&file.url));
     assert!(!format!("{spec:?}").contains(&file.url));
+    let paths: Vec<String> =
+        sqlx::query_scalar("SELECT unnest(attachment_paths) FROM task_grants WHERE run_id = $1")
+            .bind(world.run_id.0)
+            .fetch_all(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!(paths, [file.object_path().unwrap()]);
+    assert!(uploaded.storage_key.ends_with(&paths[0]));
 }
 
 #[tokio::test]
@@ -835,6 +843,13 @@ async fn a_run_without_files_has_no_attachment_in_its_spec() {
     let spec = specs.lock().unwrap()[0].clone();
     assert!(spec.attachments.is_empty());
     assert!(!spec.prompt.contains(".attachments"));
+    let paths: Vec<String> =
+        sqlx::query_scalar("SELECT unnest(attachment_paths) FROM task_grants WHERE run_id = $1")
+            .bind(world.run_id.0)
+            .fetch_all(&world.pool)
+            .await
+            .unwrap();
+    assert!(paths.is_empty());
 }
 
 #[tokio::test]
@@ -1111,6 +1126,7 @@ async fn crashed_attempt(world: &World, token: &str, output: Option<serde_json::
                 mode: ExecutionMode::Change,
                 companions: Vec::new(),
                 writable_repositories: Vec::new(),
+                attachment_paths: Vec::new(),
                 initiated_by: None,
                 git_identity: GitIdentity::App,
                 expires_at,

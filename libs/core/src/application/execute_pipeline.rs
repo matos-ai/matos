@@ -996,7 +996,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 &model,
                 mode,
                 branch,
-                (&rules.companions, &rules.extras),
+                (&rules.companions, &rules.extras, &attachments),
                 access.identity(),
             )
             .await?;
@@ -1360,7 +1360,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         model: &ExecutorModel,
         mode: ExecutionMode,
         branch: String,
-        (companions, extras): (&[Companion], &[ExtraRepository]),
+        (companions, extras, attachments): (&[Companion], &[ExtraRepository], &[TaskAttachment]),
         identity: GitIdentity,
     ) -> Result<(String, String, GitIdentity), CoreError> {
         let run_id = context.run.id;
@@ -1400,6 +1400,10 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                     writable_repositories: extras
                         .iter()
                         .map(|extra| extra.repository.clone())
+                        .collect(),
+                    attachment_paths: attachments
+                        .iter()
+                        .filter_map(|attachment| attachment.object_path().map(str::to_owned))
                         .collect(),
                     initiated_by: Some(context.run.initiated_by.clone()),
                     git_identity: identity,

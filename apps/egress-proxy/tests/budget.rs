@@ -199,6 +199,7 @@ async fn world(limit_cents: i64) -> Option<World> {
         mode: ExecutionMode::Change,
         companions: Vec::new(),
         writable_repositories: Vec::new(),
+        attachment_paths: Vec::new(),
         initiated_by: None,
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(30),

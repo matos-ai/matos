@@ -404,6 +404,14 @@ pub struct TaskAttachment {
     pub url: String,
 }
 
+impl TaskAttachment {
+    pub fn object_path(&self) -> Option<&str> {
+        let (_, rest) = self.url.split_once("://")?;
+        let path = &rest[rest.find('/')? + 1..];
+        Some(path.split_once('?').map_or(path, |(path, _)| path))
+    }
+}
+
 impl std::fmt::Debug for TaskAttachment {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("TaskAttachment")
@@ -641,6 +649,7 @@ pub struct TaskGrant {
     pub companions: Vec<RepositoryRef>,
     /// The repositories besides `repository` the run may push `branch` to.
     pub writable_repositories: Vec<RepositoryRef>,
+    pub attachment_paths: Vec<String>,
     /// Who started the run, whose own Anthropic key is used before the
     /// organization's; `None` on grants issued before it was recorded.
     pub initiated_by: Option<String>,
@@ -731,6 +740,29 @@ mod tests {
         );
     }
 
+    fn attachment(url: &str) -> TaskAttachment {
+        TaskAttachment {
+            name: "a.png".into(),
+            media_type: "image/png".into(),
+            url: url.into(),
+        }
+    }
+
+    #[test]
+    fn the_object_path_is_what_the_proxy_receives_after_attachments() {
+        let path_style = attachment(
+            "http://rustfs.matos.svc:9000/matos/org-1/file-1?X-Amz-Signature=abc&X-Amz-Expires=900",
+        );
+        assert_eq!(path_style.object_path(), Some("matos/org-1/file-1"));
+        let virtual_host =
+            attachment("https://matos.s3.example.test/org-1/file-1?X-Amz-Signature=abc");
+        assert_eq!(virtual_host.object_path(), Some("org-1/file-1"));
+        let encoded = attachment("https://s3.example.test/matos/org-1/my%20file%2B1.png?X-Amz=1");
+        assert_eq!(encoded.object_path(), Some("matos/org-1/my%20file%2B1.png"));
+        assert_eq!(attachment("https://s3.example.test").object_path(), None);
+        assert_eq!(attachment("not a url").object_path(), None);
+    }
+
     #[test]
     fn a_grant_is_usable_until_it_expires_or_is_revoked() {
         let now = Utc::now();
@@ -743,6 +775,7 @@ mod tests {
             mode: ExecutionMode::Change,
             companions: Vec::new(),
             writable_repositories: Vec::new(),
+            attachment_paths: Vec::new(),
             initiated_by: None,
             git_identity: GitIdentity::App,
             expires_at: now + chrono::Duration::minutes(5),
