@@ -11,6 +11,7 @@ import { useClient, useUpdateClient } from '#/domain/clients/hooks/use-clients'
 import type { ClientDraft } from '#/domain/clients/model'
 import { COLUMN_LABELS, draftOf, updateBody } from '#/domain/clients/model'
 import { ClientDialog } from '#/domain/clients/ui/client-dialog'
+import { IntegrationInstancesSection } from '#/domain/clients/ui/integration-instances-section'
 import { formatCount } from '#/lib/format'
 
 interface Props {
@@ -155,6 +156,12 @@ export function ClientPage({ clientId }: Props) {
 					))}
 				</dl>
 			</section>
+			<div className="mt-8">
+				<IntegrationInstancesSection
+					clientId={client.id}
+					archived={client.archived}
+				/>
+			</div>
 			<ClientDialog
 				open={editing}
 				mode="edit"

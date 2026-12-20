@@ -8,6 +8,7 @@ import {
 	Folder,
 	GitBranch,
 	Layers,
+	Plug,
 	RotateCcw,
 	Trash2,
 } from 'lucide-react'
@@ -34,6 +35,8 @@ import { hueOf } from '#/domain/agent-team/agent-identity'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { useActiveRuns } from '#/domain/dashboard/hooks/use-dashboard-data'
 import { useMe } from '#/domain/identity/hooks/use-me'
+import { InterveneCardFlow } from '#/domain/integrations/intervene/intervene-card-flow'
+import { CardJournal } from '#/domain/integrations/journal/card-journal'
 import { useMembers } from '#/domain/organization/hooks/use-members'
 import { useClients, useProjects } from '#/domain/projects/hooks/use-projects'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
@@ -176,6 +179,7 @@ export function TaskPage({ pathId }: Props) {
 	const deleteCard = useDeleteCard()
 	const navigate = useNavigate()
 	const [confirmDelete, setConfirmDelete] = useState(false)
+	const [intervening, setIntervening] = useState(false)
 	const interrupt = useInterruptCard()
 	const relaunch = useRunCardAgent()
 	const changeAgent = useChangeCardAgent()
@@ -536,6 +540,13 @@ export function TaskPage({ pathId }: Props) {
 										</DropdownMenuTrigger>
 										<DropdownMenuContent align="end" className="w-48">
 											<DropdownMenuItem
+												disabled={!task.card.client}
+												onSelect={() => setIntervening(true)}
+											>
+												<Plug aria-hidden="true" />
+												Intervenir
+											</DropdownMenuItem>
+											<DropdownMenuItem
 												variant="destructive"
 												onSelect={() => setConfirmDelete(true)}
 											>
@@ -660,6 +671,10 @@ export function TaskPage({ pathId }: Props) {
 								cardRepositories={repositories}
 							/>
 							<TaskConsent cardId={task.id} />
+							<CardJournal
+								cardId={task.id}
+								polling={detail.data.runs.some((r) => isActiveRun(r.status))}
+							/>
 						</div>
 					</div>
 					<div className={cn(COLUMN, 'relative pb-5')}>
@@ -818,6 +833,17 @@ export function TaskPage({ pathId }: Props) {
 				onOpenChange={setConfirmDelete}
 				onConfirm={removeTask}
 			/>
+			{intervening ? (
+				<InterveneCardFlow
+					card={task.card}
+					onClose={() => setIntervening(false)}
+					onStarted={(startedRunId) => {
+						setIntervening(false)
+						adopt({ run_id: startedRunId })
+						notify('Intervention lancée')
+					}}
+				/>
+			) : null}
 			<Toast message={message} />
 		</>
 	)
