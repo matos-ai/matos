@@ -391,6 +391,7 @@ fn managing_and_deciding_follow_the_owner_and_admin_flags() {
                 Action::ApprovalEnvelopeManage { owned },
                 ResourceKind::Approval,
             ),
+            (Action::SkillManage { owned }, ResourceKind::Skill),
         ]
     };
 

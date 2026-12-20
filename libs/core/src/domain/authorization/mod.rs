@@ -86,7 +86,9 @@ pub enum Action {
         initiated: bool,
     },
     SkillRead,
-    SkillManage,
+    SkillManage {
+        owned: bool,
+    },
     ApprovalRead,
     ApprovalDecide {
         owned: bool,
@@ -223,7 +225,7 @@ impl Action {
             Self::McpCall { .. } => "mcp.call",
             Self::RunCancel { .. } => "run.cancel",
             Self::SkillRead => "skill.read",
-            Self::SkillManage => "skill.manage",
+            Self::SkillManage { .. } => "skill.manage",
             Self::ApprovalRead => "approval.read",
             Self::ApprovalDecide { .. } => "approval.decide",
             Self::ApprovalEnvelopeRead => "approval.envelope.read",
