@@ -306,6 +306,13 @@ impl IggyEventBus {
         })
     }
 
+    pub async fn ping(&self) -> Result<(), BusError> {
+        self.client
+            .ping()
+            .await
+            .map_err(|e| BusError::Connect(e.to_string()))
+    }
+
     pub async fn poll(&self, topic: Topic, group: &str, count: u32) -> Result<Polled, BusError> {
         let topic_id = identifier(topic.as_str()).map_err(BusError::Poll)?;
         let group_id = identifier(group).map_err(BusError::Poll)?;

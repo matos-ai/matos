@@ -48,6 +48,25 @@ spec:
             {{- with .Values.exporter.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          ports:
+            - name: health
+              containerPort: {{ .Values.exporter.healthPort }}
+          startupProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 2
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /health/live
+              port: health
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: /health/ready
+              port: health
+            periodSeconds: 5
           volumeMounts:
             - name: analytics
               mountPath: {{ .Values.analytics.mountPath | quote }}

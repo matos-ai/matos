@@ -14,7 +14,7 @@ use std::{sync::Arc, time::Duration};
 use anyhow::Context;
 use clap::Parser;
 use matos_args::{
-    AttachmentArgs, AuthzArgs, DatabaseArgs, DelegationArgs, ExecutorArgs, GithubArgs,
+    AttachmentArgs, AuthzArgs, DatabaseArgs, DelegationArgs, ExecutorArgs, GithubArgs, HealthArgs,
     IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs,
 };
 use matos_auth::{ExchangeArgs, ProvisionerArgs};
@@ -44,7 +44,7 @@ use matos_runtime_rig::{
     price_book,
 };
 use matos_vector_lancedb::LanceVectorStore;
-use tokio::sync::watch;
+use tokio::{net::TcpListener, sync::watch};
 
 use crate::{
     approvals::ApprovalSweeper, attachments::AttachmentSweeper, budgets::BudgetSweeper,
@@ -124,6 +124,8 @@ struct Args {
     /// Base URL of the console, to link a card from its pull request.
     #[arg(long = "console-url", env = "CONSOLE_URL")]
     console_url: Option<String>,
+    #[command(flatten)]
+    health: HealthArgs,
     #[command(flatten)]
     log: LogArgs,
     #[command(flatten)]
@@ -322,10 +324,23 @@ async fn main() -> anyhow::Result<()> {
         lancedb = %args.lancedb_uri,
         "worker started"
     );
+    let health_listener = match args.health.port {
+        Some(port) => {
+            let listener = TcpListener::bind((args.health.host.as_str(), port))
+                .await
+                .context("binding the health port")?;
+            tracing::info!(addr = %listener.local_addr()?, "health server listening");
+            Some(listener)
+        }
+        None => None,
+    };
+    let health_pool = pool.clone();
+    let health_bus = bus.clone();
+    let mut health_stopped = stopped.clone();
     let relay = OutboxRelay::new(pool, bus, OutboxRelayConfig::default());
     let mut relay_stop = stopped.clone();
     let identities_stopped = stopped.clone();
-    let (relayed, orchestrated, (), (), (), (), (), (), (), (), ()) = tokio::join!(
+    let (relayed, orchestrated, (), (), (), (), (), (), (), (), health, ()) = tokio::join!(
         relay.run(async move {
             let _ = relay_stop.wait_for(|stop| *stop).await;
         }),
@@ -347,6 +362,26 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         async move {
+            let Some(listener) = health_listener else {
+                return Ok(());
+            };
+            matos_telemetry::serve_health(
+                listener,
+                move || {
+                    let pool = health_pool.clone();
+                    let bus = health_bus.clone();
+                    async move {
+                        let (postgres, iggy) = tokio::join!(postgres::ping(&pool), bus.ping());
+                        postgres.is_ok() && iggy.is_ok()
+                    }
+                },
+                async move {
+                    let _ = health_stopped.wait_for(|stop| *stop).await;
+                },
+            )
+            .await
+        },
+        async move {
             matos_telemetry::shutdown_signal().await;
             tracing::info!("worker stopping");
             let _ = stop.send(true);
@@ -354,6 +389,7 @@ async fn main() -> anyhow::Result<()> {
     );
     relayed?;
     orchestrated?;
+    health.context("health server")?;
     tracing::info!("worker stopped");
     Ok(())
 }

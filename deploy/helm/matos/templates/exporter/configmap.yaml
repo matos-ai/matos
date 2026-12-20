@@ -6,6 +6,7 @@ metadata:
   labels:
     {{- include "matos.labels" (dict "root" . "component" "exporter") | nindent 4 }}
 data:
+  HEALTH_PORT: {{ .Values.exporter.healthPort | quote }}
   IGGY_ADDRESS: {{ .Values.config.iggy.address | quote }}
   IGGY_STREAM: {{ .Values.config.iggy.stream | quote }}
   IGGY_PARTITIONS: {{ .Values.config.iggy.partitions | quote }}

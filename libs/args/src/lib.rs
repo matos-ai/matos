@@ -364,6 +364,15 @@ pub struct LogArgs {
 }
 
 #[derive(Debug, Clone, Args)]
+pub struct HealthArgs {
+    #[arg(long = "health-host", env = "HEALTH_HOST", default_value = "0.0.0.0")]
+    pub host: String,
+
+    #[arg(long = "health-port", env = "HEALTH_PORT")]
+    pub port: Option<u16>,
+}
+
+#[derive(Debug, Clone, Args)]
 pub struct ObservabilityArgs {
     #[arg(long = "otlp-endpoint", env = "OTLP_ENDPOINT")]
     pub otlp_endpoint: Option<String>,
