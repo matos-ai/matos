@@ -3,12 +3,11 @@ import {
 	Outlet,
 	useLocation,
 	useNavigate,
-	useRouter,
 } from '@tanstack/react-router'
 import { useMemo } from 'react'
 import { AuthGate } from '#/components/auth-gate'
 import { AppRail, type RailBadges } from '#/components/layout/app-rail'
-import { AppTopbar } from '#/components/layout/app-topbar'
+import { BreadcrumbBar } from '#/components/layout/breadcrumb-bar'
 import { breadcrumbs, type EntityNames } from '#/components/layout/breadcrumbs'
 import { CommandPalette } from '#/components/layout/command-palette'
 import { NAV_SECTIONS } from '#/components/layout/nav-items'
@@ -72,14 +71,16 @@ function AppLayout() {
 		?.name
 	const artifactId = entityIdOf(pathname, 'artifacts')
 	const artifactTitle = useArtifact(artifactId ?? null).data?.title
+	const proposedCards =
+		cards?.filter((card) => card.column === 'proposed').length ?? 0
 	const badges = useMemo<RailBadges>(
 		() => ({
+			...(proposedCards > 0 ? { '/tasks': proposedCards } : {}),
 			...(pendingApprovals > 0 ? { '/approvals': pendingApprovals } : {}),
 			...(unreadInbox > 0 ? { '/inbox/{-$tab}': unreadInbox } : {}),
 		}),
-		[pendingApprovals, unreadInbox],
+		[proposedCards, pendingApprovals, unreadInbox],
 	)
-	const router = useRouter()
 	const liveAgents = useMemo(
 		() =>
 			(agents ?? [])
@@ -127,6 +128,12 @@ function AppLayout() {
 				to: '/tasks/nouvelle',
 			},
 			{
+				id: 'provider-keys',
+				group: 'Aller à',
+				label: 'Mes clés LLM',
+				to: '/providers',
+			},
+			{
 				id: 'new-routine',
 				group: 'Action',
 				label: 'Nouvelle routine',
@@ -172,16 +179,7 @@ function AppLayout() {
 						footer={(isExpanded) => <UserMenuFeature compact={!isExpanded} />}
 					/>
 					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-						<AppTopbar
-							crumbs={breadcrumbs(pathname, names)}
-							organization={organization}
-							liveCount={liveCount}
-							onSearch={() => setOpen(true)}
-							dark={dark}
-							onToggleTheme={() => setPreference(dark ? 'light' : 'dark')}
-							onRefresh={() => void router.invalidate()}
-							showRefresh={!pathname.startsWith('/tasks/')}
-						/>
+						<BreadcrumbBar crumbs={breadcrumbs(pathname, names)} />
 						<main className="flex min-h-0 min-w-0 flex-1 flex-col">
 							<Outlet />
 						</main>

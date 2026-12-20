@@ -82,7 +82,6 @@ afterEach(() => {
 	cancellingStore.setState(() => ({ runIds: [] }))
 	vi.unstubAllGlobals()
 	clearAuth()
-	document.getElementById('topbar-actions')?.remove()
 })
 
 const open = (pathId: string) =>

@@ -75,6 +75,13 @@
 
   --brand-from: #4fc36d;
   --brand-to: #2e8f4e;
+
+  /* PixelCrab: fixed pixel colours, the shell follows the agent's hue. */
+  --crab-ink: #1f2430;
+  --crab-eye: #ffffff;
+  --crab-gold: #f2b705;
+  --crab-gold-deep: #b98200;
+  --crab-paper: #9aa0aa;
 }
 
 .dark {
