@@ -3,10 +3,12 @@ import {
 	type Approval,
 	decisionOutcome,
 	describeDecideError,
+	expiryLabel,
 	issuesOf,
 	KIND_LABEL,
 	planOf,
 	prettyJson,
+	recentlyDecided,
 	toolCallOf,
 } from '#/domain/approvals/model'
 import { approval } from '#/domain/approvals/test-fixtures'
@@ -198,5 +200,46 @@ describe('issuesOf', () => {
 				resume_error: null,
 			}).message,
 		).toContain('noté sur la tâche')
+	})
+})
+
+describe('expiryLabel', () => {
+	const now = Date.parse('2026-12-20T10:00:00Z')
+
+	it('counts minutes, then hours, then gives the date', () => {
+		expect(expiryLabel('2026-12-20T10:47:00Z', now)).toBe('Expire dans 47 min')
+		expect(expiryLabel('2026-12-20T10:00:20Z', now)).toBe('Expire dans 1 min')
+		expect(expiryLabel('2026-12-20T15:10:00Z', now)).toBe('Expire dans 5 h')
+		expect(expiryLabel('2026-12-23T10:00:00Z', now)).toMatch(
+			/^Expire le 23 déc/,
+		)
+	})
+})
+
+describe('recentlyDecided', () => {
+	const now = Date.parse('2026-12-20T10:00:00Z')
+
+	it('keeps the requests closed in the last 7 days, newest first', () => {
+		const items = [
+			approval('pending', { expires_at: '2026-12-21T00:00:00Z' }),
+			approval('lapsed', { expires_at: '2026-12-20T08:00:00Z' }),
+			approval('approved', {
+				status: 'approved',
+				decided_at: '2026-12-19T10:00:00Z',
+			}),
+			approval('old', {
+				status: 'rejected',
+				decided_at: '2026-12-10T10:00:00Z',
+			}),
+			approval('expired', {
+				status: 'expired',
+				expires_at: '2026-12-18T10:00:00Z',
+			}),
+		]
+		expect(recentlyDecided(items, now).map((a) => a.id)).toEqual([
+			'lapsed',
+			'approved',
+			'expired',
+		])
 	})
 })

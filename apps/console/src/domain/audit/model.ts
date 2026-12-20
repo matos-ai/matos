@@ -246,3 +246,85 @@ export function describeBudgetError(error: unknown): string {
 		return 'Budgets refusés par le serveur : vérifie les montants.'
 	return "Les budgets n'ont pas pu être enregistrés."
 }
+
+export interface EventDecision {
+	label: string
+	tone: SevTone
+}
+
+const APPROVAL_DECISIONS: Readonly<Record<string, EventDecision>> = {
+	approved: { label: 'Approuvé', tone: 'ok' },
+	rejected: { label: 'Refusé', tone: 'crit' },
+	expired: { label: 'Expiré', tone: 'info' },
+}
+
+function payloadText(event: AuditEvent, field: string): string | null {
+	const value = event.payload[field]
+	return typeof value === 'string' && value.trim() !== '' ? value : null
+}
+
+/** La décision humaine portée par l'événement : demande d'approbation ou verdict. */
+export function eventDecision(event: AuditEvent): EventDecision | null {
+	if (event.type === 'approval.requested')
+		return { label: 'Humain requis', tone: 'warn' }
+	if (event.type === 'approval.decided')
+		return APPROVAL_DECISIONS[payloadText(event, 'status') ?? ''] ?? null
+	return null
+}
+
+/** Le coût de l'événement en micro-dollars, quand il en porte un. */
+export function eventCost(event: AuditEvent): number | null {
+	const value = event.payload.cost_micros
+	return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+/** Ce sur quoi porte l'action : outil, dépôt, sinon la tâche ou l'exécution. */
+export function eventResource(event: AuditEvent): string | null {
+	const named =
+		payloadText(event, 'tool') ??
+		payloadText(event, 'repository') ??
+		payloadText(event, 'resource')
+	if (named) return named
+	if (event.card_id) return `tâche ${event.card_id.slice(0, 8)}`
+	if (event.run_id) return `run ${event.run_id.slice(0, 8)}`
+	return null
+}
+
+/** Le motif d'un refus, d'une pause ou d'un échec. */
+export function eventReason(event: AuditEvent): string | null {
+	return (
+		payloadText(event, 'reason') ??
+		payloadText(event, 'failure') ??
+		payloadText(event, 'decision_note')
+	)
+}
+
+/** Le membre pour qui l'agent agit (`act`), quand l'événement le nomme. */
+export function eventActsFor(event: AuditEvent): string | null {
+	return payloadText(event, 'initiated_by')
+}
+
+export function subjectOf(actor: AuditEvent['actor']): string {
+	if (actor.kind === 'system') return 'system'
+	const prefix = actor.kind === 'agent' ? 'agent' : 'user'
+	return `${prefix}:${actor.id ?? actor.name}`
+}
+
+const SHORT_DAY = new Intl.DateTimeFormat('fr-FR', {
+	day: 'numeric',
+	month: 'short',
+})
+
+const dayKey = (date: Date) =>
+	`${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
+
+/** L'heure le jour même, « hier » la veille, sinon la date courte. */
+export function eventWhen(iso: string, now: Date = new Date()): string {
+	const date = new Date(iso)
+	if (Number.isNaN(date.getTime())) return ''
+	if (dayKey(date) === dayKey(now)) return TIME.format(date)
+	const yesterday = new Date(now)
+	yesterday.setDate(now.getDate() - 1)
+	if (dayKey(date) === dayKey(yesterday)) return 'hier'
+	return SHORT_DAY.format(date)
+}
