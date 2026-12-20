@@ -64,6 +64,7 @@ fn no_registries() -> RegistryConfig {
         crates_index_base: "http://127.0.0.1:1".into(),
         crates_static_base: "http://127.0.0.1:1".into(),
         npm_base: "http://127.0.0.1:1".into(),
+        rustup_base: "http://127.0.0.1:1".into(),
         public_base: None,
     }
 }
@@ -2392,6 +2393,7 @@ async fn registries_with(
                 crates_index_base: format!("{index_url}/"),
                 crates_static_base: format!("{crates_url}/crates"),
                 npm_base: npm_url,
+                rustup_base: crates_url.clone(),
                 public_base: public_base.map(str::to_owned),
             },
             attachments_base: None,
@@ -2449,6 +2451,11 @@ async fn registries() -> Registries {
                     )
                 }),
             )
+            .route(
+                "/dist/channel-rust-1.99.0.toml",
+                axum::routing::get(|| async { "channel-manifest" }),
+            )
+            .route("/outside.toml", axum::routing::get(|| async { "outside" }))
             .route(
                 "/crates/away/1.0.0/download",
                 axum::routing::get(|| async {
@@ -2560,6 +2567,48 @@ async fn a_crate_redirect_is_followed_by_the_proxy_inside_the_allowlist_only() {
         .unwrap();
     assert_eq!(away.status(), 502);
     assert!(away.headers().get("location").is_none());
+}
+
+#[tokio::test]
+async fn rustup_relays_get_under_dist_only_and_sends_no_credentials() {
+    let r = registries().await;
+    let url = format!("{}/rustup/dist/channel-rust-1.99.0.toml", r.url);
+    let response = r
+        .client
+        .get(&url)
+        .header("authorization", "Bearer should-not-travel")
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.text().await.unwrap(), "channel-manifest");
+    let seen = Harness::received(&r.crates);
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].uri, "/dist/channel-rust-1.99.0.toml");
+    assert!(!seen[0].headers.contains_key("authorization"));
+    assert_eq!(
+        r.client.post(&url).body("x").send().await.unwrap().status(),
+        405
+    );
+    assert_eq!(
+        r.client
+            .get(format!("{}/rustup/outside.toml", r.url))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        404
+    );
+    assert_eq!(
+        r.client
+            .get(format!("{}/rustup/dist/%2e%2e%2foutside.toml", r.url))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
+    assert_eq!(Harness::received(&r.crates).len(), 1);
 }
 
 #[tokio::test]
