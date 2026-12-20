@@ -1,5 +1,5 @@
 use chrono::{DateTime, Duration, Utc};
-use matos_common::{CoreError, OrganizationId, RunId};
+use matos_common::{ConversationId, CoreError, OrganizationId, RunId};
 use matos_events::{
     budget::BudgetAlerted,
     run::{RunPaused, RunResumed},
@@ -74,6 +74,19 @@ impl MatosUseCase {
             .reserve(organization_id, run_id, None, estimate_micros)
             .await?
             .status)
+    }
+
+    #[transactional(budget)]
+    pub async fn reserve_for_conversation(
+        &self,
+        organization_id: OrganizationId,
+        conversation_id: ConversationId,
+        estimate_micros: i64,
+    ) -> Result<BudgetReservation, CoreError> {
+        let mut budget_repository = budget_repository;
+        budget_repository
+            .reserve_for_conversation(organization_id, conversation_id, estimate_micros)
+            .await
     }
 
     #[transactional(budget)]

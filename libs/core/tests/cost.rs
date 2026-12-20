@@ -695,3 +695,232 @@ async fn days_group_the_spend_by_utc_day_and_follow_the_filters() {
         .await;
     assert!(matches!(unknown, Err(CoreError::NotFound)));
 }
+
+async fn conversation(pool: &PgPool, org: OrganizationId, owner: &str) -> Uuid {
+    let id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO conversations (id, organization_id, owner_subject, title, created_at, updated_at)
+         VALUES ($1, $2, $3, 't', now(), now())",
+    )
+    .bind(id)
+    .bind(org.0)
+    .bind(owner)
+    .execute(pool)
+    .await
+    .unwrap();
+    id
+}
+
+async fn captain_turn(
+    pool: &PgPool,
+    org: OrganizationId,
+    conversation: Uuid,
+    owner: &str,
+    model: &str,
+    cost: i64,
+    at: DateTime<Utc>,
+) {
+    sqlx::query(
+        "INSERT INTO conversation_costs (id, organization_id, conversation_id, owner_subject, model,
+                                         input_tokens, output_tokens, cost_micros, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+    )
+    .bind(Uuid::now_v7())
+    .bind(org.0)
+    .bind(conversation)
+    .bind(owner)
+    .bind(model)
+    .bind(cost * 2)
+    .bind(cost)
+    .bind(cost)
+    .bind(at)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn captain_spend_appears_in_every_report() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let ann = agent(&pool, org, "Ann", false).await;
+    let c = card(&pool, org, "one", None).await;
+    agent_run(&pool, org, c, ann, "u", &[step("m", 100)]).await;
+    let (c1, c2) = (
+        conversation(&pool, org, "u").await,
+        conversation(&pool, org, "v").await,
+    );
+    captain_turn(&pool, org, c1, "u", "cm", 30, inside() - Duration::days(1)).await;
+    captain_turn(&pool, org, c1, "u", "cm", 20, inside() - Duration::days(1)).await;
+    captain_turn(&pool, org, c2, "v", "cm", 5, inside() - Duration::days(1)).await;
+    let case = usecase(&pool);
+
+    let agents = case
+        .agent_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(agents.total.cost_micros, 155);
+    let captain = agents
+        .rows
+        .iter()
+        .find(|r| r.agent.name == "Captain")
+        .unwrap();
+    assert!(captain.agent.id.is_none());
+    assert_eq!(captain.runs, 2);
+    assert_eq!(captain.spent.cost_micros, 55);
+    assert_eq!(captain.spent.input_tokens, 110);
+    assert_eq!(captain.spent.output_tokens, 55);
+
+    let projects = case
+        .project_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(projects.total.cost_micros, 155);
+    assert_eq!(projects.rows.len(), 1);
+    assert_eq!(projects.rows[0].project_id, None);
+    assert_eq!(projects.rows[0].agents.len(), 2);
+    let captain = projects.rows[0]
+        .agents
+        .iter()
+        .find(|a| a.agent.name == "Captain")
+        .unwrap();
+    assert_eq!(captain.runs, 2);
+    assert_eq!(captain.spent.cost_micros, 55);
+
+    let users = case
+        .user_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(users.total.cost_micros, 155);
+    let u = users.rows.iter().find(|r| r.user == "u").unwrap();
+    assert_eq!(u.spent.cost_micros, 150);
+    assert!(
+        u.models
+            .iter()
+            .any(|m| m.model == "cm" && m.spent.cost_micros == 50)
+    );
+    let v = users.rows.iter().find(|r| r.user == "v").unwrap();
+    assert_eq!(v.spent.cost_micros, 5);
+
+    let days = case
+        .day_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(days.rows.len(), 2);
+    assert_eq!(days.total.cost_micros, 155);
+
+    let tasks = case
+        .task_costs(admin(org), period(), None, CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(tasks.total.cost_micros, 100);
+}
+
+#[tokio::test]
+async fn no_captain_spend_means_no_captain_row() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    pipeline_run(&pool, org, None, "u", &[step("m", 7)]).await;
+    let conversation = conversation(&pool, org, "u").await;
+    captain_turn(
+        &pool,
+        org,
+        conversation,
+        "u",
+        "cm",
+        9,
+        Utc::now() - Duration::days(30),
+    )
+    .await;
+    let case = usecase(&pool);
+
+    let agents = case
+        .agent_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert!(agents.rows.iter().all(|r| r.agent.name != "Captain"));
+    let projects = case
+        .project_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(projects.rows[0].agents.len(), 1);
+    assert_eq!(projects.total.cost_micros, 7);
+    let users = case
+        .user_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(users.total.cost_micros, 7);
+    let days = case
+        .day_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+    assert_eq!(days.total.cost_micros, 7);
+}
+
+#[tokio::test]
+async fn captain_spend_is_excluded_by_an_agent_or_card_filter() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let ann = agent(&pool, org, "Ann", false).await;
+    let c = card(&pool, org, "one", None).await;
+    agent_run(&pool, org, c, ann, "u", &[step("m", 100)]).await;
+    let conversation = conversation(&pool, org, "u").await;
+    captain_turn(&pool, org, conversation, "u", "cm", 30, inside()).await;
+    let case = usecase(&pool);
+
+    for filter in [only_agent(ann), only_card(c)] {
+        let agents = case
+            .agent_costs(admin(org), period(), filter)
+            .await
+            .unwrap();
+        assert_eq!(agents.total.cost_micros, 100);
+        assert!(agents.rows.iter().all(|r| r.agent.name != "Captain"));
+        let projects = case
+            .project_costs(admin(org), period(), filter)
+            .await
+            .unwrap();
+        assert_eq!(projects.total.cost_micros, 100);
+        let users = case.user_costs(admin(org), period(), filter).await.unwrap();
+        assert_eq!(users.total.cost_micros, 100);
+        let days = case.day_costs(admin(org), period(), filter).await.unwrap();
+        assert_eq!(days.total.cost_micros, 100);
+    }
+}
+
+#[tokio::test]
+async fn a_day_with_run_and_captain_spend_is_one_row() {
+    let Some(pool) = pool().await else { return };
+    let org = organization(&pool).await;
+    let noon = (Utc::now() - Duration::days(3))
+        .date_naive()
+        .and_hms_opt(12, 0, 0)
+        .unwrap()
+        .and_utc();
+    let run_step = Step {
+        agent: None,
+        model: Some("m"),
+        cost: 10,
+        at: noon,
+    };
+    pipeline_run(&pool, org, None, "u", &[run_step]).await;
+    let conversation = conversation(&pool, org, "u").await;
+    captain_turn(
+        &pool,
+        org,
+        conversation,
+        "u",
+        "cm",
+        4,
+        noon + Duration::hours(1),
+    )
+    .await;
+
+    let days = usecase(&pool)
+        .day_costs(admin(org), period(), CostFilter::default())
+        .await
+        .unwrap();
+
+    assert_eq!(days.rows.len(), 1);
+    assert_eq!(days.rows[0].spent.cost_micros, 14);
+    assert_eq!(days.rows[0].spent.input_tokens, 28);
+}

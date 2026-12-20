@@ -259,10 +259,7 @@ async fn a_provider_answer_over_8_mib_is_refused_and_one_under_it_is_read() {
     let refused = read(&big, "k").await.unwrap_err();
     let accepted = read(&large, "k").await.unwrap();
 
-    assert!(
-        refused.to_string().contains("too large"),
-        "{refused}"
-    );
+    assert!(refused.to_string().contains("too large"), "{refused}");
     assert_eq!(accepted.text.len(), 2 * 1024 * 1024);
 }
 

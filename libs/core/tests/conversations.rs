@@ -90,6 +90,7 @@ fn outcome(text: &str, status: MessageStatus) -> TurnOutcome {
             provider: ProviderKind::Anthropic,
             model: "claude-sonnet-5-5".into(),
         },
+        reservation_id: None,
     }
 }
 

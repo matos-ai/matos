@@ -6,7 +6,7 @@ use sqlx::types::Json;
 use super::model::{ConversationRow, MessageRow, stored_counter};
 use crate::{
     domain::conversation::{
-        Conversation, Message, MessageContent, MessageRole, MessageStatus,
+        Conversation, ConversationCost, Message, MessageContent, MessageRole, MessageStatus,
         ports::{ConversationRepository, MessageRepository},
     },
     infrastructure::postgres::{SharedTx, map_sqlx_error},
@@ -164,6 +164,32 @@ impl ConversationRepository for PgConversationRepository<'_> {
         .await
         .map_err(map_sqlx_error)?;
         Ok(taken.rows_affected() == 1)
+    }
+
+    async fn record_cost(&mut self, cost: &ConversationCost) -> Result<(), CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            INSERT INTO conversation_costs (
+                id, organization_id, conversation_id, owner_subject, model,
+                input_tokens, output_tokens, cost_micros, created_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            "#,
+            cost.id,
+            cost.organization_id.0,
+            cost.conversation_id.0,
+            cost.owner_subject,
+            cost.model,
+            cost.input_tokens,
+            cost.output_tokens,
+            cost.cost_micros,
+            cost.created_at,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|_| ())
+        .map_err(map_sqlx_error)
     }
 
     async fn end_turn(

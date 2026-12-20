@@ -129,6 +129,7 @@ pub fn router<
                 adapters.captain.runtime,
                 github.apps.clone(),
                 adapters.captain.exchanger,
+                matos_runtime_rig::price_book(),
             ),
         ))
         .merge(matos_handlers_integrations::router(
