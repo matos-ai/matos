@@ -62,6 +62,14 @@ const calls = (fetchMock: ReturnType<typeof mockApi>, path: string) =>
 		.filter(({ url }) => url.pathname === path)
 
 describe('InboxPage', () => {
+	it('renders the filters as a segmented control', async () => {
+		await open('tous')
+		const nav = await screen.findByRole('navigation', {
+			name: 'Filtres de la boîte de réception',
+		})
+		expect(nav.className).toContain('bg-secondary')
+	})
+
 	it('lists the items from the API with the counters', async () => {
 		await open('tous')
 		expect(await screen.findByText('67 éléments · 2 non lus')).toBeTruthy()
