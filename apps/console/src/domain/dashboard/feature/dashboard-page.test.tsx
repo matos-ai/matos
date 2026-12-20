@@ -15,6 +15,7 @@ const EXTRA = [
 	'/tasks',
 	'/tasks/$taskId',
 	'/tasks/nouvelle',
+	'/transcripts/nouveau',
 ]
 
 const NOW = Date.now()
@@ -198,7 +199,7 @@ describe('DashboardPage', () => {
 	it('offers four starting points', async () => {
 		await renderDashboard(FULL)
 		const start = section('Commencer')
-		expect(hrefOf(/Déposer un transcript/, start)).toBe('/tasks/nouvelle')
+		expect(hrefOf(/Déposer un transcript/, start)).toBe('/transcripts/nouveau')
 		expect(hrefOf(/Lancer un chantier/, start)).toBe('/worksites')
 		expect(hrefOf(/Créer une routine/, start)).toBe('/routines/nouvelle')
 		expect(hrefOf(/Recruter un agent/, start)).toBe('/agents/nouveau')
