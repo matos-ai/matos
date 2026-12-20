@@ -65,9 +65,8 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 	const current = active === null ? undefined : points[active]
 	const before = active === null ? undefined : previous?.[active]
 	return (
-		<section className="min-w-0 rounded-lg border bg-card px-3 py-2.5">
-			<div className="mb-2 flex items-center gap-2">
-				<h3 className="m-0 text-xs font-semibold">Évolution du coût</h3>
+		<div className="squircle min-w-0 rounded-[14px] border bg-card px-4 py-3.5">
+			<div className="mb-3 flex items-center gap-2">
 				<div className="flex gap-0.5 rounded-md bg-secondary p-0.5 text-[11.5px]">
 					{MODES.map((item) => (
 						<button
@@ -219,7 +218,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 									>
 										<span
 											className={cn(
-												'block w-full rounded-t-[4px] transition-opacity',
+												'block w-full rounded-t-[4px] transition-opacity motion-reduce:transition-none',
 												cumul ? 'bg-transparent' : 'bg-primary',
 												active !== null && active !== index && 'opacity-45',
 											)}
@@ -276,6 +275,6 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 					</div>
 				</div>
 			)}
-		</section>
+		</div>
 	)
 }

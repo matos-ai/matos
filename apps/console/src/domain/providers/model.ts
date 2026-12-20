@@ -55,6 +55,10 @@ export function specOf(kind: ProviderKind): ProviderSpec {
 	return PROVIDER_SPECS.find((spec) => spec.kind === kind) as ProviderSpec
 }
 
+export function providerKindLabel(kind: ProviderKind): string {
+	return kind === 'openai_compatible' ? 'Auto-hébergé' : 'API'
+}
+
 export function maskedPreview(preview: string): string {
 	return preview ? `••••${preview}` : 'Aucune clé'
 }

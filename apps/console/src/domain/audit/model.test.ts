@@ -3,12 +3,19 @@ import type { Schemas } from '#/api/api.client'
 import {
 	describeBudgetError,
 	draftsOf,
+	eventActsFor,
+	eventCost,
+	eventDecision,
+	eventReason,
+	eventResource,
+	eventWhen,
 	groupByDay,
 	initials,
 	monthWindow,
 	runAgent,
 	runDuration,
 	saveRequestOf,
+	subjectOf,
 } from '#/domain/audit/model'
 
 const run = (
@@ -189,6 +196,80 @@ describe('budgets', () => {
 		expect(describeBudgetError({ status: 403 })).toContain('administrateurs')
 		expect(describeBudgetError(new Error('x'))).toBe(
 			"Les budgets n'ont pas pu être enregistrés.",
+		)
+	})
+})
+
+const auditEvent = (
+	extra: Partial<Schemas.AuditEventResponse> = {},
+): Schemas.AuditEventResponse => ({
+	id: 'e1',
+	topic: 'runs',
+	type: 'run.step_finished',
+	occurred_at: '2026-12-20T09:00:00Z',
+	actor: { kind: 'agent', id: 'a1', name: 'Dev' },
+	summary: 'a terminé une étape',
+	severity: 'info',
+	payload: {},
+	...extra,
+})
+
+describe('audit event facts', () => {
+	it('reads the human decision of approval events only', () => {
+		expect(eventDecision(auditEvent({ type: 'approval.requested' }))).toEqual({
+			label: 'Humain requis',
+			tone: 'warn',
+		})
+		expect(
+			eventDecision(
+				auditEvent({
+					type: 'approval.decided',
+					payload: { status: 'rejected' },
+				}),
+			),
+		).toEqual({ label: 'Refusé', tone: 'crit' })
+		expect(eventDecision(auditEvent())).toBeNull()
+	})
+
+	it('reads the cost, the resource, the reason and who the agent acts for', () => {
+		const step = auditEvent({
+			payload: { cost_micros: 80_000, initiated_by: 'nathael' },
+			card_id: 'c0ffee00-0000-4000-8000-000000000001',
+		})
+		expect(eventCost(step)).toBe(80_000)
+		expect(eventCost(auditEvent())).toBeNull()
+		expect(eventResource(step)).toBe('tâche c0ffee00')
+		expect(eventResource(auditEvent({ payload: { tool: 'gmail.send' } }))).toBe(
+			'gmail.send',
+		)
+		expect(eventResource(auditEvent())).toBeNull()
+		expect(eventActsFor(step)).toBe('nathael')
+		expect(eventReason(auditEvent({ payload: { failure: 'timeout' } }))).toBe(
+			'timeout',
+		)
+	})
+
+	it('names the subject by its kind', () => {
+		expect(subjectOf({ kind: 'agent', id: 'a1', name: 'Dev' })).toBe('agent:a1')
+		expect(subjectOf({ kind: 'member', id: 'u1', name: 'Camille' })).toBe(
+			'user:u1',
+		)
+		expect(subjectOf({ kind: 'system', name: 'Matos' })).toBe('system')
+	})
+})
+
+describe('eventWhen', () => {
+	const now = new Date(2026, 11, 20, 12, 0)
+
+	it('gives the time today, « hier » the day before, then the date', () => {
+		expect(eventWhen(new Date(2026, 11, 20, 4, 14).toISOString(), now)).toBe(
+			'04:14',
+		)
+		expect(eventWhen(new Date(2026, 11, 19, 23, 0).toISOString(), now)).toBe(
+			'hier',
+		)
+		expect(eventWhen(new Date(2026, 11, 16, 9, 0).toISOString(), now)).toMatch(
+			/^16 déc/,
 		)
 	})
 })

@@ -1,3 +1,22 @@
+import type { Schemas } from '#/api/api.client'
+
+export type ConnectorState =
+	| 'connected'
+	| 'expired'
+	| 'disconnected'
+	| 'archived'
+
+export function connectorState(
+	connector: Schemas.McpConnectorResponse,
+	now: Date = new Date(),
+): ConnectorState {
+	if (connector.archived) return 'archived'
+	if (!connector.connected) return 'disconnected'
+	return expiryLabel(connector.expires_at, now)?.expired
+		? 'expired'
+		: 'connected'
+}
+
 function statusOf(error: unknown): number | undefined {
 	return (error as { status?: number } | null)?.status
 }

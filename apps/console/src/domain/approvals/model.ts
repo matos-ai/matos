@@ -9,11 +9,44 @@ export type OnApprove = Schemas.OnApproveDto
 export type Envelope = Schemas.EnvelopeResponse
 export type EnvelopeStatus = Schemas.EnvelopeStatusDto
 
-export const ON_APPROVE_LABEL: Record<OnApprove, string> = {
-	resume_run: 'Approuver relancera le run',
-	apply_plan: 'Approuver appliquera le plan',
-	open_issues: 'Approuver ouvrira les issues sur GitHub',
-	record_only: 'Approuver sera seulement enregistré',
+/** Ce qui suit une approbation, après « Si tu approuves ». */
+export const ON_APPROVE_EFFECT: Record<OnApprove, string> = {
+	resume_run: 'le run reprend.',
+	apply_plan:
+		"l'agent applique le plan sur une branche et ouvre une pull request en brouillon.",
+	open_issues: 'les issues sont ouvertes sur GitHub.',
+	record_only: 'la décision est seulement enregistrée.',
+}
+
+/** « Expire dans 47 min », « Expire dans 5 h », puis la date au-delà d'un jour. */
+export function expiryLabel(iso: string, now: number = Date.now()): string {
+	const minutes = Math.ceil((Date.parse(iso) - now) / 60_000)
+	if (Number.isNaN(minutes)) return `Expire le ${iso}`
+	if (minutes < 60) return `Expire dans ${Math.max(1, minutes)} min`
+	if (minutes < 24 * 60) return `Expire dans ${Math.floor(minutes / 60)} h`
+	return `Expire le ${formatWhen(iso)}`
+}
+
+const DECIDED_WINDOW_DAYS = 7
+
+/** Le moment où la demande a cessé d'attendre : sa décision, sinon son expiration. */
+export function closedAt(approval: Approval): string {
+	return approval.decided_at ?? approval.expires_at
+}
+
+/** Les demandes closes ces 7 derniers jours, les plus récentes d'abord. */
+export function recentlyDecided(
+	approvals: ReadonlyArray<Approval>,
+	now: number = Date.now(),
+): Approval[] {
+	const since = now - DECIDED_WINDOW_DAYS * 24 * 60 * 60 * 1000
+	return approvals
+		.filter((a) => a.status !== 'pending' || isExpiredApproval(a, now))
+		.filter((a) => {
+			const at = Date.parse(closedAt(a))
+			return !Number.isNaN(at) && at >= since && at <= now
+		})
+		.sort((a, b) => Date.parse(closedAt(b)) - Date.parse(closedAt(a)))
 }
 
 export function isExpiredApproval(
@@ -95,16 +128,6 @@ export function describeRevokeError(error: unknown): string {
 		return 'Seul le membre concerné ou un administrateur peut révoquer cette pré-approbation.'
 	return 'La révocation a échoué. Réessaie.'
 }
-
-export const APPROVAL_TABS: ReadonlyArray<{
-	status: ApprovalStatus
-	label: string
-}> = [
-	{ status: 'pending', label: 'En attente' },
-	{ status: 'approved', label: 'Approuvées' },
-	{ status: 'rejected', label: 'Refusées' },
-	{ status: 'expired', label: 'Expirées' },
-]
 
 export const STATUS_LABEL: Record<ApprovalStatus, string> = {
 	pending: 'En attente',

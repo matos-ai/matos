@@ -2,9 +2,11 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
 	ArrowDown,
-	ArrowUp,
+	ArrowLeft,
 	ClipboardList,
 	Ellipsis,
+	Folder,
+	GitBranch,
 	Layers,
 	RotateCcw,
 	Trash2,
@@ -30,7 +32,7 @@ import {
 import { Skeleton } from '#/components/ui/skeleton'
 import { hueOf } from '#/domain/agent-team/agent-identity'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
-import { TaskPlanPanel } from '#/domain/approvals/feature/task-plan-panel'
+import { useActiveRuns } from '#/domain/dashboard/hooks/use-dashboard-data'
 import { useMe } from '#/domain/identity/hooks/use-me'
 import { useProjects } from '#/domain/projects/hooks/use-projects'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
@@ -39,6 +41,10 @@ import {
 	RunDetails,
 	RunStatusPanel,
 } from '#/domain/tasks/feature/run-status-panel'
+import {
+	TaskConsent,
+	useTaskConsents,
+} from '#/domain/tasks/feature/task-consent'
 import { TaskIssueTriage } from '#/domain/tasks/feature/task-issue-triage'
 import { useAgentOf } from '#/domain/tasks/feature/use-agent-of'
 import {
@@ -85,15 +91,17 @@ import { StopButton } from '#/domain/tasks/ui/agent-turn'
 import { isAgentComment, placeRuns } from '#/domain/tasks/ui/agent-turn-model'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
 import { DraftChips } from '#/domain/tasks/ui/attachment-chips'
+import {
+	Composer,
+	ComposerChip,
+	ComposerChips,
+} from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
-import {
-	RepositoryAvatar,
-	RepositoryBadge,
-} from '#/domain/tasks/ui/repository-label'
-import { StatusIcon } from '#/domain/tasks/ui/status-icon'
+import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
+import { StatusPill } from '#/domain/tasks/ui/status-icon'
 import { useStickToBottom } from '#/domain/tasks/ui/stick-to-bottom'
-import { TaskMeta } from '#/domain/tasks/ui/task-meta'
+import { TaskDetails } from '#/domain/tasks/ui/task-details'
 import {
 	type Speaker,
 	Thread,
@@ -106,49 +114,27 @@ interface Props {
 	pathId: string
 }
 
-const ACCENT_BANNER =
-	'border-[color-mix(in_srgb,var(--primary)_35%,var(--border))] bg-[color-mix(in_srgb,var(--primary)_9%,var(--card))]'
-
 function Banner({
 	icon: Icon,
 	title,
-	accent = false,
-	plainTitle = false,
-	action,
 	children,
 }: {
 	icon: typeof Layers
 	title: string
-	accent?: boolean
-	plainTitle?: boolean
-	action?: ReactNode
 	children: ReactNode
 }) {
 	return (
-		<div
-			className={cn(
-				'flex items-center gap-2.5 rounded-lg border px-3 py-2',
-				accent ? ACCENT_BANNER : 'bg-card',
-			)}
-		>
+		<div className="squircle flex items-center gap-2.5 rounded-[14px] bg-tile px-3.5 py-2.5 text-[13px]">
 			<Icon aria-hidden="true" className="size-4 shrink-0" />
 			<div className="min-w-0 flex-1">
-				<b
-					className={cn(
-						'block font-semibold',
-						plainTitle
-							? 'text-foreground'
-							: 'text-[color-mix(in_srgb,var(--primary)_80%,var(--foreground))]',
-					)}
-				>
-					{title}
-				</b>
+				<b className="block font-semibold">{title}</b>
 				<span className="text-muted-foreground">{children}</span>
 			</div>
-			{action}
 		</div>
 	)
 }
+
+const COLUMN = 'mx-auto w-full max-w-[720px] px-5 sm:px-12'
 
 function NotFound() {
 	return (
@@ -188,6 +174,8 @@ export function TaskPage({ pathId }: Props) {
 	const refresh = useRefreshCard()
 	const agentOf = useAgentOf()
 	const [message, notify] = useNotice()
+	const consents = useTaskConsents(id)
+	const activeRuns = useActiveRuns().data?.items
 	const [draft, setDraft] = useState('')
 	const [runId, setRunId] = useState<string | null>(null)
 	const [runActive, setRunActive] = useState(false)
@@ -262,20 +250,26 @@ export function TaskPage({ pathId }: Props) {
 
 	if (detail.isPending) {
 		return (
-			<div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)_256px] grid-rows-[minmax(0,1fr)] leading-[1.4]">
+			<div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_320px]">
 				<section className="flex min-h-0 min-w-0 flex-col">
-					<output className="mx-auto grid w-full max-w-[820px] flex-1 content-start gap-3 px-5 pt-8 sm:px-8">
+					<output
+						className={cn(COLUMN, 'grid flex-1 content-start gap-3 pt-8')}
+					>
 						<span className="sr-only">Chargement…</span>
-						<Skeleton className="h-8 w-2/3 rounded-md" />
-						<Skeleton className="h-24 rounded-md" />
+						<Skeleton className="h-4 w-20 rounded-md" />
+						<Skeleton className="h-9 w-2/3 rounded-md" />
+						<Skeleton className="mt-6 h-24 rounded-[14px]" />
 					</output>
-					<div className="mx-auto w-full max-w-[820px] px-5 pb-5 sm:px-8">
-						<div className="h-[106px] rounded-2xl border bg-card shadow-sm" />
+					<div className={cn(COLUMN, 'pb-5')}>
+						<div className="squircle h-[106px] rounded-[18px] border bg-card" />
 					</div>
 				</section>
-				<aside aria-hidden="true" className="border-l bg-card">
-					<div className="flex h-9 items-center border-b pl-3 text-[13px] font-semibold">
-						Propriétés
+				<aside
+					aria-hidden="true"
+					className="hidden border-l px-7 py-8 lg:block"
+				>
+					<div className="text-[13px] font-semibold text-muted-foreground">
+						Détails
 					</div>
 				</aside>
 			</div>
@@ -316,6 +310,18 @@ export function TaskPage({ pathId }: Props) {
 	const assignee = team?.find((a) => a.id === task.agentId)
 	const repositories = task.card.repositories ?? []
 	const repositoryGrants = assignee?.repository_grants ?? []
+	const author = speakerOf(
+		{
+			author_subject: task.card.created_by_subject,
+			author_actor: task.card.created_by_agent
+				? `agent:${task.card.created_by_agent}`
+				: null,
+		},
+		team,
+		me,
+		agentOf,
+	)
+	const usage = activeRuns?.find((r) => r.run.card_id === task.id)
 
 	const send = (interrupt: boolean) => {
 		const body = draft.trim()
@@ -455,35 +461,42 @@ export function TaskPage({ pathId }: Props) {
 
 	return (
 		<>
-			<div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] leading-[1.4]">
+			<div className="grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] grid-rows-[minmax(0,1fr)] leading-[1.4] lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]">
 				<section className="flex min-h-0 min-w-0 flex-col">
 					<div ref={follow.scrollRef} className="flex-1 overflow-auto">
 						<div
 							ref={follow.contentRef}
-							className="mx-auto grid w-full max-w-[820px] gap-6 px-5 pt-8 pb-6 sm:px-8"
+							className={cn(COLUMN, 'grid gap-7 pt-8 pb-8')}
 						>
 							<header className="grid gap-2">
-								<div className="flex items-start gap-3">
-									<StatusIcon
+								<Link
+									to="/tasks"
+									search={{ vue: 'liste', q: '' }}
+									className="inline-flex w-fit items-center gap-1 rounded-md text-[13px] text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+								>
+									<ArrowLeft aria-hidden="true" className="size-3.5" />
+									Tâches
+								</Link>
+								<div className="mt-1 flex items-center gap-2.5 font-mono text-xs text-muted-foreground">
+									{task.shortId}
+									<StatusPill
 										status={
 											runningCards.has(task.id)
 												? 'progress'
 												: runIconStatus(task.status, latestRun)
 										}
-										className="mt-[7px] size-[18px]"
 									/>
+								</div>
+								<div className="flex items-start gap-3">
 									<EditableTitle
 										title={task.title}
 										pending={update.isPending}
 										onSave={changeTitle}
 									/>
-									<span className="mt-1.5 shrink-0 font-mono text-[13px] text-muted-foreground">
-										{task.shortId}
-									</span>
 									<DropdownMenu>
 										<DropdownMenuTrigger
 											aria-label="Actions de la tâche"
-											className="mt-1 grid size-7 shrink-0 cursor-pointer place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+											className="mt-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-[8px] text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 										>
 											<Ellipsis aria-hidden="true" className="size-4" />
 										</DropdownMenuTrigger>
@@ -498,23 +511,6 @@ export function TaskPage({ pathId }: Props) {
 										</DropdownMenuContent>
 									</DropdownMenu>
 								</div>
-								<TaskMeta
-									task={task}
-									author={
-										speakerOf(
-											{
-												author_subject: task.card.created_by_subject,
-												author_actor: task.card.created_by_agent
-													? `agent:${task.card.created_by_agent}`
-													: null,
-											},
-											team,
-											me,
-											agentOf,
-										).name
-									}
-									subtasks={kids}
-								/>
 							</header>
 							{task.parentId ? (
 								<Banner
@@ -535,17 +531,7 @@ export function TaskPage({ pathId }: Props) {
 							<Thread>
 								{task.note ? (
 									<ThreadMessage
-										speaker={speakerOf(
-											{
-												author_subject: task.card.created_by_subject,
-												author_actor: task.card.created_by_agent
-													? `agent:${task.card.created_by_agent}`
-													: null,
-											},
-											team,
-											me,
-											agentOf,
-										)}
+										speaker={author}
 										body={task.note}
 										at={task.card.created_at}
 										attachments={task.card.attachments}
@@ -554,11 +540,7 @@ export function TaskPage({ pathId }: Props) {
 								) : null}
 								{thread.map((item) =>
 									item.type === 'run' ? (
-										<RunDetails
-											key={`run-${item.run.id}`}
-											run={item.run}
-											agent={agent}
-										/>
+										<RunDetails key={`run-${item.run.id}`} run={item.run} />
 									) : (
 										<ThreadMessage
 											key={item.comment.id}
@@ -569,12 +551,7 @@ export function TaskPage({ pathId }: Props) {
 											activity={
 												item.runs.length > 0
 													? item.runs.map((run) => (
-															<RunDetails
-																key={run.id}
-																run={run}
-																agent={agent}
-																inline
-															/>
+															<RunDetails key={run.id} run={run} inline />
 														))
 													: undefined
 											}
@@ -619,7 +596,7 @@ export function TaskPage({ pathId }: Props) {
 								/>
 							) : null}
 							{failedRun && !running && runnable ? (
-								<div className="pl-10">
+								<div className="pl-[50px]">
 									<Button
 										variant="outline"
 										size="sm"
@@ -638,10 +615,10 @@ export function TaskPage({ pathId }: Props) {
 								projectId={task.card.project?.id ?? null}
 								cardRepositories={repositories}
 							/>
-							<TaskPlanPanel cardId={task.id} agentName={agent.name} />
+							<TaskConsent cardId={task.id} />
 						</div>
 					</div>
-					<div className="relative mx-auto w-full max-w-[820px] px-5 pb-5 sm:px-8">
+					<div className={cn(COLUMN, 'relative pb-5')}>
 						{running && !follow.atBottom ? (
 							<button
 								type="button"
@@ -652,42 +629,64 @@ export function TaskPage({ pathId }: Props) {
 								Aller en bas
 							</button>
 						) : null}
-						<form
-							onSubmit={(event) => {
-								event.preventDefault()
-								send(false)
-							}}
-							{...fileGestures(files.add)}
-							className="rounded-2xl border bg-card px-4 pt-3 pb-2.5 shadow-sm focus-within:border-[color-mix(in_srgb,var(--primary)_55%,var(--border))]"
-						>
-							<DraftChips
-								drafts={files.drafts}
-								notice={files.notice}
-								onRemove={files.remove}
-							/>
-							<textarea
-								aria-label="Message"
-								placeholder={
-									task.agentId
-										? `Répondre à ${agent.name}… il reprend avec tout le fil`
-										: 'Écrire un commentaire…'
+						<Composer
+							label="Message"
+							placeholder={
+								task.agentId
+									? `Répondre à ${agent.name}… il reprend avec tout le fil`
+									: 'Écrire un commentaire…'
+							}
+							value={draft}
+							onValueChange={setDraft}
+							onSubmit={() => send(false)}
+							onKeyDown={(event) => {
+								if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
+									return
 								}
-								value={draft}
-								rows={2}
-								onChange={(event) => setDraft(event.target.value)}
-								onKeyDown={(event) => {
-									if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
-										return
-									}
-									const modified = event.metaKey || event.ctrlKey
-									if (modified || !event.shiftKey) {
-										event.preventDefault()
-										send(modified && event.shiftKey && stoppable)
-									}
-								}}
-								className="block max-h-60 min-h-12 w-full resize-none border-0 bg-transparent p-0 text-[14.5px] outline-none field-sizing-content placeholder:text-muted-foreground"
-							/>
-							<div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+								const modified = event.metaKey || event.ctrlKey
+								if (modified || !event.shiftKey) {
+									event.preventDefault()
+									send(modified && event.shiftKey && stoppable)
+								}
+							}}
+							submitLabel="Envoyer"
+							submitDisabled={files.pending}
+							submitShortcuts="Control+Enter Meta+Enter"
+							submitTitle="Envoyer (⌘ Entrée)"
+							{...fileGestures(files.add)}
+							chips={
+								<>
+									<DraftChips
+										drafts={files.drafts}
+										notice={files.notice}
+										onRemove={files.remove}
+									/>
+									{task.card.project || repositories.length > 0 ? (
+										<ComposerChips>
+											{task.card.project ? (
+												<ComposerChip
+													icon={<Folder aria-hidden="true" />}
+													label={`Projet ${task.card.project.name}`}
+												/>
+											) : null}
+											{repositories.map((name) => (
+												<ComposerChip
+													key={name}
+													icon={<GitBranch aria-hidden="true" />}
+													label={name}
+													mono
+													onRemove={() =>
+														changeRepositories(
+															repositories.filter((r) => r !== name),
+														)
+													}
+												/>
+											))}
+										</ComposerChips>
+									) : null}
+								</>
+							}
+							attach={
 								<AttachMenu
 									projects={projects.map((p) => ({
 										value: p.project.id,
@@ -705,26 +704,17 @@ export function TaskPage({ pathId }: Props) {
 									maxRepos={1 + MAX_EXTRA_REPOSITORIES}
 									onFiles={files.add}
 								/>
-								{task.card.project ? (
-									<span className="inline-flex h-6 items-center rounded-full bg-secondary px-2 text-xs text-secondary-foreground">
-										{task.card.project.name}
-									</span>
-								) : null}
-								<RepositoryBadge
-									repositories={repositories}
-									onRemove={(name) =>
-										changeRepositories(repositories.filter((r) => r !== name))
-									}
+							}
+							agent={
+								<AgentMenu
+									agents={team ?? []}
+									value={task.agentId ?? ''}
+									onChange={changeAssignee}
 								/>
-								{agent.model ? (
-									<span className="truncate">{agent.model}</span>
-								) : null}
-								<span className="ml-auto flex items-center gap-2">
-									<AgentMenu
-										agents={team ?? []}
-										value={task.agentId ?? ''}
-										onChange={changeAssignee}
-									/>
+							}
+							model={agent.model}
+							actions={
+								<>
 									{stoppable ? (
 										<StopButton cancelling={cancelling} onStop={stop} />
 									) : null}
@@ -735,26 +725,43 @@ export function TaskPage({ pathId }: Props) {
 											title="Arrêter et envoyer (⌘ ⇧ Entrée)"
 											disabled={cancelling}
 											onClick={() => send(true)}
-											className="h-8 rounded-full border px-3 text-[13px] font-medium text-foreground hover:bg-secondary disabled:opacity-60"
+											className="squircle h-[34px] rounded-[10px] border px-3 text-[13px] font-medium text-foreground hover:bg-tile disabled:opacity-60"
 										>
 											Arrêter et envoyer
 										</button>
 									) : null}
-									<button
-										type="submit"
-										aria-label="Envoyer"
-										disabled={files.pending}
-										aria-keyshortcuts="Control+Enter Meta+Enter"
-										title="Envoyer (⌘ Entrée)"
-										className="grid size-8 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-									>
-										<ArrowUp aria-hidden="true" className="size-4" />
-									</button>
-								</span>
-							</div>
-						</form>
+								</>
+							}
+						/>
 					</div>
 				</section>
+				<div className="hidden min-h-0 overflow-auto border-l px-7 py-8 lg:block">
+					<TaskDetails
+						task={task}
+						agent={task.agentId ? agent : null}
+						author={author.name}
+						parentShortId={parent?.shortId ?? null}
+						subtasks={kids}
+						startedAt={latestRun?.started_at ?? null}
+						usage={
+							usage
+								? {
+										tokens: usage.input_tokens + usage.output_tokens,
+										costMicros: usage.cost_micros,
+									}
+								: null
+						}
+						grants={
+							assignee
+								? {
+										repositories: assignee.repository_grants.length,
+										connectors: assignee.connector_grants.length,
+									}
+								: null
+						}
+						pendingDecisions={consents.length}
+					/>
+				</div>
 			</div>
 			<ConfirmDialog
 				open={confirmDelete}

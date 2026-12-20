@@ -178,6 +178,76 @@ describe('AuditPage', () => {
 		expect(last?.url.searchParams.get('cursor')).toBe('cursor-2')
 	})
 
+	it('shows the decision and the cost, and opens a row on its facts', async () => {
+		const user = userEvent.setup()
+		await open('activite', {
+			...BASE,
+			'GET /api/v1/audit/events': {
+				items: [
+					event('e1', {
+						type: 'approval.decided',
+						summary: 'a refusé la poussée sur main',
+						severity: 'critical',
+						payload: {
+							status: 'rejected',
+							reason: 'Écriture hors fix/* interdite',
+						},
+					}),
+					event('e2', {
+						type: 'run.step_finished',
+						summary: 'a terminé une étape',
+						severity: 'success',
+						payload: { cost_micros: 80_000, initiated_by: 'nathael' },
+						card_id: 'c0ffee00-0000-4000-8000-000000000001',
+					}),
+				],
+				next_cursor: null,
+			},
+		})
+		const journal = await screen.findByRole('list', { name: 'Journal' })
+		const refused = within(journal).getByText('a refusé la poussée sur main')
+		const row = refused.closest('li') as HTMLElement
+		expect(within(row).getByText('Refusé')).toBeTruthy()
+		expect(within(row).getByText('Critique')).toBeTruthy()
+		expect(within(row).getByText('approval.decided')).toBeTruthy()
+		const step = within(journal).getByText('a terminé une étape')
+		const stepRow = step.closest('li') as HTMLElement
+		expect(
+			within(stepRow).getByText(/run\.step_finished → tâche c0ffee00/),
+		).toBeTruthy()
+		expect(plain(within(stepRow).getByText(/\$/).textContent ?? '')).toMatch(
+			/0,08/,
+		)
+		const details = step.closest('details') as HTMLDetailsElement
+		expect(details.open).toBe(false)
+		await user.click(step)
+		expect(details.open).toBe(true)
+		expect(within(details).getByText(`agent:${AGENT_ID}`)).toBeTruthy()
+		expect(within(details).getByText('user:nathael (act)')).toBeTruthy()
+		expect(
+			within(details)
+				.getByRole('link', { name: 'Voir la tâche' })
+				.getAttribute('href'),
+		).toBe('/tasks/c0ffee00-0000-4000-8000-000000000001')
+		expect(within(row).getByText('Écriture hors fix/* interdite')).toBeTruthy()
+	})
+
+	it('filters the journal by agent', async () => {
+		const fetchMock = await open('activite')
+		await screen.findByText('a lu la tâche NAT-679')
+		await pickOption(
+			screen.getByRole('combobox', { name: 'Filtrer le journal par agent' }),
+			AGENT_ID,
+		)
+		await waitFor(() =>
+			expect(
+				calls(fetchMock, '/api/v1/audit/events')
+					.at(-1)
+					?.url.searchParams.get('agent_id'),
+			).toBe(AGENT_ID),
+		)
+	})
+
 	it('shows an empty journal', async () => {
 		await open('activite', {
 			...BASE,

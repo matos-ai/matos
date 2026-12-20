@@ -73,6 +73,10 @@ describe('breadcrumbs', () => {
 		])
 		expect(breadcrumbs('/routines/nouvelle')[1]?.label).toBe('Nouvelle routine')
 		expect(breadcrumbs('/sources/nouvelle')[1]?.label).toBe('Nouvelle source')
+		expect(breadcrumbs('/tasks/nouvelle')).toEqual([
+			{ label: 'Tâches', to: '/tasks' },
+			{ label: 'Nouvelle tâche' },
+		])
 	})
 
 	it('keeps an unknown id as written', () => {

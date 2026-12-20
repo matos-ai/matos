@@ -2,13 +2,14 @@ import { ProviderKeysManager } from '#/domain/providers/feature/provider-keys-ma
 import { useMyProviderKeys } from '#/domain/providers/hooks/use-providers'
 
 const COPY = {
-	title: 'Fournisseurs LLM',
+	title: 'Mes clés LLM',
 	description:
-		"Vos propres clés : les agents que vous lancez s'exécutent avec votre fournisseur",
+		"Tes propres clés : les agents que tu lances s'exécutent avec ton fournisseur.",
+	sectionDescription: 'Où tournent les agents que tu lances.',
 	loadError: 'Impossible de charger vos fournisseurs.',
 	emptyTitle: 'Aucun fournisseur connecté',
 	emptyDescription:
-		"Les agents que vous lancez s'exécutent avec votre propre fournisseur LLM. Connectez-en un ci-dessous pour pouvoir les exécuter.",
+		'Les agents que tu lances tournent avec ton propre fournisseur LLM. Ajoute une clé pour pouvoir les exécuter.',
 }
 
 export function ProvidersPage() {

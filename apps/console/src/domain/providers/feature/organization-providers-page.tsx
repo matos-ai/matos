@@ -1,15 +1,16 @@
 import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
+import { ModelRolesSection } from '#/domain/providers/feature/model-roles-section'
 import { ProviderKeysManager } from '#/domain/providers/feature/provider-keys-manager'
 import { useOrgProviderKeys } from '#/domain/providers/hooks/use-providers'
 
 const COPY = {
-	title: "Fournisseurs de l'organisation",
-	description:
-		"Clés partagées : les agents de l'organisation les utilisent dans l'ordre de priorité ou à tour de rôle",
+	title: 'Modèles',
+	description: "Un modèle par rôle d'agent, chez le fournisseur de ton choix.",
+	sectionDescription: 'Où tournent les modèles.',
 	loadError: "Impossible de charger les fournisseurs de l'organisation.",
 	emptyTitle: 'Aucune clé pour l’organisation',
 	emptyDescription:
-		'Ajoutez une clé ci-dessous : les membres sans clé personnelle exécuteront leurs agents avec elle.',
+		'Ajoute une clé : les membres sans clé personnelle exécuteront leurs agents avec elle.',
 }
 
 export function OrganizationProvidersPage() {
@@ -19,6 +20,7 @@ export function OrganizationProvidersPage() {
 		<ProviderKeysManager
 			api={api}
 			copy={COPY}
+			lead={<ModelRolesSection canManage={admin} />}
 			canManage={admin}
 			deleteWarning="La clé sera effacée pour toute l'organisation. Si c'est la dernière de ce fournisseur, les agents sans clé personnelle ne pourront plus s'exécuter avec lui."
 		/>

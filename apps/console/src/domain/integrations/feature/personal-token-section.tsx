@@ -207,7 +207,7 @@ export function PersonalTokenSection({ token, onNotice }: Props) {
 					href={TOKEN_URL}
 					target="_blank"
 					rel="noreferrer"
-					className="inline-flex items-center gap-1 text-primary"
+					className="inline-flex items-center gap-1 text-link"
 				>
 					Créer un jeton
 					<ExternalLink aria-hidden="true" className="size-3.5" />

@@ -3,13 +3,13 @@ import {
 	Box,
 	ChartColumn,
 	CircleCheck,
+	Cpu,
 	Folder,
 	GitBranch,
 	HardHat,
 	History,
 	House,
 	Inbox,
-	KeyRound,
 	Plug,
 	Radio,
 	Repeat,
@@ -59,7 +59,7 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
 		],
 	},
 	{
-		label: 'Travail',
+		label: 'Travailler',
 		items: [
 			{ to: '/tasks', label: 'Tâches', icon: CircleCheck },
 			{ to: '/projects', label: 'Projets', icon: Folder },
@@ -69,22 +69,35 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
 		],
 	},
 	{
-		label: 'Organisation',
+		label: 'Équipe',
 		items: [
 			{ to: '/agents', label: 'Agents', icon: Users },
 			{ to: '/skills', label: 'Compétences', icon: Sparkles },
-			{ to: '/sources', label: 'Sources', icon: Radio },
-			{ to: '/connectors/{-$tab}', label: 'Connecteurs', icon: Plug },
-			{ to: '/settings/integrations/github', label: 'GitHub', icon: GitBranch },
-			{ to: '/approvals', label: 'Approbations', icon: Shield },
-			{ to: '/audit/{-$tab}', label: 'Audit', icon: History },
-			{ to: '/metrics/{-$tab}', label: 'Métriques', icon: ChartColumn },
-			{ to: '/settings/providers', label: 'Clés LLM', icon: KeyRound },
-			{ to: '/settings/organization', label: 'Réglages', icon: Settings },
+			{ to: '/settings/providers', label: 'Modèles', icon: Cpu },
 		],
 	},
 	{
-		label: 'Mon compte',
-		items: [{ to: '/providers', label: 'Fournisseurs LLM', icon: KeyRound }],
+		label: 'Contexte',
+		items: [
+			{ to: '/sources', label: 'Sources', icon: Radio },
+			{ to: '/connectors/{-$tab}', label: 'Connecteurs', icon: Plug },
+			{ to: '/settings/integrations/github', label: 'GitHub', icon: GitBranch },
+		],
+	},
+	{
+		label: 'Contrôler',
+		items: [
+			{ to: '/approvals', label: 'Approbations', icon: Shield },
+			{ to: '/audit/{-$tab}', label: 'Audit', icon: History },
+			{ to: '/metrics/{-$tab}', label: 'Métriques', icon: ChartColumn },
+			{ to: '/settings/organization', label: 'Réglages', icon: Settings },
+		],
 	},
 ]
+
+/** Compteurs ambres : un humain doit agir (Amber Rule). */
+export const ATTENTION_DESTINATIONS: ReadonlySet<NavItem['to']> = new Set([
+	'/tasks',
+	'/inbox/{-$tab}',
+	'/approvals',
+])

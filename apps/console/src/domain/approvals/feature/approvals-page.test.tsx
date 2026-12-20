@@ -10,6 +10,8 @@ import { DEV, TEAM } from '#/test-utils/team-agents'
 
 const EXTRA = ['/tasks', '/tasks/$taskId']
 const CARD = 'C0FFEE00-0000-4000-8000-000000000001'
+const hoursAgo = (hours: number) =>
+	new Date(Date.now() - hours * 3_600_000).toISOString()
 
 const SEND = approval('ap-1', {
 	title: 'Envoyer le devis',
@@ -61,8 +63,11 @@ describe('ApprovalsPage', () => {
 		expect(within(card).getByLabelText('Arguments').textContent).toContain(
 			'"subject": "Devis"',
 		)
-		expect(within(card).getByText(/demandée par Dev/)).toBeTruthy()
-		const link = within(card).getByRole('link', { name: /Tâche c0ffee00/i })
+		expect(within(card).getByText(/Dev demande/)).toBeTruthy()
+		expect(within(card).getByText(/Tâche C0FFEE00/)).toBeTruthy()
+		const link = within(card).getByRole('link', {
+			name: 'Voir la tâche : Envoyer le devis',
+		})
 		expect(link.getAttribute('href')).toBe(`/tasks/${CARD.toLowerCase()}`)
 		expect(screen.queryByText(/démonstration/i)).toBeNull()
 	})
@@ -114,25 +119,51 @@ describe('ApprovalsPage', () => {
 		).toBeTruthy()
 	})
 
-	it('switches status tab and queries the API with it', async () => {
-		const user = userEvent.setup()
-		const fetchMock = await open()
-		await screen.findByRole('article')
-		await user.click(screen.getByRole('button', { name: 'Refusées' }))
-		await waitFor(() =>
-			expect(
-				calls(fetchMock, 'GET').some(
-					(c) =>
-						c.url.pathname === '/api/v1/approvals' &&
-						c.url.searchParams.get('status') === 'rejected',
-				),
-			).toBe(true),
-		)
+	it('lists the decisions of the last 7 days from the unfiltered list', async () => {
+		const fetchMock = await open({
+			'GET /api/v1/approvals': {
+				items: [
+					SEND,
+					approval('ap-2', {
+						title: 'Écrire dans le Drive',
+						status: 'approved',
+						decided_by: 'Camille',
+						decided_at: hoursAgo(3),
+					}),
+					approval('ap-3', {
+						title: 'Vieille décision',
+						status: 'rejected',
+						decided_by: 'Camille',
+						decided_at: hoursAgo(24 * 10),
+					}),
+				],
+				pending: 1,
+			},
+		})
+		const list = await screen.findByRole('list', {
+			name: 'Approbations décidées',
+		})
+		expect(within(list).getByText('Écrire dans le Drive')).toBeTruthy()
+		expect(within(list).getByText('Approuvée')).toBeTruthy()
+		expect(within(list).queryByText('Vieille décision')).toBeNull()
+		expect(within(list).queryByText('Envoyer le devis')).toBeNull()
 		expect(
-			screen
-				.getByRole('button', { name: 'Refusées' })
-				.getAttribute('aria-pressed'),
-		).toBe('true')
+			calls(fetchMock, 'GET').some(
+				(c) =>
+					c.url.pathname === '/api/v1/approvals' &&
+					!c.url.searchParams.has('status'),
+			),
+		).toBe(true)
+		expect(
+			screen.getAllByRole('article').map((a) => a.getAttribute('aria-label')),
+		).toEqual(['Envoyer le devis'])
+	})
+
+	it('says when nothing was decided lately', async () => {
+		await open()
+		expect(
+			await screen.findByText('Aucune décision ces 7 derniers jours'),
+		).toBeTruthy()
 	})
 
 	it('approves with a note and links the resumed run to its task', async () => {
@@ -222,7 +253,8 @@ describe('ApprovalsPage', () => {
 		)
 	})
 
-	it('shows the decision of a decided approval', async () => {
+	it('shows the decision of a decided approval when its row opens', async () => {
+		const user = userEvent.setup()
 		await open({
 			'GET /api/v1/approvals': {
 				items: [
@@ -232,20 +264,31 @@ describe('ApprovalsPage', () => {
 						detail: { path: 'compta/' },
 						status: 'rejected',
 						decided_by: 'Baptiste',
-						decided_at: '2026-11-18T10:00:00Z',
+						decided_at: hoursAgo(2),
 						decision_note: 'Pas maintenant',
 					}),
 				],
 				pending: 0,
 			},
 		})
-		const card = await screen.findByRole('article')
-		expect(within(card).getByText(/Refusée par Baptiste/)).toBeTruthy()
-		expect(within(card).getByText('« Pas maintenant »')).toBeTruthy()
-		expect(within(card).getByLabelText('Détail').textContent).toContain(
+		const list = await screen.findByRole('list', {
+			name: 'Approbations décidées',
+		})
+		const row = within(list).getByText('Écrire dans le Drive')
+		const details = row.closest('details') as HTMLDetailsElement
+		expect(details.open).toBe(false)
+		await user.click(row)
+		expect(details.open).toBe(true)
+		expect(within(details).getByText(/Refusée par Baptiste/)).toBeTruthy()
+		expect(within(details).getByText('« Pas maintenant »')).toBeTruthy()
+		expect(within(details).getByLabelText('Détail').textContent).toContain(
 			'compta/',
 		)
-		expect(within(card).queryByRole('button')).toBeNull()
+		expect(
+			within(details).queryByRole('button', { name: /Approuver/ }),
+		).toBeNull()
+		expect(screen.queryByRole('article')).toBeNull()
+		expect(screen.getByText('Aucune approbation en attente')).toBeTruthy()
 	})
 })
 
@@ -278,36 +321,54 @@ describe('ApprovalsPage effect and expiry', () => {
 			},
 		})
 		const resume = await screen.findByRole('article', { name: 'Relancer' })
-		expect(within(resume).getByText(/Approuver relancera le run/)).toBeTruthy()
+		expect(within(resume).getByText(/le run reprend/)).toBeTruthy()
+		expect(within(resume).getByText(/Si tu approuves/)).toBeTruthy()
 		expect(within(resume).getByText(/Expire le/)).toBeTruthy()
 		expect(
 			within(screen.getByRole('article', { name: 'Plan' })).getByText(
-				/Approuver appliquera le plan/,
+				/applique le plan sur une branche/,
 			),
 		).toBeTruthy()
 		expect(
 			within(screen.getByRole('article', { name: 'Note' })).getByText(
-				/Approuver sera seulement enregistré/,
+				/la décision est seulement enregistrée/,
 			),
 		).toBeTruthy()
 	})
 
-	it('shows an expired approval without decision buttons', async () => {
+	it('counts down the expiry of a pending request', async () => {
 		await open({
 			'GET /api/v1/approvals': {
 				items: [
 					approval('ap-1', {
-						title: 'Trop tard',
-						expires_at: '2020-01-01T00:00:00Z',
+						title: 'Bientôt',
+						expires_at: new Date(Date.now() + 47 * 60_000).toISOString(),
 					}),
 				],
 				pending: 1,
 			},
 		})
-		const card = await screen.findByRole('article', { name: 'Trop tard' })
-		expect(within(card).getAllByText(/Expirée/).length).toBeGreaterThan(0)
-		expect(within(card).queryByRole('button')).toBeNull()
-		expect(within(card).queryByText(/Expire le/)).toBeNull()
+		const card = await screen.findByRole('article', { name: 'Bientôt' })
+		expect(within(card).getByText(/Expire dans (46|47) min/)).toBeTruthy()
+	})
+
+	it('moves a lapsed request to the decisions, without decision buttons', async () => {
+		await open({
+			'GET /api/v1/approvals': {
+				items: [
+					approval('ap-1', { title: 'Trop tard', expires_at: hoursAgo(1) }),
+				],
+				pending: 1,
+			},
+		})
+		const list = await screen.findByRole('list', {
+			name: 'Approbations décidées',
+		})
+		expect(within(list).getByText('Trop tard')).toBeTruthy()
+		expect(within(list).getByText('Expirée')).toBeTruthy()
+		expect(within(list).getByText('Personne')).toBeTruthy()
+		expect(screen.queryByRole('article')).toBeNull()
+		expect(screen.queryByRole('button', { name: /Approuver/ })).toBeNull()
 	})
 
 	it('explains a 409 on decide', async () => {

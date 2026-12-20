@@ -45,7 +45,7 @@ export function OverviewPanel({
 					key="agent"
 					to="/agents/$agentId/{-$tab}"
 					params={{ agentId: source.default_agent_id }}
-					className="text-primary"
+					className="text-link"
 				>
 					{agentName ?? 'Agent inconnu'}
 				</Link>

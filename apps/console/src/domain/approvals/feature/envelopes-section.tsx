@@ -1,6 +1,6 @@
-import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
 import { InlineAlert } from '#/components/layout/inline-alert'
+import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import {
@@ -14,8 +14,8 @@ import {
 	type Envelope,
 	formatWhen,
 } from '#/domain/approvals/model'
-import { Panel, PanelEmpty, Row, Rows, RowTitle } from '#/domain/audit/ui/rows'
-import { Sev } from '#/domain/audit/ui/sev'
+import { Pill } from '#/domain/audit/ui/pill'
+import { EmptyNote } from '#/domain/audit/ui/rows'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
 import { shortName } from '#/lib/agent-name'
 
@@ -38,26 +38,23 @@ export function EnvelopesSection({ notice }: Props) {
 	}
 
 	return (
-		<section aria-labelledby="envelopes-title" className="mt-8">
-			<div className="mb-2 flex flex-wrap items-center gap-2">
-				<div className="min-w-0 flex-1">
-					<h2 id="envelopes-title" className="m-0 text-[14px] font-semibold">
-						Pré-approbations
-					</h2>
-					<p className="m-0 text-xs text-muted-foreground">
-						Appels d'outils autorisés d'avance, dans la limite d'un nombre
-						d'appels et d'une durée
-					</p>
-				</div>
-				<label className="flex items-center gap-1.5 text-xs text-muted-foreground">
-					<input
-						type="checkbox"
-						checked={inactive}
-						onChange={(event) => setInactive(event.target.checked)}
-					/>
-					Afficher les inactives
-				</label>
-			</div>
+		<section aria-labelledby="envelopes-title">
+			<SectionTitle
+				id="envelopes-title"
+				title="Pré-approbations"
+				description="Appels d'outils autorisés d'avance, dans une limite d'appels et de durée."
+				actions={
+					<label className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+						<input
+							type="checkbox"
+							checked={inactive}
+							onChange={(event) => setInactive(event.target.checked)}
+							className="size-4 accent-primary"
+						/>
+						Afficher les inactives
+					</label>
+				}
+			/>
 			{notice ? (
 				<InlineAlert tone="info" className="mb-2">
 					{notice}
@@ -80,54 +77,61 @@ export function EnvelopesSection({ notice }: Props) {
 					</div>
 				</div>
 			) : query.isPending ? (
-				<output className="m-0 text-muted-foreground">
+				<output className="block py-5 text-[14px] text-muted-foreground">
 					Chargement des pré-approbations…
 				</output>
 			) : items.length === 0 ? (
-				<Panel>
-					<PanelEmpty
-						icon={ShieldCheck}
-						title={
-							inactive
-								? 'Aucune pré-approbation'
-								: 'Aucune pré-approbation active'
-						}
-					>
-						Depuis une demande d'appel d'outil, « Approuver et autoriser les
-						prochains appels » en crée une.
-					</PanelEmpty>
-				</Panel>
+				<EmptyNote
+					title={
+						inactive
+							? 'Aucune pré-approbation'
+							: 'Aucune pré-approbation active'
+					}
+				>
+					Depuis une demande d'appel d'outil, « Approuver et autoriser les
+					prochains appels » en crée une.
+				</EmptyNote>
 			) : (
-				<Panel>
-					<Rows>
-						{items.map((envelope) => (
-							<Row
-								key={envelope.id}
-								aria-label={`Pré-approbation ${envelope.id}`}
+				<ul className="m-0 list-none border-t p-0">
+					{items.map((envelope) => (
+						<li
+							key={envelope.id}
+							aria-label={`Pré-approbation ${envelope.id}`}
+							className="flex flex-wrap items-center gap-x-3.5 gap-y-1.5 border-b px-1 py-3"
+						>
+							<Pill
+								tone={ENVELOPE_STATUS_TONE[envelope.status]}
+								className="w-[76px]"
 							>
-								<RowTitle
-									title={`${agentName(envelope.agent_id)} · ${envelope.tools.join(', ')}`}
-									sub={`${envelope.used_calls}/${envelope.max_calls} appels · expire le ${formatWhen(envelope.expires_at)}`}
-								/>
-								<Sev tone={ENVELOPE_STATUS_TONE[envelope.status]}>
-									{ENVELOPE_STATUS_LABEL[envelope.status]}
-								</Sev>
-								{envelope.status === 'active' ? (
-									<Button
-										type="button"
-										size="sm"
-										variant="outline"
-										disabled={revoke.isPending}
-										aria-label={`Révoquer la pré-approbation de ${agentName(envelope.agent_id)} : ${envelope.tools.join(', ')}`}
-										onClick={() => setTarget(envelope)}
-									>
-										Révoquer
-									</Button>
-								) : null}
-							</Row>
-						))}
-					</Rows>
-				</Panel>
+								{ENVELOPE_STATUS_LABEL[envelope.status]}
+							</Pill>
+							<span className="min-w-0 flex-[1_1_320px]">
+								<span className="block text-[14px]">
+									{agentName(envelope.agent_id)} ·{' '}
+									<span className="font-mono text-[13px]">
+										{envelope.tools.join(', ')}
+									</span>
+								</span>
+								<span className="block text-[12.5px] text-muted-foreground">
+									{envelope.used_calls}/{envelope.max_calls} appels · expire le{' '}
+									{formatWhen(envelope.expires_at)}
+								</span>
+							</span>
+							{envelope.status === 'active' ? (
+								<Button
+									type="button"
+									size="sm"
+									variant="outline"
+									disabled={revoke.isPending}
+									aria-label={`Révoquer la pré-approbation de ${agentName(envelope.agent_id)} : ${envelope.tools.join(', ')}`}
+									onClick={() => setTarget(envelope)}
+								>
+									Révoquer
+								</Button>
+							) : null}
+						</li>
+					))}
+				</ul>
 			)}
 			<ConfirmDialog
 				open={target !== null}

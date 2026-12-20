@@ -8,6 +8,33 @@ import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
 import { keyResponse } from '#/test-utils/harnesses'
 
+const ASSIGNMENTS: Schemas.ModelAssignmentsResponse = {
+	assignments: {
+		extractor: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+		judge: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+		writer: { provider: 'anthropic', model: 'claude-sonnet-5-5' },
+		embeddings: { provider: 'openai_compatible', model: 'bge-m3' },
+		executor: 'claude-sonnet-5-5',
+	},
+}
+
+const CATALOG: Schemas.ModelCatalogResponse = {
+	errors: [],
+	models: ['claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5'].map(
+		(id) => ({
+			id,
+			provider: 'anthropic' as const,
+			display_name: id,
+			capabilities: {
+				chat: true,
+				embeddings: false,
+				ocr: false,
+				transcription: false,
+			},
+		}),
+	),
+}
+
 const ORG: Schemas.ProviderListResponse = {
 	providers: [
 		{
@@ -85,7 +112,9 @@ describe('OrganizationProvidersPage', () => {
 			},
 		})
 		await user.click(
-			await screen.findByRole('button', { name: 'Ajouter une clé' }),
+			within(
+				await screen.findByRole('article', { name: 'Anthropic' }),
+			).getByRole('button', { name: 'Ajouter une clé' }),
 		)
 		expect(screen.queryByLabelText('Modèle par défaut')).toBeNull()
 		await user.type(screen.getByLabelText('Clé API'), 'sk-org')
@@ -144,5 +173,108 @@ describe('OrganizationProvidersPage', () => {
 		expect(screen.queryByRole('button', { name: 'Ajouter une clé' })).toBeNull()
 		expect(screen.queryByRole('switch')).toBeNull()
 		expect(screen.queryByLabelText('Stratégie Anthropic')).toBeNull()
+	})
+
+	it('shows the roles read-only for a member', async () => {
+		await open(
+			{
+				'GET /api/v1/providers': ORG,
+				'GET /api/v1/model-assignments': ASSIGNMENTS,
+			},
+			false,
+		)
+		expect(await screen.findByRole('heading', { name: 'Modèles' })).toBeTruthy()
+		const roles = screen.getByRole('region', { name: 'Rôles' })
+		expect(await within(roles).findAllByText('claude-sonnet-5-5')).toHaveLength(
+			2,
+		)
+		expect(within(roles).getByText('bge-m3')).toBeTruthy()
+		expect(within(roles).getByText('Local')).toBeTruthy()
+		expect(within(roles).getAllByText('Comme le Rédacteur')).toHaveLength(2)
+		expect(within(roles).queryByRole('combobox')).toBeNull()
+		expect(within(roles).getByText(/Seuls les admins/)).toBeTruthy()
+	})
+
+	it('lets an admin change the model of a role and saves every role', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			'GET /api/v1/providers': ORG,
+			'GET /api/v1/model-assignments': ASSIGNMENTS,
+			'GET /api/v1/models': CATALOG,
+			'PUT /api/v1/model-assignments': ASSIGNMENTS,
+		})
+		const writer = await screen.findByRole('combobox', {
+			name: 'Changer le modèle du rôle Rédacteur',
+		})
+		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
+		await user.selectOptions(writer, 'anthropic|claude-opus-5-5')
+		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+		expect(
+			await screen.findByText('Modèles des rôles enregistrés'),
+		).toBeTruthy()
+		expect(calls(fetchMock, 'PUT')).toEqual([
+			{
+				path: '/api/v1/model-assignments',
+				body: {
+					extractor: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+					judge: { provider: 'anthropic', model: 'claude-haiku-5-5' },
+					writer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+					embeddings: { provider: 'openai_compatible', model: 'bge-m3' },
+					captain: null,
+					integrator: null,
+					reader: null,
+					transcriber: null,
+					executor: 'claude-sonnet-5-5',
+				},
+			},
+		])
+	})
+
+	it('shows a refused save and lets the admin cancel', async () => {
+		const user = userEvent.setup()
+		await open({
+			'GET /api/v1/providers': ORG,
+			'GET /api/v1/model-assignments': ASSIGNMENTS,
+			'GET /api/v1/models': CATALOG,
+			'PUT /api/v1/model-assignments': {
+				status: 422,
+				body: { code: 'invalid', message: 'bad', status: 422 },
+			},
+		})
+		const writer = (await screen.findByRole('combobox', {
+			name: 'Changer le modèle du rôle Rédacteur',
+		})) as HTMLSelectElement
+		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
+		await user.selectOptions(writer, 'anthropic|claude-opus-5-5')
+		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+		expect(await screen.findByText(/Choix refusé/)).toBeTruthy()
+		await user.click(screen.getByRole('button', { name: 'Annuler' }))
+		expect(writer.value).toBe('anthropic|claude-sonnet-5-5')
+		expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull()
+	})
+
+	it('says when the roles cannot be loaded', async () => {
+		await open({
+			'GET /api/v1/providers': ORG,
+			'GET /api/v1/model-assignments': {
+				status: 500,
+				body: { code: 'boom', message: 'boom', status: 500 },
+			},
+		})
+		expect(
+			await screen.findByText('Impossible de charger les modèles des rôles.'),
+		).toBeTruthy()
+	})
+
+	it('opens the key dialog of a provider from the add menu', async () => {
+		const user = userEvent.setup()
+		await open({ 'GET /api/v1/providers': ORG })
+		await user.click(
+			await screen.findByRole('button', { name: /Ajouter un fournisseur/ }),
+		)
+		await user.click(await screen.findByRole('menuitem', { name: 'Mistral' }))
+		expect(
+			await screen.findByRole('heading', { name: 'Ajouter une clé Mistral' }),
+		).toBeTruthy()
 	})
 })

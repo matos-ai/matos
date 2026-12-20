@@ -4,10 +4,10 @@ import { InlineAlert } from '#/components/layout/inline-alert'
 import { Notice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
+import { SectionTitle } from '#/components/layout/section-title'
 import { TabNav } from '#/components/layout/tab-nav'
 import { Button } from '#/components/ui/button'
-import { PanelEmpty } from '#/domain/audit/ui/rows'
-import { CONNECTOR_TABS } from '#/domain/connectors/tabs'
+import { CONNECTOR_TABS, type ConnectorTab } from '#/domain/connectors/tabs'
 import {
 	ConnectorCard,
 	type ToolsState,
@@ -15,6 +15,8 @@ import {
 
 interface Props {
 	connectors: ReadonlyArray<Schemas.McpConnectorResponse>
+	tab: ConnectorTab
+	counts: Readonly<Record<ConnectorTab, number | undefined>>
 	loading: boolean
 	error: boolean
 	notice: string | null
@@ -31,6 +33,8 @@ interface Props {
 
 export function ConnectorsView({
 	connectors,
+	tab,
+	counts,
 	loading,
 	error,
 	notice,
@@ -48,9 +52,9 @@ export function ConnectorsView({
 		<Page>
 			<PageHeader
 				title="Connecteurs"
-				description="Serveurs MCP branchés avec ton compte (OAuth2), puis ouverts aux agents"
+				description="Des serveurs MCP qui donnent des outils à tes agents. Chaque appel passe par la politique d'accès."
 				actions={
-					<Button onClick={onAdd}>
+					<Button size="lg" onClick={onAdd}>
 						<Plus aria-hidden="true" />
 						Ajouter un connecteur
 					</Button>
@@ -63,9 +67,15 @@ export function ConnectorsView({
 			) : null}
 			<Notice message={notice} className="mb-3" />
 			<TabNav
+				variant="segmented"
+				className="mb-6"
 				label="Connecteurs"
 				tabs={CONNECTOR_TABS.map((t) => ({
-					label: t.label,
+					label:
+						counts[t.slug] === undefined
+							? t.label
+							: `${t.label} · ${counts[t.slug]}`,
+					current: t.slug === tab,
 					link: { to: '/connectors/{-$tab}', params: { tab: t.slug } },
 				}))}
 			/>
@@ -81,13 +91,21 @@ export function ConnectorsView({
 					</div>
 				</div>
 			) : loading ? (
-				<output className="m-0 text-muted-foreground">
+				<output className="m-0 text-[14px] text-muted-foreground">
 					Chargement des connecteurs…
 				</output>
 			) : connectors.length === 0 ? (
-				<PanelEmpty title="Aucun connecteur" />
+				<SectionTitle
+					headingLevel="h2"
+					title="Aucun connecteur"
+					description={
+						tab === 'archives'
+							? 'Les connecteurs archivés apparaîtront ici.'
+							: 'Ajoute un serveur MCP pour donner des outils à tes agents.'
+					}
+				/>
 			) : (
-				<div className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
+				<div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3.5">
 					{connectors.map((c) => (
 						<ConnectorCard
 							key={c.id}

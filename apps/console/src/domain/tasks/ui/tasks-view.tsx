@@ -1,11 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import { Plus } from 'lucide-react'
-import { useRunningCardIds } from '#/domain/tasks/hooks/use-running-cards'
+import { PixelCrab } from '#/components/brand/pixel-crab'
+import { Button } from '#/components/ui/button'
 import type { Task, TaskStatus } from '#/domain/tasks/model'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import type { TaskGroup } from '#/domain/tasks/task-list'
-import { AgentChip } from '#/domain/tasks/ui/agent-chip'
 import { StatusIcon } from '#/domain/tasks/ui/status-icon'
+import { cn } from '#/lib/utils'
 
 export interface AgentView {
 	name: string
@@ -14,13 +14,26 @@ export interface AgentView {
 	model: string
 }
 
-interface Props {
-	groups: TaskGroup[]
-	agentOf: (agentId: string | null) => AgentView
-	onAdd?: () => void
+export type Decision = 'accept' | 'reject'
+
+/** Au-delà, une section n'affiche que ses premières lignes et un bouton « N autres ». */
+export const GROUP_PREVIEW = 5
+
+const DOT: Record<TaskStatus, string> = {
+	backlog: 'bg-signal-attention',
+	progress: 'bg-primary',
+	todo: 'bg-faint',
+	done: 'bg-signal-success',
+	cancelled: 'bg-faint',
 }
 
-const TAG = 'font-mono text-[11px] font-medium whitespace-nowrap text-faint'
+const HINT: Partial<Record<TaskStatus, string>> = {
+	backlog: 'Proposées par les agents, rien ne bouge sans toi.',
+}
+
+const ROW_BUTTON = 'squircle h-8 rounded-[8px] px-3'
+
+const shortAge = (age: string) => age.replace('il y a ', '')
 
 /** Une tâche confiée à un agent qui ne tourne plus est terminée. */
 function rowStatus(task: Task, running: boolean): TaskStatus {
@@ -29,110 +42,249 @@ function rowStatus(task: Task, running: boolean): TaskStatus {
 	return task.status
 }
 
-function TaskRow({ task, agent }: { task: Task; agent: AgentView }) {
-	const running = useRunningCardIds().has(task.id)
+function GroupHeading({
+	group,
+	withHint = false,
+	className,
+}: {
+	group: TaskGroup
+	withHint?: boolean
+	className?: string
+}) {
+	const hint = withHint && group.status ? HINT[group.status] : undefined
 	return (
-		<Link
-			to="/tasks/$taskId"
-			params={{ taskId: taskPathId(task.id) }}
-			className="flex min-h-9 w-full min-w-0 items-center gap-2.5 border-t px-3 py-1.5 first:border-t-0 hover:bg-secondary"
+		<h2
+			className={cn(
+				'm-0 flex flex-wrap items-baseline gap-x-2 font-semibold',
+				className,
+			)}
 		>
-			<StatusIcon status={rowStatus(task, running)} />
-			<span className={TAG}>{task.shortId}</span>
-			<span className="min-w-0 flex-1">
-				<b className="block truncate font-medium leading-[19px]">
+			{group.status ? (
+				<span
+					aria-hidden="true"
+					className={cn(
+						'size-2 shrink-0 self-center rounded-full',
+						DOT[group.status],
+					)}
+				/>
+			) : null}
+			{group.label}
+			<span className="font-normal text-muted-foreground tabular-nums">
+				{group.tasks.length}
+			</span>
+			{hint ? (
+				<span className="ml-1 text-[13px] font-normal text-muted-foreground">
+					{hint}
+				</span>
+			) : null}
+		</h2>
+	)
+}
+
+function AgentLabel({
+	task,
+	agent,
+	className,
+}: {
+	task: Task
+	agent: AgentView
+	className?: string
+}) {
+	return (
+		<span className={cn('flex min-w-0 items-center gap-1.5', className)}>
+			{task.agentId ? <PixelCrab hue={agent.hue} /> : null}
+			<span
+				className={cn('truncate', !task.agentId && 'text-muted-foreground')}
+			>
+				{agent.name}
+			</span>
+		</span>
+	)
+}
+
+interface RowProps {
+	task: Task
+	agent: AgentView
+	running: boolean
+	showStatus: boolean
+	decide: boolean
+	deciding: boolean
+	onDecide: (task: Task, decision: Decision) => void
+}
+
+function TaskRow({
+	task,
+	agent,
+	running,
+	showStatus,
+	decide,
+	deciding,
+	onDecide,
+}: RowProps) {
+	return (
+		<li className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-1 py-[13px] hover:bg-tile/60">
+			{showStatus ? <StatusIcon status={rowStatus(task, running)} /> : null}
+			<span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
+				{task.shortId}
+			</span>
+			<Link
+				to="/tasks/$taskId"
+				params={{ taskId: taskPathId(task.id) }}
+				className="min-w-0 flex-[1_1_360px] text-foreground outline-none after:absolute after:inset-0 after:rounded-[8px] focus-visible:after:outline-2 focus-visible:after:outline-ring"
+			>
+				<span className="block truncate text-[14.5px] font-medium">
 					{task.title}
-				</b>
+				</span>
 				{task.note ? (
-					<span className="block truncate text-xs leading-[1.4] text-muted-foreground">
+					<span className="mt-0.5 block truncate text-[13px] text-muted-foreground">
 						{task.note}
 					</span>
 				) : null}
+			</Link>
+			<AgentLabel task={task} agent={agent} className="w-[116px] text-[13px]" />
+			<span className="w-[52px] text-right text-xs whitespace-nowrap text-muted-foreground">
+				{shortAge(task.age)}
 			</span>
-			<AgentChip name={agent.name} hue={agent.hue} />
-			<span className="font-mono text-[11.5px] whitespace-nowrap text-faint">
-				{task.age}
-			</span>
-		</Link>
+			{decide ? (
+				<span className="relative z-10 flex gap-1.5">
+					<Button
+						className={ROW_BUTTON}
+						disabled={deciding}
+						aria-label={`Valider : ${task.title}`}
+						onClick={() => onDecide(task, 'accept')}
+					>
+						Valider
+					</Button>
+					<Button
+						variant="secondary"
+						className={ROW_BUTTON}
+						disabled={deciding}
+						aria-label={`Rejeter : ${task.title}`}
+						onClick={() => onDecide(task, 'reject')}
+					>
+						Rejeter
+					</Button>
+				</span>
+			) : null}
+		</li>
 	)
 }
 
-export function TasksList({ groups, agentOf }: Props) {
-	return (
-		<>
-			{groups.map((group) => (
-				<section key={group.key} aria-label={group.label}>
-					<div className="flex items-center gap-2 rounded-t-[7px] border bg-secondary px-3 py-1.5 text-xs font-semibold">
-						{group.status ? <StatusIcon status={group.status} /> : null}
-						{group.label}
-						<span className="text-muted-foreground tabular-nums">
-							{group.tasks.length}
-						</span>
-					</div>
-					<div className="mb-3 overflow-hidden rounded-b-[7px] border border-t-0 bg-card">
-						{group.tasks.map((task) => (
-							<TaskRow
-								key={task.id}
-								task={task}
-								agent={agentOf(task.agentId)}
-							/>
-						))}
-					</div>
-				</section>
-			))}
-		</>
-	)
+interface ListProps {
+	groups: TaskGroup[]
+	agentOf: (agentId: string | null) => AgentView
+	running: ReadonlySet<string>
+	/** Les sections dépliées au-delà de leurs premières lignes. */
+	expanded: ReadonlySet<string>
+	onExpand: (key: string) => void
+	/** La tâche dont la décision part au serveur. */
+	deciding: string | null
+	onDecide: (task: Task, decision: Decision) => void
 }
 
-export function TasksBoard({ groups, agentOf, onAdd }: Props) {
+export function TasksList({
+	groups,
+	agentOf,
+	running,
+	expanded,
+	onExpand,
+	deciding,
+	onDecide,
+}: ListProps) {
 	return (
-		<div className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-2.5 overflow-x-auto pb-2">
-			{groups.map((group) => (
-				<section
-					key={group.key}
-					aria-label={group.label}
-					className="flex min-w-0 flex-col rounded-lg border bg-card"
-				>
-					<h3 className="m-0 flex items-center gap-[7px] px-2.5 py-2 text-xs font-semibold">
-						{group.status ? <StatusIcon status={group.status} /> : null}
-						{group.label}
-						<span className="text-muted-foreground tabular-nums">
-							{group.tasks.length}
-						</span>
-						<span className="flex-1" />
-						<button
-							type="button"
-							aria-label="Ajouter"
-							onClick={onAdd}
-							className="grid size-[22px] place-items-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
-						>
-							<Plus aria-hidden="true" className="size-4" />
-						</button>
-					</h3>
-					{group.tasks.map((task) => {
-						const agent = agentOf(task.agentId)
-						return (
-							<Link
-								key={task.id}
-								to="/tasks/$taskId"
-								params={{ taskId: taskPathId(task.id) }}
-								className="mx-2 mb-2 block rounded-[7px] border bg-background px-[9px] py-2 hover:border-faint"
+		<div className="mt-8 flex flex-col gap-9">
+			{groups.map((group) => {
+				const rows = expanded.has(group.key)
+					? group.tasks
+					: group.tasks.slice(0, GROUP_PREVIEW)
+				const hidden = group.tasks.length - rows.length
+				return (
+					<section key={group.key} aria-label={group.label}>
+						<GroupHeading
+							group={group}
+							withHint
+							className="mb-2.5 text-[15px]"
+						/>
+						<ul className="m-0 list-none border-t p-0">
+							{rows.map((task) => (
+								<TaskRow
+									key={task.id}
+									task={task}
+									agent={agentOf(task.agentId)}
+									running={running.has(task.id)}
+									showStatus={!group.status}
+									decide={task.status === 'backlog'}
+									deciding={deciding === task.id}
+									onDecide={onDecide}
+								/>
+							))}
+						</ul>
+						{hidden > 0 ? (
+							<button
+								type="button"
+								onClick={() => onExpand(group.key)}
+								className="mt-2 min-h-8 rounded-[8px] px-1 text-[13px] font-medium text-link hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 							>
-								<span className={TAG}>{task.shortId}</span>
-								<div className="mt-[3px] mb-[7px] line-clamp-2 font-medium">
-									{task.title}
-								</div>
-								<div className="flex items-center justify-between gap-2">
-									<AgentChip name={agent.name} hue={agent.hue} />
-									<span className="font-mono text-[11.5px] text-faint">
-										{task.age.replace('il y a ', '')}
-									</span>
-								</div>
-							</Link>
-						)
-					})}
-				</section>
-			))}
+								{hidden === 1 ? '1 autre' : `${hidden} autres`}
+							</button>
+						) : null}
+					</section>
+				)
+			})}
+		</div>
+	)
+}
+
+interface BoardProps {
+	groups: TaskGroup[]
+	agentOf: (agentId: string | null) => AgentView
+}
+
+export function TasksBoard({ groups, agentOf }: BoardProps) {
+	return (
+		<div className="mt-7 overflow-x-auto pb-2">
+			<div className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3.5">
+				{groups.map((group) => (
+					<section
+						key={group.key}
+						aria-label={group.label}
+						className="squircle flex min-w-0 flex-col rounded-[14px] bg-tile p-3"
+					>
+						<GroupHeading group={group} className="mx-1 mt-0.5 mb-3 text-sm" />
+						<div className="flex flex-col gap-2">
+							{group.tasks.length === 0 ? (
+								<p className="m-0 px-1 text-[13px] text-muted-foreground">
+									Aucune tâche
+								</p>
+							) : null}
+							{group.tasks.map((task) => {
+								const agent = agentOf(task.agentId)
+								return (
+									<Link
+										key={task.id}
+										to="/tasks/$taskId"
+										params={{ taskId: taskPathId(task.id) }}
+										className="squircle block rounded-[10px] bg-card p-3 text-foreground shadow-[0_1px_0_var(--border)] outline-none hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring"
+									>
+										<span className="block font-mono text-[11.5px] text-muted-foreground">
+											{task.shortId}
+										</span>
+										<span className="mt-1 line-clamp-2 block text-sm leading-[1.35] font-medium">
+											{task.title}
+										</span>
+										<span className="mt-2.5 flex items-center gap-1.5 text-xs">
+											<AgentLabel task={task} agent={agent} />
+											<span className="ml-auto whitespace-nowrap text-muted-foreground">
+												{shortAge(task.age)}
+											</span>
+										</span>
+									</Link>
+								)
+							})}
+						</div>
+					</section>
+				))}
+			</div>
 		</div>
 	)
 }

@@ -1,0 +1,39 @@
+import { screen } from '@testing-library/react'
+import { describe, expect, it } from 'vitest'
+import { BreadcrumbBar } from '#/components/layout/breadcrumb-bar'
+import { renderAtPath } from '#/components/layout/test-router'
+
+describe('BreadcrumbBar', () => {
+	it('links the parent crumbs and marks the last one current', async () => {
+		await renderAtPath(
+			<BreadcrumbBar
+				crumbs={[
+					{ label: 'Tâches', to: '/tasks' },
+					{ label: 'Revue sécurité quotidienne', tag: 'NAT-611' },
+				]}
+			/>,
+			'/tasks',
+		)
+
+		expect(
+			screen.getByRole('link', { name: 'Tâches' }).getAttribute('href'),
+		).toBe('/tasks')
+		expect(
+			screen
+				.getByText('Revue sécurité quotidienne')
+				.getAttribute('aria-current'),
+		).toBe('page')
+		expect(screen.getByText('NAT-611')).toBeTruthy()
+	})
+
+	it('renders nothing on a top-level page', async () => {
+		await renderAtPath(
+			<BreadcrumbBar crumbs={[{ label: 'Tâches' }]} />,
+			'/tasks',
+		)
+
+		expect(
+			screen.queryByRole('navigation', { name: "Fil d'Ariane" }),
+		).toBeNull()
+	})
+})

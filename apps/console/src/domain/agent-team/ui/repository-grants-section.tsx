@@ -46,7 +46,7 @@ export function RepositoryGrantsSection({
 			{state.kind === 'not_connected' ? (
 				<p className="m-0 px-6 py-5 text-muted-foreground">
 					GitHub n'est pas connecté à l'organisation.{' '}
-					<Link to="/settings/integrations/github" className="text-primary">
+					<Link to="/settings/integrations/github" className="text-link">
 						Connecter GitHub
 					</Link>
 				</p>

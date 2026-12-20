@@ -17,10 +17,13 @@ export function invalidateApprovals(client: QueryClient) {
 	})
 }
 
-export function useApprovals(status: Schemas.ApprovalStatusDto) {
+/** Sans statut, les 200 dernières demandes de l'organisation, tous statuts confondus. */
+export function useApprovals(status?: Schemas.ApprovalStatusDto) {
 	const accessToken = useAccessToken()
 	return useQuery({
-		...tanstackApi.get('/api/v1/approvals', { query: { status } }).queryOptions,
+		...tanstackApi.get('/api/v1/approvals', {
+			query: status ? { status } : {},
+		}).queryOptions,
 		enabled: Boolean(accessToken),
 	})
 }

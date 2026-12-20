@@ -3,7 +3,12 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderAtPath } from '#/components/layout/test-router'
 import { TasksPage } from '#/domain/tasks/feature/tasks-page'
 import type { TasksSearch } from '#/domain/tasks/task-search'
-import { AGENT_LEAD, AGENTS_ROUTE, card } from '#/domain/tasks/test-fixtures'
+import {
+	AGENT_LEAD,
+	AGENTS_ROUTE,
+	card,
+	jsonBody,
+} from '#/domain/tasks/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
 import { changeField } from '#/test-utils/select'
@@ -70,14 +75,17 @@ describe('TasksPage', () => {
 		await render()
 		expect(await screen.findByText('Alpha')).toBeTruthy()
 		expect(screen.getByRole('heading', { name: 'Tâches' })).toBeTruthy()
-		expect(screen.getByText('2 ouvertes')).toBeTruthy()
+		expect(
+			screen.getByText("Ce que tes agents font, et ce qu'ils te proposent."),
+		).toBeTruthy()
+		expect(screen.getByText('3 tâches')).toBeTruthy()
+		expect(screen.getByText('11111111')).toBeTruthy()
 		expect(screen.getByRole('region', { name: 'En cours' })).toBeTruthy()
-		expect(screen.getByRole('region', { name: 'Terminé' })).toBeTruthy()
-		expect(screen.queryByRole('region', { name: 'Bloqué' })).toBeNull()
-		const link = screen
-			.getAllByRole('link')
-			.find((l) => l.textContent?.includes('11111111'))
-		expect(link?.getAttribute('href')).toBe(`/tasks/${ID_A}`)
+		expect(screen.getByRole('region', { name: 'Terminées' })).toBeTruthy()
+		expect(screen.queryByRole('region', { name: 'À valider' })).toBeNull()
+		expect(
+			screen.getByRole('link', { name: 'Alpha' }).getAttribute('href'),
+		).toBe(`/tasks/${ID_A}`)
 		await waitFor(() => expect(screen.getByText('Veille légale')).toBeTruthy())
 		expect(
 			screen.getByRole('link', { name: 'Liste' }).getAttribute('aria-current'),
@@ -88,9 +96,9 @@ describe('TasksPage', () => {
 		mockApi(BASE)
 		await render({ vue: 'tableau' })
 		await screen.findByText('Alpha')
-		expect(screen.getByRole('region', { name: 'Proposé' })).toBeTruthy()
-		expect(screen.getByRole('region', { name: 'Terminé' })).toBeTruthy()
-		expect(screen.queryByRole('region', { name: 'Rejeté' })).toBeNull()
+		const columns = screen.getAllByRole('region').map((r) => r.ariaLabel)
+		expect(columns).toEqual(['À valider', 'En cours', 'À faire', 'Terminées'])
+		expect(screen.getAllByText('Aucune tâche')).toHaveLength(1)
 		expect(
 			screen
 				.getByRole('link', { name: 'Tableau' })
@@ -133,21 +141,26 @@ describe('TasksPage', () => {
 		mockApi(BASE)
 		const { router } = await render()
 		await screen.findByText('Alpha')
-		fireEvent.click(screen.getByRole('button', { name: 'Filtrer' }))
-		await changeField(screen.getByLabelText('Statut'), {
-			target: { value: 'done' },
+		await changeField(screen.getByLabelText('Agent'), {
+			target: { value: 'Agent : Veille légale' },
 		})
 		await waitFor(() =>
-			expect(router.state.location.search).toMatchObject({ statut: 'done' }),
+			expect(router.state.location.search).toMatchObject({
+				agent: AGENT_LEAD,
+			}),
 		)
-		fireEvent.click(screen.getByRole('button', { name: 'Trier' }))
+		await changeField(screen.getByLabelText('Projet'), {
+			target: { value: 'p1' },
+		})
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({ projet: 'p1' }),
+		)
 		await changeField(screen.getByLabelText('Trier par'), {
 			target: { value: 'titre' },
 		})
 		await waitFor(() =>
 			expect(router.state.location.search).toMatchObject({ tri: 'titre' }),
 		)
-		fireEvent.click(screen.getByRole('button', { name: 'Grouper' }))
 		await changeField(screen.getByLabelText('Grouper par'), {
 			target: { value: 'agent' },
 		})
@@ -199,12 +212,65 @@ describe('TasksPage', () => {
 		).toBeTruthy()
 	})
 
+	it('removes the status filter that came from the URL', async () => {
+		mockApi(BASE)
+		const { router } = await render({ statut: 'progress' })
+		fireEvent.click(
+			await screen.findByRole('button', { name: /Statut : en cours/ }),
+		)
+		await waitFor(() =>
+			expect(router.state.location.search).not.toHaveProperty('statut'),
+		)
+	})
+
+	it('validates or rejects a proposed task from its row', async () => {
+		const proposed = card(ID_B, {
+			title: 'Beta',
+			column: 'proposed',
+			version: 4,
+		})
+		const fetchMock = mockApi({
+			...BASE,
+			'GET /api/v1/cards': { items: [proposed] },
+			[`POST /api/v1/cards/${ID_B}/move`]: { ...proposed, column: 'todo' },
+		})
+		await render()
+		const group = await screen.findByRole('region', { name: 'À valider' })
+		expect(
+			screen.getByText('Proposées par les agents, rien ne bouge sans toi.'),
+		).toBeTruthy()
+		expect(screen.getByRole('button', { name: 'Rejeter : Beta' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Valider : Beta' }))
+		expect(await screen.findByText('Tâche validée')).toBeTruthy()
+		expect(jsonBody(fetchMock, 'POST', `/api/v1/cards/${ID_B}/move`)).toEqual({
+			expected_version: 4,
+			to: 'todo',
+		})
+		expect(group).toBeTruthy()
+	})
+
+	it('shows the first rows of a long group and the rest on demand', async () => {
+		mockApi({
+			...BASE,
+			'GET /api/v1/cards': {
+				items: Array.from({ length: 7 }, (_, i) =>
+					card(`4444444${i}-dddd-4000-8000-00000000000${i}`, {
+						title: `Tâche ${i}`,
+					}),
+				),
+			},
+		})
+		await render()
+		const group = await screen.findByRole('region', { name: 'À faire' })
+		expect(group.querySelectorAll('li')).toHaveLength(5)
+		fireEvent.click(screen.getByRole('button', { name: '2 autres' }))
+		expect(group.querySelectorAll('li')).toHaveLength(7)
+	})
+
 	it('opens the new task chat page', async () => {
 		mockApi(BASE)
 		const { router } = await render()
-		fireEvent.click(
-			await screen.findByRole('button', { name: 'Nouvelle tâche' }),
-		)
+		fireEvent.click(await screen.findByRole('link', { name: 'Nouvelle tâche' }))
 		await waitFor(() =>
 			expect(router.state.location.pathname).toBe('/tasks/nouvelle'),
 		)
