@@ -5,6 +5,7 @@ import { renderAtPath } from '#/components/layout/test-router'
 import { AgentTeamPage } from '#/domain/agent-team/feature/agent-team-page'
 import { OrgChartPage } from '#/domain/agent-team/feature/org-chart-page'
 import { clearAuth } from '#/store/auth.store'
+import { TEMPLATES } from '#/test-utils/agent-templates'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
 import { DEV, TEAM, teamAgent } from '#/test-utils/team-agents'
 
@@ -130,6 +131,63 @@ describe('team list and org chart', () => {
 		mockApi({ 'GET /api/v1/team/agents': { items: [] } })
 		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
 		expect(await screen.findByText('Aucun agent')).toBeTruthy()
+	})
+
+	it('opens the template picker from the header', async () => {
+		const user = userEvent.setup()
+		mockApi({ ...LIST, 'GET /api/v1/team/agent-templates': TEMPLATES })
+		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
+		await screen.findByRole('article', { name: 'Chief of Staff' })
+		expect(
+			screen.queryByRole('heading', { name: "Partir d'un gabarit" }),
+		).toBeNull()
+		await user.click(
+			screen.getByRole('button', { name: 'Créer depuis un gabarit' }),
+		)
+		const dialog = await screen.findByRole('dialog', {
+			name: 'Créer depuis un gabarit',
+		})
+		const audit = await within(dialog).findByRole('link', {
+			name: 'Audit des tests',
+		})
+		expect(audit.getAttribute('href')).toBe(
+			'/agents/nouveau?gabarit=audit-tests',
+		)
+		expect(within(dialog).getByRole('link', { name: 'Sécurité' })).toBeTruthy()
+		expect(within(dialog).getByText('claude-opus-5')).toBeTruthy()
+	})
+
+	it('proposes the catalog when no agent is usable', async () => {
+		const fetchMock = mockApi({
+			'GET /api/v1/team/agents': {
+				items: [teamAgent('a-paused', 'En pause', { paused: true })],
+			},
+			'GET /api/v1/team/agent-templates': TEMPLATES,
+		})
+		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
+		expect(
+			await screen.findByRole('heading', { name: "Partir d'un gabarit" }),
+		).toBeTruthy()
+		const list = await screen.findByRole('list', { name: "Gabarits d'agent" })
+		expect(
+			within(list).getByRole('link', { name: 'Sécurité' }).getAttribute('href'),
+		).toBe('/agents/nouveau?gabarit=securite')
+		expect(
+			fetchMock.mock.calls.some(([url]) =>
+				String(url).endsWith('/api/v1/team/agent-templates'),
+			),
+		).toBe(true)
+	})
+
+	it('does not load the catalog while the team has a usable agent', async () => {
+		const fetchMock = mockApi(LIST)
+		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
+		await screen.findByRole('article', { name: 'Chief of Staff' })
+		expect(
+			fetchMock.mock.calls.some(([url]) =>
+				String(url).endsWith('/api/v1/team/agent-templates'),
+			),
+		).toBe(false)
 	})
 
 	it('filters running agents and shows the empty state for errors', async () => {

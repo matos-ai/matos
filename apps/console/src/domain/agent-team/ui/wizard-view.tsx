@@ -295,7 +295,7 @@ export function WizardView({
 						</li>
 					</ol>
 					<div className="flex flex-col items-center pt-1.5 pb-3.5 text-center">
-						<Mascot name={state.name} state="idle" />
+						<Mascot name={state.name} hue={state.hue} state="idle" />
 						<h1 className="leading-[1.4] mt-1.5 mb-0.5 text-2xl font-bold tracking-[-0.02em]">
 							{step === 0
 								? 'Rencontre ton prochain agent'
@@ -379,6 +379,7 @@ export function WizardView({
 				<div className="mb-[18px] flex items-center gap-3">
 					<Mascot
 						name={state.name}
+						hue={state.hue}
 						state="idle"
 						className="h-[72px] w-[85px] shrink-0"
 					/>
@@ -478,7 +479,13 @@ export function WizardView({
 									value={state.role}
 									onChange={(event) => onChange({ role: event.target.value })}
 								>
-									<Options values={ROLES} />
+									<Options
+										values={
+											ROLES.includes(state.role)
+												? ROLES
+												: [...ROLES, state.role]
+										}
+									/>
 								</FormSelect>
 							</Field>
 							<Field label="Titre">

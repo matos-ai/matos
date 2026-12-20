@@ -5,11 +5,12 @@ import { Button } from '#/components/ui/button'
 
 interface Props {
 	orgChart?: boolean
+	onTemplates?: () => void
 }
 
 const ACTION = 'h-9 rounded-[10px] px-3.5 text-sm squircle'
 
-export function AgentsHeader({ orgChart = false }: Props) {
+export function AgentsHeader({ orgChart = false, onTemplates }: Props) {
 	return (
 		<PageHeader
 			title="Agents"
@@ -24,6 +25,16 @@ export function AgentsHeader({ orgChart = false }: Props) {
 							Organigramme
 						</Link>
 					</Button>
+					{onTemplates ? (
+						<Button
+							type="button"
+							variant="secondary"
+							className={ACTION}
+							onClick={onTemplates}
+						>
+							Créer depuis un gabarit
+						</Button>
+					) : null}
 					<Button asChild className={ACTION}>
 						<Link to="/agents/nouveau">
 							<Plus aria-hidden="true" />

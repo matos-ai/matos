@@ -1,11 +1,13 @@
 import { useNavigate } from '@tanstack/react-router'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Page } from '#/components/layout/page'
 import { uniqueAgentId } from '#/domain/agent-team/agent-identity'
+import { wizardFromTemplate } from '#/domain/agent-team/agent-template'
 import { hasUsableKey, keySourceOf } from '#/domain/agent-team/harness'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
+	useAgentTemplates,
 	useCreateTeamAgent,
 	useTeamAgents,
 	useUpdateTeamAgent,
@@ -25,10 +27,70 @@ import {
 	useMyProviderKeys,
 	useOrgProviders,
 } from '#/domain/providers/hooks/use-providers'
-import { useSkillCatalog } from '#/domain/skills/hooks/use-skills'
+import { useSkillCatalog, useSkills } from '#/domain/skills/hooks/use-skills'
 
-export function AgentWizardPage() {
-	const [state, setState] = useState<WizardState>(initialWizard)
+interface Props {
+	templateSlug?: string
+}
+
+export function AgentWizardPage({ templateSlug }: Props) {
+	if (!templateSlug) return <WizardFlow initial={initialWizard()} />
+	return <TemplateWizard slug={templateSlug} />
+}
+
+function TemplateWizard({ slug }: { slug: string }) {
+	const templates = useAgentTemplates()
+	const harnesses = useHarnesses()
+	const skills = useSkills()
+	const [start, setStart] = useState<FlowProps | null>(null)
+	const settled =
+		!templates.isPending && !harnesses.isPending && !skills.isPending
+
+	useEffect(() => {
+		if (start || !settled) return
+		const template = templates.data?.items.find((t) => t.slug === slug)
+		setStart(
+			template
+				? {
+						initial: wizardFromTemplate(
+							template,
+							harnesses.data?.harnesses ?? [],
+							(skills.data?.items ?? []).map((skill) => skill.slug),
+						),
+						notice: {
+							tone: 'info',
+							text: `Prérempli depuis le gabarit « ${template.name} ». Tout reste modifiable, et l'agent n'aura accès à aucun dépôt ni connecteur tant que tu ne les ajoutes pas.`,
+						},
+					}
+				: {
+						initial: initialWizard(),
+						notice: {
+							tone: 'danger',
+							text: "Ce gabarit est introuvable. Tu peux créer l'agent à la main.",
+						},
+					},
+		)
+	}, [start, settled, slug, templates.data, harnesses.data, skills.data])
+
+	if (!start) {
+		return (
+			<Page>
+				<output className="text-muted-foreground">
+					Chargement du gabarit…
+				</output>
+			</Page>
+		)
+	}
+	return <WizardFlow initial={start.initial} notice={start.notice} />
+}
+
+interface FlowProps {
+	initial: WizardState
+	notice?: { tone: 'info' | 'danger'; text: string }
+}
+
+function WizardFlow({ initial, notice }: FlowProps) {
+	const [state, setState] = useState<WizardState>(initial)
 	const team = useTeamAgents(false)
 	const create = useCreateTeamAgent()
 	const configure = useUpdateTeamAgent()
@@ -127,6 +189,11 @@ export function AgentWizardPage() {
 
 	return (
 		<Page>
+			{notice ? (
+				<InlineAlert tone={notice.tone} className="mb-2.5">
+					{notice.text}
+				</InlineAlert>
+			) : null}
 			{saveKeyFailed ? (
 				<InlineAlert tone="danger" className="mb-2.5">
 					Impossible d'enregistrer ta clé API. Vérifie-la puis réessaie.

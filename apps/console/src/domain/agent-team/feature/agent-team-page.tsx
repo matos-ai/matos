@@ -1,17 +1,25 @@
+import { useState } from 'react'
 import { Page } from '#/components/layout/page'
+import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import {
 	AGENT_FILTERS,
 	type AgentFilter,
 } from '#/domain/agent-team/agent-filters'
+import { hasUsableAgent } from '#/domain/agent-team/agent-template'
 import { useAgentActivity } from '#/domain/agent-team/hooks/use-agent-activity'
-import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
+import {
+	useAgentTemplates,
+	useTeamAgents,
+} from '#/domain/agent-team/hooks/use-team-agents'
 import type { TeamAgent } from '#/domain/agent-team/team-agent'
 import { AgentGrid } from '#/domain/agent-team/ui/agent-grid'
 import { AgentsHeader } from '#/domain/agent-team/ui/agents-header'
 import { AgentsTabs } from '#/domain/agent-team/ui/agents-tabs'
 import { ListState } from '#/domain/agent-team/ui/list-state'
+import { TemplateCatalog } from '#/domain/agent-team/ui/template-catalog'
+import { TemplateDialog } from '#/domain/agent-team/ui/template-dialog'
 
 interface Props {
 	filter?: AgentFilter
@@ -29,9 +37,25 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 	const activity = useAgentActivity()
 	const list = visible(query.data?.items ?? [], filter)
 	const label = AGENT_FILTERS.find((f) => f.id === filter)?.label ?? ''
+	const [picking, setPicking] = useState(false)
+	const proposeCatalog =
+		filter === 'tous' && query.isSuccess && !hasUsableAgent(query.data.items)
+	const templates = useAgentTemplates(picking || proposeCatalog)
+	const templatesStatus = templates.isError
+		? 'error'
+		: templates.isPending
+			? 'pending'
+			: 'success'
+	const templateItems = templates.data?.items ?? []
 	return (
 		<Page>
-			<AgentsHeader />
+			<AgentsHeader onTemplates={() => setPicking(true)} />
+			<TemplateDialog
+				open={picking}
+				status={templatesStatus}
+				templates={templateItems}
+				onClose={() => setPicking(false)}
+			/>
 			<AgentsTabs active={filter} />
 			<div className="mt-5">
 				{query.isError ? (
@@ -68,6 +92,16 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 					/>
 				)}
 			</div>
+			{proposeCatalog ? (
+				<section aria-labelledby="agent-templates" className="mt-8">
+					<SectionTitle
+						id="agent-templates"
+						title="Partir d'un gabarit"
+						description="Un agent spécialisé prêt à l'emploi, que tu ajustes avant de l'enregistrer."
+					/>
+					<TemplateCatalog status={templatesStatus} templates={templateItems} />
+				</section>
+			) : null}
 		</Page>
 	)
 }
