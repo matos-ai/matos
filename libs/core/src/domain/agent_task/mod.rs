@@ -1,5 +1,6 @@
 pub mod delegated_access;
 pub mod ports;
+pub mod run_model;
 pub mod subtask;
 pub mod tools;
 
@@ -48,10 +49,12 @@ pub struct AgentTask {
     pub created_at: DateTime<Utc>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StartAgentRun {
     pub expected_version: i32,
     pub allow_writes: bool,
+    /// The model of this run only, in place of the agent's.
+    pub model: Option<String>,
 }
 
 /// The repository an agent run works on through the executor, instead of
@@ -146,6 +149,8 @@ pub enum AgentRunRefusal {
     BudgetSpent(String),
     #[error("the agent is capped to read-only: no writes, even approved")]
     AgentReadOnly,
+    #[error("model {0:?} is not served by a harness with a connected provider")]
+    ModelNotAvailable(String),
 }
 
 impl AgentRunRefusal {
@@ -163,6 +168,7 @@ impl AgentRunRefusal {
             Self::IdentityNotActive => "agent_identity_not_active",
             Self::BudgetSpent(_) => "budget_spent",
             Self::AgentReadOnly => "agent_read_only",
+            Self::ModelNotAvailable(_) => "model_not_available",
         }
     }
 }

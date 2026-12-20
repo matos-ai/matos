@@ -6,7 +6,7 @@ import { AgentTeamPage } from '#/domain/agent-team/feature/agent-team-page'
 import { OrgChartPage } from '#/domain/agent-team/feature/org-chart-page'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { DEV, TEAM } from '#/test-utils/team-agents'
+import { DEV, TEAM, teamAgent } from '#/test-utils/team-agents'
 
 const EXTRA = [
 	'/agents',
@@ -75,6 +75,33 @@ describe('team list and org chart', () => {
 		expect(within(legal).getByText('0 exécution · 14 j')).toBeTruthy()
 		expect(screen.getAllByText('Au travail')).toHaveLength(1)
 		expect(screen.getAllByText('Disponible')).toHaveLength(3)
+	})
+
+	it('marks the Généraliste with a badge', async () => {
+		mockApi({
+			'GET /api/v1/team/agents': {
+				items: [
+					...TEAM,
+					teamAgent('a-generalist', 'Généraliste', {
+						generalist: true,
+						model: '',
+						role: '',
+					}),
+				],
+			},
+		})
+		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
+		const generalist = await screen.findByRole('article', {
+			name: 'Généraliste',
+		})
+		const profile = within(generalist).getByRole('list', { name: 'Profil' })
+		expect(within(profile).getByText('Généraliste')).toBeTruthy()
+		const chief = screen.getByRole('article', { name: 'Chief of Staff' })
+		expect(
+			within(within(chief).getByRole('list', { name: 'Profil' })).queryByText(
+				'Généraliste',
+			),
+		).toBeNull()
 	})
 
 	it('says when the activity of the agents is unavailable', async () => {

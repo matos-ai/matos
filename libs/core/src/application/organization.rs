@@ -17,9 +17,15 @@ pub const LOCAL_ISSUER: &str = "matos:local";
 
 impl MatosUseCase {
     /// The organization of a service running without sign-in, created on the
-    /// first start.
-    #[transactional(organization)]
+    /// first start with its Généraliste.
     pub async fn ensure_local_organization(&self) -> Result<Organization, CoreError> {
+        let organization = self.store_local_organization().await?;
+        self.ensure_generalist(organization.id).await?;
+        Ok(organization)
+    }
+
+    #[transactional(organization)]
+    async fn store_local_organization(&self) -> Result<Organization, CoreError> {
         let mut organization_repository = organization_repository;
         let slug = OrganizationSlug::try_from("local".to_owned())
             .map_err(|error| CoreError::Internal(error.to_string()))?;

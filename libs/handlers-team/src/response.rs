@@ -35,6 +35,9 @@ pub struct TeamAgentResponse {
     pub config: Value,
     pub skills: Vec<String>,
     pub paused: bool,
+    /// The organization's Généraliste: it takes the tasks started without a
+    /// specialized agent, and cannot be archived.
+    pub generalist: bool,
     /// The latest entry of the agent's history; every change increments it.
     pub revision: i32,
     pub created_by: String,
@@ -69,6 +72,7 @@ impl From<CrewAgent> for TeamAgentResponse {
             config: agent.config.to_value(),
             skills: agent.skills.as_slice().to_vec(),
             paused: agent.paused,
+            generalist: agent.generalist,
             revision: agent.revision,
             created_by: agent.created_by,
             created_at: agent.created_at,

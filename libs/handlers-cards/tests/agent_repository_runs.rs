@@ -816,3 +816,31 @@ async fn a_subtask_only_gets_the_repositories_its_delegating_agent_chose_for_it(
     assert_eq!((status, code.as_str()), (422, "repository_not_granted"));
     assert_eq!(fixture.runs(subtask.id).await, 0);
 }
+
+#[tokio::test]
+async fn a_repository_run_on_a_model_no_connected_provider_serves_is_a_422_before_github_is_asked()
+{
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    let agent = fixture
+        .agent_on("auditrice", &["acme/web"], "claude-sonnet-5-5")
+        .await;
+    let card = fixture.card(&agent).await;
+
+    let (status, code, message) = failure(
+        fixture
+            .run(
+                &card,
+                json!({"repository": "acme/web", "model": "gemini-3.1-pro"}),
+            )
+            .await,
+    )
+    .await;
+
+    assert_eq!((status, code.as_str()), (422, "model_not_available"));
+    assert!(message.contains("gemini-3.1-pro"), "{message}");
+    assert_eq!(fixture.runs(card.id).await, 0);
+    assert_eq!(fixture.github_calls.load(Ordering::SeqCst), 0);
+}

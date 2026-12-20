@@ -1,14 +1,20 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Folder, GitBranch } from 'lucide-react'
+import { Cpu, Folder, GitBranch } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { Schemas } from '#/api/api.client'
 import { useDefaultAgent } from '#/domain/agent-team/hooks/use-default-agent'
+import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { useProjects } from '#/domain/projects/hooks/use-projects'
+import {
+	useMyProviders,
+	useOrgProviders,
+} from '#/domain/providers/hooks/use-providers'
 import { rememberHandoff } from '#/domain/tasks/handoff'
 import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { useCreateCard } from '#/domain/tasks/hooks/use-tasks'
 import { MAX_EXTRA_REPOSITORIES } from '#/domain/tasks/run-agent'
+import { runModelGroups } from '#/domain/tasks/run-model'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { AgentMenu } from '#/domain/tasks/ui/agent-menu'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
@@ -31,8 +37,11 @@ function titleOf(request: string): string {
 }
 
 function createError(error: unknown): string {
-	const status = (error as { status?: number } | null)?.status
+	const { status, code } =
+		(error as { status?: number; code?: string } | null) ?? {}
 	if (status === 403) return "Tu n'as pas le droit de créer des tâches."
+	if (code === 'model_not_available')
+		return "Ce modèle n'est servi par aucun fournisseur connecté."
 	if (status === 422) return 'Les informations de la tâche sont invalides.'
 	return 'La création a échoué. Réessaie.'
 }
@@ -52,6 +61,9 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 	const agents = useTeamAgents().data?.items ?? []
 	const projects = useProjects(false).data?.items ?? []
 	const defaultAgent = useDefaultAgent().data?.agent_id ?? undefined
+	const harnesses = useHarnesses().data?.harnesses ?? []
+	const mine = useMyProviders()
+	const org = useOrgProviders()
 	const create = useCreateCard()
 	const files = useAttachmentDrafts()
 	const navigate = useNavigate()
@@ -59,12 +71,20 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 	const [picked, setPicked] = useState<string | null>(null)
 	const [projectId, setProjectId] = useState('')
 	const [repos, setRepos] = useState<string[]>([])
+	const [runModel, setRunModel] = useState<string | null>(null)
 
+	const specialized = agents.filter((a) => !a.generalist)
+	const generalist = agents.find((a) => a.generalist)
+	const models = runModelGroups(
+		harnesses,
+		mine.isPending ? undefined : (mine.data?.providers ?? []),
+		org.isError ? 'forbidden' : org.data?.providers,
+	)
 	const chosenId =
 		picked ??
 		agentId ??
 		defaultAgent ??
-		(agents.length === 1 ? agents[0]?.id : undefined) ??
+		(specialized.length === 1 ? specialized[0]?.id : undefined) ??
 		''
 	const agent = agents.find((a) => a.id === chosenId)
 	const grants =
@@ -86,6 +106,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 					description: request,
 					priority: 'normal',
 					assignee_agent_id: agent.id,
+					...(runModel ? { model: runModel } : {}),
 					project_id: projectId || null,
 					parent_id: null,
 					repository: repository || null,
@@ -110,7 +131,8 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 		files.drafts.length > 0 ||
 		Boolean(files.notice) ||
 		project !== undefined ||
-		repos.length > 0
+		repos.length > 0 ||
+		runModel !== null
 
 	return (
 		<>
@@ -134,8 +156,15 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 								notice={files.notice}
 								onRemove={files.remove}
 							/>
-							{project || repos.length > 0 ? (
+							{project || repos.length > 0 || runModel ? (
 								<ComposerChips>
+									{runModel ? (
+										<ComposerChip
+											icon={<Cpu aria-hidden="true" />}
+											label={`Modèle : ${runModel}`}
+											onRemove={() => setRunModel(null)}
+										/>
+									) : null}
 									{project ? (
 										<ComposerChip
 											icon={<Folder aria-hidden="true" />}
@@ -188,11 +217,20 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 						value={chosenId}
 						onChange={(id) => {
 							setPicked(id)
+							setRunModel(null)
+							setRepos([])
+						}}
+						models={generalist ? models : undefined}
+						runModel={runModel ?? ''}
+						onRunModel={(model) => {
+							if (!generalist) return
+							setPicked(generalist.id)
+							setRunModel(model)
 							setRepos([])
 						}}
 					/>
 				}
-				model={agent?.model}
+				model={runModel ?? agent?.model}
 				footer={
 					create.isError ? (
 						<p role="alert" className="m-0 mt-2 text-[13px] text-signal-danger">

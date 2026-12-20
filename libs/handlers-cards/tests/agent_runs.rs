@@ -27,6 +27,7 @@ use matos_core::{
             CrewAgent,
             service::{CreateAgent, UpdateAgent},
         },
+        execution::{ExecutorModel, harness::Harness},
         mcp::{
             CodeExchange, Discovery, RefreshExchange, TokenSet, ports::McpOAuth,
             service::CreateConnector,
@@ -1183,4 +1184,172 @@ async fn an_agent_left_at_auto_still_receives_allow_writes() {
         .await;
 
     assert_eq!(started.status(), 202);
+}
+
+impl Fixture {
+    async fn openai(&self) {
+        self.usecase
+            .put_user_provider(PutUserProvider {
+                subject: self.subject(),
+                kind: ProviderKind::OpenAi,
+                secret: Some(SecretToken::new("sk-openai-test-1234")),
+                base_url: None,
+                default_model: "gpt-6.1-sol".into(),
+                is_default: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn generalist(&self) -> CrewAgent {
+        let generalist = self
+            .usecase
+            .ensure_generalist(self.organization.id)
+            .await
+            .unwrap();
+        activate_identity(
+            &self.pool,
+            &SecretCipher::new(&[2u8; 32]).unwrap(),
+            &generalist,
+        )
+        .await;
+        generalist
+    }
+
+    async fn create_card(&self, body: Value) -> reqwest::Response {
+        reqwest::Client::new()
+            .post(format!("{}/api/v1/cards", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap()
+    }
+
+    async fn cards(&self) -> i64 {
+        sqlx::query_scalar("SELECT count(*) FROM cards WHERE organization_id = $1")
+            .bind(self.organization.id.0)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn task_model(&self, run_id: Uuid) -> (Uuid, Option<String>, Option<String>) {
+        sqlx::query_as("SELECT agent_id, provider, model FROM agent_tasks WHERE run_id = $1")
+            .bind(run_id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn a_task_without_a_specialized_agent_runs_on_the_generalist_with_the_codex_harness() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.openai().await;
+    let generalist = fixture.generalist().await;
+
+    let response = fixture
+        .create_card(json!({"title": "Résumer le ticket", "model": "gpt-6.1-sol"}))
+        .await;
+
+    assert_eq!(response.status(), 201);
+    let created: Value = response.json().await.unwrap();
+    assert_eq!(created["agent_run"]["model"], "gpt-6.1-sol");
+    let run_id: Uuid = created["agent_run"]["run_id"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{created}"))
+        .parse()
+        .unwrap();
+    let (agent_id, provider, model) = fixture.task_model(run_id).await;
+    assert_eq!(agent_id, generalist.id.0);
+    assert_eq!(provider.as_deref(), Some("openai"));
+    let model = model.unwrap();
+    assert_eq!(model, "gpt-6.1-sol");
+    assert_eq!(
+        ExecutorModel::try_from(model).unwrap().harness(),
+        Harness::Codex
+    );
+}
+
+#[tokio::test]
+async fn a_run_model_replaces_the_model_of_any_agent_for_that_run_only() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.openai().await;
+    let agent = fixture.agent("darnold", &[]).await;
+    let card = fixture.card(Some(&agent)).await;
+
+    let response = fixture
+        .run(
+            card.id,
+            json!({"expected_version": card.version, "model": "gpt-6-luna"}),
+        )
+        .await;
+
+    assert_eq!(response.status(), 202);
+    let started: Value = response.json().await.unwrap();
+    assert_eq!(started["model"], "gpt-6-luna");
+    let run_id: Uuid = started["run_id"].as_str().unwrap().parse().unwrap();
+    let (agent_id, provider, model) = fixture.task_model(run_id).await;
+    assert_eq!(agent_id, agent.id.0);
+    assert_eq!(provider.as_deref(), Some("openai"));
+    assert_eq!(model.as_deref(), Some("gpt-6-luna"));
+    let unchanged = fixture
+        .usecase
+        .get_crew_agent(fixture.subject(), agent.id)
+        .await
+        .unwrap();
+    assert_eq!(unchanged.model, "");
+}
+
+#[tokio::test]
+async fn a_model_no_connected_provider_serves_is_a_422_and_starts_nothing() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.generalist().await;
+    let agent = fixture.agent("darnold", &[]).await;
+    let card = fixture.card(Some(&agent)).await;
+    let before = fixture.cards().await;
+
+    for model in ["gpt-6.1-sol", "gpt-4o"] {
+        let (status, code, _) = failure(
+            fixture
+                .create_card(json!({"title": "Résumer le ticket", "model": model}))
+                .await,
+        )
+        .await;
+        assert_eq!(
+            (status, code.as_str()),
+            (422, "model_not_available"),
+            "{model}"
+        );
+
+        let (status, code, _) = failure(
+            fixture
+                .run(
+                    card.id,
+                    json!({"expected_version": card.version, "model": model}),
+                )
+                .await,
+        )
+        .await;
+        assert_eq!(
+            (status, code.as_str()),
+            (422, "model_not_available"),
+            "{model}"
+        );
+    }
+
+    assert_eq!(fixture.cards().await, before);
+    assert_eq!(fixture.runs(card.id).await, 0);
+    let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE organization_id = $1")
+        .bind(fixture.organization.id.0)
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+    assert_eq!(runs, 0);
 }

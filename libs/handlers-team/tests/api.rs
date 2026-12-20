@@ -126,11 +126,12 @@ impl Fixture {
     }
 }
 
-fn slugs(list: &Value) -> Vec<&str> {
+fn specialized_slugs(list: &Value) -> Vec<&str> {
     list["items"]
         .as_array()
         .unwrap()
         .iter()
+        .filter(|item| item["generalist"] == false)
         .map(|item| item["slug"].as_str().unwrap())
         .collect()
 }
@@ -148,7 +149,7 @@ async fn a_member_who_is_not_an_admin_reads_agents_and_cannot_create_one() {
 
     assert_eq!(created, StatusCode::FORBIDDEN);
     assert_eq!(listed, StatusCode::OK);
-    assert!(slugs(&list).is_empty());
+    assert!(specialized_slugs(&list).is_empty());
 }
 
 #[tokio::test]
@@ -184,7 +185,7 @@ async fn an_agent_is_created_read_updated_and_archived() {
     let path = format!("/api/v1/team/agents/{}", created["id"].as_str().unwrap());
 
     let (_, list) = fixture.get("/api/v1/team/agents").await;
-    assert_eq!(slugs(&list), ["dev"]);
+    assert_eq!(specialized_slugs(&list), ["dev"]);
     let (status, detail) = fixture.get(&path).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(detail["instructions"], "Tu codes.");
@@ -210,9 +211,9 @@ async fn an_agent_is_created_read_updated_and_archived() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(archived["archived"], true);
     let (_, active) = fixture.get("/api/v1/team/agents").await;
-    assert!(slugs(&active).is_empty());
+    assert!(specialized_slugs(&active).is_empty());
     let (_, only_archived) = fixture.get("/api/v1/team/agents?archived=true").await;
-    assert_eq!(slugs(&only_archived), ["dev"]);
+    assert_eq!(specialized_slugs(&only_archived), ["dev"]);
     let (status, _) = fixture.call(Method::DELETE, &path, None).await;
     assert_eq!(status, StatusCode::METHOD_NOT_ALLOWED);
 }
@@ -364,7 +365,7 @@ async fn invalid_input_a_duplicate_slug_and_an_empty_patch_are_refused() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (_, list) = fixture.get("/api/v1/team/agents").await;
-    assert_eq!(slugs(&list), ["dev"]);
+    assert_eq!(specialized_slugs(&list), ["dev"]);
 }
 
 #[tokio::test]
@@ -392,7 +393,7 @@ async fn an_agent_of_another_organization_is_a_404_not_a_403() {
         .await;
     assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     let (_, list) = mine.get("/api/v1/team/agents").await;
-    assert!(slugs(&list).is_empty());
+    assert!(specialized_slugs(&list).is_empty());
     let (_, untouched) = theirs.get(&path).await;
     assert_eq!(untouched["name"], "Dev");
 }
@@ -559,4 +560,64 @@ async fn an_agent_caller_cannot_read_or_restore_the_history() {
         .post(&format!("{path}/revisions/1/restore"), json!({}))
         .await;
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+fn generalists(list: &Value) -> Vec<&Value> {
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|item| item["generalist"] == true)
+        .collect()
+}
+
+#[tokio::test]
+async fn archiving_the_generalist_is_a_409_generalist_required() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (_, list) = fixture.get("/api/v1/team/agents").await;
+    let id = generalists(&list)[0]["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/v1/team/agents/{id}");
+
+    let (status, refused) = fixture.patch(&path, json!({"archived": true})).await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(refused["code"], "generalist_required");
+    let archived: bool = sqlx::query_scalar("SELECT archived FROM agents WHERE id = $1")
+        .bind(Uuid::parse_str(&id).unwrap())
+        .fetch_one(&fixture.pool)
+        .await
+        .unwrap();
+    assert!(!archived);
+    let (status, paused) = fixture
+        .patch(
+            &path,
+            json!({"paused": true, "instructions": "Tu réponds en anglais."}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(paused["paused"], true);
+    assert_eq!(paused["generalist"], true);
+}
+
+#[tokio::test]
+async fn the_agent_list_shows_one_generalist_however_often_it_is_read() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+
+    let (status, first) = fixture.get("/api/v1/team/agents").await;
+    let (_, second) = fixture.get("/api/v1/team/agents").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let found = generalists(&first);
+    assert_eq!(found.len(), 1);
+    assert_eq!(found[0]["name"], "Généraliste");
+    assert_eq!(found[0]["slug"], "generaliste");
+    assert_eq!(found[0]["repository_grants"], json!([]));
+    assert_eq!(generalists(&second).len(), 1);
+    assert_eq!(found[0]["id"], generalists(&second)[0]["id"]);
+    let (_, archived) = fixture.get("/api/v1/team/agents?archived=true").await;
+    assert!(generalists(&archived).is_empty());
 }

@@ -421,6 +421,7 @@ async fn a_spent_monthly_budget_refuses_a_new_run_of_the_agent() {
                 StartAgentRun {
                     expected_version: version,
                     allow_writes: false,
+                    model: None,
                 },
             )
             .await;

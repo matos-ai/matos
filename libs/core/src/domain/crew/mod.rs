@@ -28,6 +28,7 @@ pub struct CrewAgent {
     pub config: AgentConfig,
     pub skills: Skills,
     pub paused: bool,
+    pub generalist: bool,
     /// Incremented by every change; the latest entry of the agent's history.
     pub revision: i32,
     pub created_by: String,
@@ -72,6 +73,79 @@ impl CrewAgent {
     fn config_count(&self, key: &str) -> Option<usize> {
         self.config.as_map().get(key).and_then(count_of)
     }
+
+    pub fn generalist(
+        organization_id: OrganizationId,
+        slug: Slug,
+        created_by: String,
+        now: DateTime<Utc>,
+    ) -> Self {
+        Self {
+            id: AgentId::new(),
+            organization_id,
+            slug,
+            name: GENERALIST_NAME.to_owned(),
+            role: GENERALIST_NAME.to_owned(),
+            description: GENERALIST_DESCRIPTION.to_owned(),
+            model: String::new(),
+            status: AgentStatus::Idle,
+            hue: Hue(GENERALIST_HUE),
+            reports_to: None,
+            archived: false,
+            instructions: GENERALIST_INSTRUCTIONS.to_owned(),
+            connector_grants: ConnectorGrants::default(),
+            repository_grants: RepositoryGrants::default(),
+            config: AgentConfig::default(),
+            skills: Skills::default(),
+            paused: false,
+            generalist: true,
+            revision: 1,
+            created_by,
+            created_at: now,
+            updated_at: now,
+        }
+    }
+}
+
+pub const GENERALIST_SLUG: &str = "generaliste";
+pub const GENERALIST_NAME: &str = "Généraliste";
+const GENERALIST_HUE: i16 = 30;
+const GENERALIST_DESCRIPTION: &str =
+    "Reçoit les tâches lancées sans agent spécialisé, avec le modèle choisi pour le run.";
+const GENERALIST_INSTRUCTIONS: &str =
+    "Tu traites la tâche telle qu'elle est décrite. Pose une question si elle est ambiguë.";
+
+/// The slug the Généraliste takes: `generaliste`, or the first free
+/// `generaliste-<n>` when an agent of the organization already holds it.
+pub fn free_generalist_slug(taken: &[CrewAgent]) -> Result<Slug, CoreError> {
+    let free = |candidate: &str| taken.iter().all(|agent| agent.slug.as_str() != candidate);
+    std::iter::once(GENERALIST_SLUG.to_owned())
+        .chain((2..=taken.len() + 2).map(|n| format!("{GENERALIST_SLUG}-{n}")))
+        .find(|candidate| free(candidate))
+        .ok_or_else(|| CoreError::Internal("no free slug for the Généraliste".into()))
+        .and_then(Slug::try_from)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum CrewRefusal {
+    #[error("the Généraliste cannot be archived: every organization keeps one")]
+    GeneralistRequired,
+}
+
+impl CrewRefusal {
+    pub fn code(self) -> &'static str {
+        match self {
+            Self::GeneralistRequired => "generalist_required",
+        }
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum CrewError {
+    #[error(transparent)]
+    Core(#[from] CoreError),
+    #[error(transparent)]
+    Refused(#[from] CrewRefusal),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -487,6 +561,7 @@ pub(crate) mod tests {
             config: AgentConfig::default(),
             skills: Skills::default(),
             paused: false,
+            generalist: false,
             revision: 1,
             created_by: "user-1".into(),
             created_at: now,
@@ -674,5 +749,41 @@ pub(crate) mod tests {
         boss.reports_to = Some(dev.id);
         let corrupt = [boss.clone(), lead, dev];
         assert!(closes_a_loop(&corrupt, AgentId::new(), boss.id));
+    }
+
+    #[test]
+    fn the_generalist_takes_the_first_free_slug() {
+        let organization_id = OrganizationId::new();
+        assert_eq!(free_generalist_slug(&[]).unwrap().as_str(), "generaliste");
+        let taken = [
+            agent(organization_id, "generaliste"),
+            agent(organization_id, "generaliste-2"),
+            agent(organization_id, "dev"),
+        ];
+        assert_eq!(
+            free_generalist_slug(&taken).unwrap().as_str(),
+            "generaliste-3"
+        );
+    }
+
+    #[test]
+    fn the_generalist_is_neutral_and_holds_no_grant() {
+        let generalist = CrewAgent::generalist(
+            OrganizationId::new(),
+            Slug::try_from(GENERALIST_SLUG.to_owned()).unwrap(),
+            "Matos".into(),
+            Utc::now(),
+        );
+        assert!(generalist.generalist);
+        assert_eq!(generalist.name, GENERALIST_NAME);
+        assert!(generalist.model.is_empty());
+        assert!(generalist.instructions.chars().count() <= 200);
+        assert!(generalist.connector_grants.as_slice().is_empty());
+        assert!(generalist.repository_grants.as_slice().is_empty());
+        assert!(generalist.skills.as_slice().is_empty());
+        assert_eq!(
+            CrewRefusal::GeneralistRequired.code(),
+            "generalist_required"
+        );
     }
 }
