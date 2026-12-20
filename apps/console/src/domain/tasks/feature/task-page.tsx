@@ -2,9 +2,10 @@ import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate } from '@tanstack/react-router'
 import {
 	ArrowDown,
-	ArrowUp,
 	ClipboardList,
 	Ellipsis,
+	Folder,
+	GitBranch,
 	Layers,
 	RotateCcw,
 	Trash2,
@@ -85,12 +86,14 @@ import { StopButton } from '#/domain/tasks/ui/agent-turn'
 import { isAgentComment, placeRuns } from '#/domain/tasks/ui/agent-turn-model'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
 import { DraftChips } from '#/domain/tasks/ui/attachment-chips'
+import {
+	Composer,
+	ComposerChip,
+	ComposerChips,
+} from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
-import {
-	RepositoryAvatar,
-	RepositoryBadge,
-} from '#/domain/tasks/ui/repository-label'
+import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
 import { StatusIcon } from '#/domain/tasks/ui/status-icon'
 import { useStickToBottom } from '#/domain/tasks/ui/stick-to-bottom'
 import { TaskMeta } from '#/domain/tasks/ui/task-meta'
@@ -652,42 +655,64 @@ export function TaskPage({ pathId }: Props) {
 								Aller en bas
 							</button>
 						) : null}
-						<form
-							onSubmit={(event) => {
-								event.preventDefault()
-								send(false)
-							}}
-							{...fileGestures(files.add)}
-							className="rounded-2xl border bg-card px-4 pt-3 pb-2.5 shadow-sm focus-within:border-[color-mix(in_srgb,var(--primary)_55%,var(--border))]"
-						>
-							<DraftChips
-								drafts={files.drafts}
-								notice={files.notice}
-								onRemove={files.remove}
-							/>
-							<textarea
-								aria-label="Message"
-								placeholder={
-									task.agentId
-										? `Répondre à ${agent.name}… il reprend avec tout le fil`
-										: 'Écrire un commentaire…'
+						<Composer
+							label="Message"
+							placeholder={
+								task.agentId
+									? `Répondre à ${agent.name}… il reprend avec tout le fil`
+									: 'Écrire un commentaire…'
+							}
+							value={draft}
+							onValueChange={setDraft}
+							onSubmit={() => send(false)}
+							onKeyDown={(event) => {
+								if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
+									return
 								}
-								value={draft}
-								rows={2}
-								onChange={(event) => setDraft(event.target.value)}
-								onKeyDown={(event) => {
-									if (event.key !== 'Enter' || event.nativeEvent.isComposing) {
-										return
-									}
-									const modified = event.metaKey || event.ctrlKey
-									if (modified || !event.shiftKey) {
-										event.preventDefault()
-										send(modified && event.shiftKey && stoppable)
-									}
-								}}
-								className="block max-h-60 min-h-12 w-full resize-none border-0 bg-transparent p-0 text-[14.5px] outline-none field-sizing-content placeholder:text-muted-foreground"
-							/>
-							<div className="mt-2 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
+								const modified = event.metaKey || event.ctrlKey
+								if (modified || !event.shiftKey) {
+									event.preventDefault()
+									send(modified && event.shiftKey && stoppable)
+								}
+							}}
+							submitLabel="Envoyer"
+							submitDisabled={files.pending}
+							submitShortcuts="Control+Enter Meta+Enter"
+							submitTitle="Envoyer (⌘ Entrée)"
+							{...fileGestures(files.add)}
+							chips={
+								<>
+									<DraftChips
+										drafts={files.drafts}
+										notice={files.notice}
+										onRemove={files.remove}
+									/>
+									{task.card.project || repositories.length > 0 ? (
+										<ComposerChips>
+											{task.card.project ? (
+												<ComposerChip
+													icon={<Folder aria-hidden="true" />}
+													label={`Projet ${task.card.project.name}`}
+												/>
+											) : null}
+											{repositories.map((name) => (
+												<ComposerChip
+													key={name}
+													icon={<GitBranch aria-hidden="true" />}
+													label={name}
+													mono
+													onRemove={() =>
+														changeRepositories(
+															repositories.filter((r) => r !== name),
+														)
+													}
+												/>
+											))}
+										</ComposerChips>
+									) : null}
+								</>
+							}
+							attach={
 								<AttachMenu
 									projects={projects.map((p) => ({
 										value: p.project.id,
@@ -705,26 +730,17 @@ export function TaskPage({ pathId }: Props) {
 									maxRepos={1 + MAX_EXTRA_REPOSITORIES}
 									onFiles={files.add}
 								/>
-								{task.card.project ? (
-									<span className="inline-flex h-6 items-center rounded-full bg-secondary px-2 text-xs text-secondary-foreground">
-										{task.card.project.name}
-									</span>
-								) : null}
-								<RepositoryBadge
-									repositories={repositories}
-									onRemove={(name) =>
-										changeRepositories(repositories.filter((r) => r !== name))
-									}
+							}
+							agent={
+								<AgentMenu
+									agents={team ?? []}
+									value={task.agentId ?? ''}
+									onChange={changeAssignee}
 								/>
-								{agent.model ? (
-									<span className="truncate">{agent.model}</span>
-								) : null}
-								<span className="ml-auto flex items-center gap-2">
-									<AgentMenu
-										agents={team ?? []}
-										value={task.agentId ?? ''}
-										onChange={changeAssignee}
-									/>
+							}
+							model={agent.model}
+							actions={
+								<>
 									{stoppable ? (
 										<StopButton cancelling={cancelling} onStop={stop} />
 									) : null}
@@ -735,24 +751,14 @@ export function TaskPage({ pathId }: Props) {
 											title="Arrêter et envoyer (⌘ ⇧ Entrée)"
 											disabled={cancelling}
 											onClick={() => send(true)}
-											className="h-8 rounded-full border px-3 text-[13px] font-medium text-foreground hover:bg-secondary disabled:opacity-60"
+											className="squircle h-[34px] rounded-[10px] border px-3 text-[13px] font-medium text-foreground hover:bg-tile disabled:opacity-60"
 										>
 											Arrêter et envoyer
 										</button>
 									) : null}
-									<button
-										type="submit"
-										aria-label="Envoyer"
-										disabled={files.pending}
-										aria-keyshortcuts="Control+Enter Meta+Enter"
-										title="Envoyer (⌘ Entrée)"
-										className="grid size-8 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
-									>
-										<ArrowUp aria-hidden="true" className="size-4" />
-									</button>
-								</span>
-							</div>
-						</form>
+								</>
+							}
+						/>
 					</div>
 				</section>
 			</div>

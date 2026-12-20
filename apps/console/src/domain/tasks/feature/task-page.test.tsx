@@ -211,7 +211,7 @@ describe('TaskPage', () => {
 		})
 		await open(ROOT)
 		const user = userEvent.setup()
-		await user.click(await screen.findByRole('button', { name: 'Agent' }))
+		await user.click(await screen.findByRole('button', { name: /^Agent/ }))
 		await user.click(
 			await screen.findByRole('menuitemradio', { name: /Registre/ }),
 		)

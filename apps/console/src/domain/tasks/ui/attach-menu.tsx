@@ -42,7 +42,7 @@ export function Search({
 	label: string
 }) {
 	return (
-		<div className="border-b p-2">
+		<div className="border-b border-hairline px-3 py-2.5">
 			<input
 				// biome-ignore lint/a11y/noAutofocus: la recherche vient d'être ouverte par l'utilisateur
 				autoFocus
@@ -87,6 +87,9 @@ export function AttachMenu({
 	const picker = useRef<HTMLInputElement>(null)
 	const [projectQuery, setProjectQuery] = useState('')
 	const [repoQuery, setRepoQuery] = useState('')
+	const selectedProject = projects.find(
+		(choice) => choice.value === project,
+	)?.label
 	return (
 		<>
 			{onFiles ? (
@@ -108,11 +111,15 @@ export function AttachMenu({
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					aria-label="Ajouter un fichier, un projet ou des dépôts"
-					className="-ml-2 grid size-8 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-foreground/10 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+					className="squircle grid size-[34px] cursor-pointer place-items-center rounded-[10px] text-foreground/80 transition-colors hover:bg-tile hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 				>
-					<Plus aria-hidden="true" className="size-4" />
+					<Plus aria-hidden="true" className="size-[17px]" />
 				</DropdownMenuTrigger>
-				<DropdownMenuContent align="start" side="bottom" className="w-56">
+				<DropdownMenuContent
+					align="start"
+					side="bottom"
+					className="squircle w-[220px] rounded-[14px] p-1.5"
+				>
 					{onFiles ? (
 						<DropdownMenuItem onSelect={() => picker.current?.click()}>
 							<Paperclip aria-hidden="true" />
@@ -122,9 +129,14 @@ export function AttachMenu({
 					<DropdownMenuSub onOpenChange={() => setProjectQuery('')}>
 						<DropdownMenuSubTrigger disabled={projects.length === 0}>
 							<Folder aria-hidden="true" />
-							Projet
+							<span className="flex-1">Projet</span>
+							{selectedProject ? (
+								<span className="max-w-20 truncate text-xs text-muted-foreground">
+									{selectedProject}
+								</span>
+							) : null}
 						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="w-64 p-0">
+						<DropdownMenuSubContent className="squircle w-[280px] rounded-[14px] p-0">
 							<Search
 								label="Rechercher un projet"
 								value={projectQuery}
@@ -157,9 +169,14 @@ export function AttachMenu({
 					<DropdownMenuSub onOpenChange={() => setRepoQuery('')}>
 						<DropdownMenuSubTrigger disabled={repositories.length === 0}>
 							<GitBranch aria-hidden="true" />
-							Dépôts
+							<span className="flex-1">Dépôts</span>
+							{repos.length > 0 ? (
+								<span className="text-xs text-muted-foreground">
+									{repos.length}
+								</span>
+							) : null}
 						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="w-72 p-0">
+						<DropdownMenuSubContent className="squircle w-[280px] rounded-[14px] p-0">
 							<Search
 								label="Rechercher un dépôt"
 								value={repoQuery}
@@ -185,7 +202,9 @@ export function AttachMenu({
 												}
 											>
 												{choice.icon}
-												{choice.label}
+												<span className="truncate font-mono text-[13px]">
+													{choice.label}
+												</span>
 											</DropdownMenuCheckboxItem>
 										)
 									})}
@@ -195,6 +214,9 @@ export function AttachMenu({
 									<NoResult />
 								)}
 							</div>
+							<p className="m-0 border-t border-hairline px-3.5 py-2 text-xs text-muted-foreground">
+								{maxRepos} dépôts maximum
+							</p>
 						</DropdownMenuSubContent>
 					</DropdownMenuSub>
 				</DropdownMenuContent>

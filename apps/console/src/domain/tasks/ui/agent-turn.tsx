@@ -62,7 +62,9 @@ export function StopButton({
 			onClick={onStop}
 			className={cn(
 				'inline-flex items-center gap-1.5 rounded-md border text-[13px] font-medium text-foreground hover:bg-secondary disabled:opacity-60',
-				showLabel ? 'h-7 px-2.5' : 'size-8 justify-center rounded-full',
+				showLabel
+					? 'h-7 px-2.5'
+					: 'squircle size-[34px] justify-center rounded-[10px]',
 			)}
 		>
 			{cancelling ? (

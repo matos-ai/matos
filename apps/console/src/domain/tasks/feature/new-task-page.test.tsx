@@ -41,7 +41,7 @@ const render = (agentId?: string) =>
 	)
 
 async function write(text: string) {
-	fireEvent.change(await screen.findByLabelText('Demande'), {
+	fireEvent.change(await screen.findByRole('textbox', { name: /^Que veux-tu confier/ }), {
 		target: { value: text },
 	})
 }
@@ -64,11 +64,11 @@ describe('NewTaskPage', () => {
 		await waitFor(() =>
 			expect(
 				screen
-					.getByRole('button', { name: 'Envoyer' })
+					.getByRole('button', { name: /^Envoyer/ })
 					.hasAttribute('disabled'),
 			).toBe(false),
 		)
-		fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+		fireEvent.click(screen.getByRole('button', { name: /^Envoyer/ }))
 		await waitFor(() =>
 			expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toEqual({
 				title: 'Donne moi les 3 derniers commits…',
@@ -89,11 +89,11 @@ describe('NewTaskPage', () => {
 		const fetchMock = mockApi(BASE)
 		await render()
 		await write('Auditer')
-		const input = screen.getByLabelText('Demande')
+		const input = screen.getByRole('textbox', { name: /^Que veux-tu confier/ })
 		await waitFor(() =>
 			expect(
 				screen
-					.getByRole('button', { name: 'Envoyer' })
+					.getByRole('button', { name: /^Envoyer/ })
 					.hasAttribute('disabled'),
 			).toBe(false),
 		)
@@ -152,11 +152,11 @@ describe('NewTaskPage', () => {
 		await waitFor(() =>
 			expect(
 				screen
-					.getByRole('button', { name: 'Envoyer' })
+					.getByRole('button', { name: /^Envoyer/ })
 					.hasAttribute('disabled'),
 			).toBe(false),
 		)
-		fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+		fireEvent.click(screen.getByRole('button', { name: /^Envoyer/ }))
 		await waitFor(() =>
 			expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
 				repository: 'acme/api',
@@ -178,11 +178,11 @@ describe('NewTaskPage', () => {
 		await waitFor(() =>
 			expect(
 				screen
-					.getByRole('button', { name: 'Envoyer' })
+					.getByRole('button', { name: /^Envoyer/ })
 					.hasAttribute('disabled'),
 			).toBe(false),
 		)
-		fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+		fireEvent.click(screen.getByRole('button', { name: /^Envoyer/ }))
 		expect(
 			await screen.findByText('Les informations de la tâche sont invalides.'),
 		).toBeTruthy()
@@ -228,7 +228,7 @@ describe('NewTaskPage', () => {
 			await pick()
 			const chips = await screen.findByRole('list', { name: 'Pièces jointes' })
 			expect(
-				chips.compareDocumentPosition(screen.getByLabelText('Demande')) &
+				chips.compareDocumentPosition(screen.getByRole('textbox', { name: /^Que veux-tu confier/ })) &
 					Node.DOCUMENT_POSITION_FOLLOWING,
 			).toBeTruthy()
 			expect(screen.getByRole('img', { name: 'photo.png' })).toBeTruthy()
@@ -254,11 +254,11 @@ describe('NewTaskPage', () => {
 			await waitFor(() =>
 				expect(
 					screen
-						.getByRole('button', { name: 'Envoyer' })
+						.getByRole('button', { name: /^Envoyer/ })
 						.hasAttribute('disabled'),
 				).toBe(false),
 			)
-			fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+			fireEvent.click(screen.getByRole('button', { name: /^Envoyer/ }))
 			await waitFor(() =>
 				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
 					attachment_ids: ['att-1'],
@@ -273,11 +273,11 @@ describe('NewTaskPage', () => {
 			await waitFor(() =>
 				expect(
 					screen
-						.getByRole('button', { name: 'Envoyer' })
+						.getByRole('button', { name: /^Envoyer/ })
 						.hasAttribute('disabled'),
 				).toBe(false),
 			)
-			fireEvent.click(screen.getByRole('button', { name: 'Envoyer' }))
+			fireEvent.click(screen.getByRole('button', { name: /^Envoyer/ }))
 			await waitFor(() =>
 				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toBeDefined(),
 			)
@@ -301,7 +301,7 @@ describe('NewTaskPage', () => {
 			await render()
 			await write('Auditer')
 			await pick()
-			const send = screen.getByRole('button', { name: 'Envoyer' })
+			const send = screen.getByRole('button', { name: /^Envoyer/ })
 			await waitFor(() => expect(send.hasAttribute('disabled')).toBe(true))
 			expect(await screen.findByText('Envoi de photo.png…')).toBeTruthy()
 			release()
@@ -374,7 +374,7 @@ describe('NewTaskPage', () => {
 		it('takes files pasted into the input', async () => {
 			mockApi({ ...BASE, ...UPLOAD })
 			await render()
-			fireEvent.paste(await screen.findByLabelText('Demande'), {
+			fireEvent.paste(await screen.findByRole('textbox', { name: /^Que veux-tu confier/ }), {
 				clipboardData: { files: [png()], types: ['Files'] },
 			})
 			expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
