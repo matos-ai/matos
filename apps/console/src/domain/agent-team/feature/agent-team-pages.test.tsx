@@ -23,8 +23,25 @@ describe('team list and org chart', () => {
 		clearAuth()
 	})
 
-	it('lists the team from the API with tabs and a new-agent link', async () => {
-		mockApi(LIST)
+	it('lists the team as cards with tabs, the org chart and recruit links', async () => {
+		mockApi({
+			...LIST,
+			'GET /api/v1/analytics/costs/agents': {
+				from: '2026-12-06T00:00:00Z',
+				to: '2026-12-20T00:00:00Z',
+				rows: [
+					{
+						agent_id: 'a-chief',
+						name: 'Chief of Staff',
+						runs: 31,
+						cost_micros: 1_100_000,
+						input_tokens: 0,
+						output_tokens: 0,
+					},
+				],
+				total: { cost_micros: 1_100_000, input_tokens: 0, output_tokens: 0 },
+			},
+		})
 		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
 		expect(await screen.findByRole('heading', { name: 'Agents' })).toBeTruthy()
 		const nav = screen.getByRole('navigation', { name: 'Sections des agents' })
@@ -35,19 +52,37 @@ describe('team list and org chart', () => {
 		).toBe('page')
 		expect(within(nav).getByRole('link', { name: 'Archivés' })).toBeTruthy()
 		expect(
-			within(nav)
-				.getByRole('link', { name: 'Organigramme' })
-				.getAttribute('href'),
+			screen.getByRole('link', { name: 'Organigramme' }).getAttribute('href'),
 		).toBe('/agents/organigramme')
+		const chief = await screen.findByRole('article', { name: 'Chief of Staff' })
+		const recruit = screen.getAllByRole('link', { name: /Recruter un agent/ })
+		expect(recruit).toHaveLength(2)
+		for (const link of recruit) {
+			expect(link.getAttribute('href')).toBe('/agents/nouveau')
+		}
 		expect(
-			screen.getByRole('link', { name: /Nouvel agent/ }).getAttribute('href'),
-		).toBe('/agents/nouveau')
-		const link = await screen.findByRole('link', {
-			name: 'Configurer Chief of Staff',
+			within(chief)
+				.getByRole('link', { name: 'Chief of Staff' })
+				.getAttribute('href'),
+		).toBe('/agents/a-chief')
+		expect(within(chief).getByText('CEO')).toBeTruthy()
+		expect(within(chief).getByText('Claude Sonnet 5.5')).toBeTruthy()
+		expect(await within(chief).findByText('31 exécutions · 14 j')).toBeTruthy()
+		expect(within(chief).getByText('1,10 $')).toBeTruthy()
+		const legal = screen.getByRole('article', {
+			name: 'Veille légale (Sous-domaines)',
 		})
-		expect(link.getAttribute('href')).toBe('/agents/a-chief')
-		expect(screen.getAllByText('en cours')).toHaveLength(1)
-		expect(screen.getAllByText('inactif')).toHaveLength(3)
+		expect(within(legal).getByText('0 exécution · 14 j')).toBeTruthy()
+		expect(screen.getAllByText('Au travail')).toHaveLength(1)
+		expect(screen.getAllByText('Disponible')).toHaveLength(3)
+	})
+
+	it('says when the activity of the agents is unavailable', async () => {
+		mockApi(LIST)
+		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
+		expect(
+			await screen.findAllByText('Activité sur 14 j indisponible'),
+		).toHaveLength(4)
 	})
 
 	it('shows a loading state, then an error state', async () => {
@@ -77,8 +112,8 @@ describe('team list and org chart', () => {
 			'/agents',
 			EXTRA,
 		)
-		expect(await screen.findAllByText('en cours')).toHaveLength(1)
-		expect(screen.queryByText('inactif')).toBeNull()
+		expect(await screen.findAllByText('Au travail')).toHaveLength(1)
+		expect(screen.queryByText('Disponible')).toBeNull()
 		unmount()
 		await renderAtPath(
 			withQueryClient(<AgentTeamPage filter="erreur" />),
@@ -100,12 +135,11 @@ describe('team list and org chart', () => {
 			'/agents',
 			EXTRA,
 		)
-		expect(
-			await screen.findByRole('link', {
-				name: 'Configurer Dev (cycle autonome)',
-			}),
-		).toBeTruthy()
-		expect(screen.getAllByRole('link', { name: /Configurer/ })).toHaveLength(1)
+		const dev = await screen.findByRole('article', {
+			name: 'Dev (cycle autonome)',
+		})
+		expect(within(dev).getByText('En pause')).toBeTruthy()
+		expect(screen.getAllByRole('article')).toHaveLength(1)
 	})
 
 	it('asks the API for archived agents on the archives filter', async () => {
