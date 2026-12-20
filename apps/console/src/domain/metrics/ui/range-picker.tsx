@@ -158,6 +158,7 @@ export function RangePicker({ period, range, today, onChange }: Props) {
 			<PopoverPrimitive.Portal>
 				<PopoverPrimitive.Content
 					align="start"
+					aria-label="Choisir la période"
 					sideOffset={6}
 					className="z-50 flex max-w-[calc(100vw-16px)] flex-wrap gap-3 rounded-lg border bg-popover p-3 text-popover-foreground shadow-md"
 				>
