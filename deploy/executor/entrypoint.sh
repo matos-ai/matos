@@ -6,6 +6,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/companions.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/repositories.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/attachments.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/checkpoint.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 
 : "${GIT_REMOTE:?}" "${BASE_BRANCH:?}" "${BRANCH:?}" "${MODEL:?}" "${MAX_TURNS:?}" "${PROMPT:?}"
 : "${MATOS_TASK_TOKEN:?}"
@@ -202,6 +203,7 @@ case "$harness" in
   antigravity) write_antigravity_config ;;
   mistral-vibe) write_vibe_config ;;
 esac
+harness_turn_cap_warning "$harness" "$MAX_TURNS" >&2
 agent_status=0
 
 if [ "$mode" = audit ]; then
