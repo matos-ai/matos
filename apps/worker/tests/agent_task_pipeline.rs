@@ -26,7 +26,8 @@ use matos_core::{
         crew::service::{CreateAgent, UpdateAgent},
         execution::{
             DraftPullRequest, ExecutorStatus, GithubAppCredentials, PullRequestUrl,
-            RepositoryIssue, RepositoryListing, RepositoryRef, ports::CodeHost,
+            RepositoryIssue, RepositoryListing, RepositoryRef,
+            ports::{CodeHost, MockCodeHost},
         },
         integration::intervention::{
             IntegratorReport, IntegratorRequest, IntegratorTools, ModelAttachment, ToolAnswer,
@@ -1577,6 +1578,7 @@ async fn an_approved_write_resumes_the_agent_which_makes_exactly_that_call_once(
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             decider(world.organization_id),
             matos_common::ApprovalId(approval_id),
             Verdict::Approve,
@@ -1687,6 +1689,7 @@ async fn a_rejected_write_is_noted_on_the_card_and_resumes_nothing() {
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             decider(world.organization_id),
             matos_common::ApprovalId(approval_id),
             Verdict::Reject,
@@ -1745,6 +1748,7 @@ async fn an_approval_that_cannot_resume_still_stands_and_says_why() {
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             decider(world.organization_id),
             matos_common::ApprovalId(approval_id),
             Verdict::Approve,
@@ -2878,6 +2882,7 @@ async fn spec_env_8_a_read_only_agent_writes_nothing_even_with_a_pre_approval() 
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             decider(world.organization_id),
             pending.id,
             Verdict::Approve,

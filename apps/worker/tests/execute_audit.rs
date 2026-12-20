@@ -661,6 +661,7 @@ async fn an_audit_proposing_a_plan_waits_for_a_member_then_applying_it_runs_the_
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             human(organization_id, false),
             approval_id,
             Verdict::Approve,
@@ -708,6 +709,7 @@ async fn an_audit_proposing_a_plan_waits_for_a_member_then_applying_it_runs_the_
     let again = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             human(organization_id, false),
             approval_id,
             Verdict::Approve,
@@ -729,6 +731,7 @@ async fn a_refused_plan_starts_nothing_and_says_so_on_the_card() {
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             human(organization_id, false),
             approval_id,
             Verdict::Reject,
@@ -1048,6 +1051,7 @@ async fn an_audit_reads_its_extra_repositories_as_companions_and_the_plan_carrie
     let decided = world
         .usecase
         .decide_approval(
+            &MockCodeHost::new(),
             human(world.organization_id, false),
             approval_id,
             Verdict::Approve,
@@ -1117,6 +1121,29 @@ fn audit_lines_with_triage(triage: &str) -> Vec<TaskLine> {
             .map(|byte| format!("{byte:02x}"))
             .collect(),
         bytes: triage.len() as u64,
+        truncated: false,
+    }));
+    lines.push(done);
+    lines
+}
+
+fn audit_lines_with_issues(issues: &str) -> Vec<TaskLine> {
+    let mut lines = audit_lines(true, Some(REPORT));
+    let done = lines.pop().unwrap();
+    let encoded = STANDARD.encode(issues);
+    for chunk in encoded.as_bytes().chunks(16) {
+        lines.push(TaskLine::Matos(TaskMarker::IssuesChunk {
+            data: String::from_utf8(chunk.to_vec()).unwrap(),
+        }));
+    }
+    let hash = digest::digest(&digest::SHA256, issues.as_bytes());
+    lines.push(TaskLine::Matos(TaskMarker::IssuesEnd {
+        sha256: hash
+            .as_ref()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        bytes: issues.len() as u64,
         truncated: false,
     }));
     lines.push(done);
@@ -1290,4 +1317,41 @@ async fn a_broken_triage_never_fails_the_audit() {
         serde_json::json!(["triage.json n'est pas un tableau valide"])
     );
     assert_eq!(output["report"], "filed");
+}
+
+#[tokio::test]
+async fn an_audit_proposing_issues_files_one_approval_and_opens_nothing() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+    let issues = r#"[
+        {"repository": "acme/web", "title": "Fuite @octocat", "body": "cc @org/team"},
+        {"repository": "acme/web", "title": "Autre", "body": "x"},
+        {"repository": "acme/elsewhere", "title": "Hors périmètre"}
+    ]"#;
+    let mut host = host_with_issues(IssueThreads::default());
+    host.expect_create_issue().never();
+
+    let (_, output) = audit_of(&world, audit_lines_with_issues(issues), host).await;
+
+    let rows: Vec<(String, String, serde_json::Value, Option<Uuid>)> =
+        sqlx::query_as("SELECT kind, status, detail, card_id FROM approvals WHERE run_id = $1")
+            .bind(world.run_id.0)
+            .fetch_all(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!(rows.len(), 1);
+    let (kind, status, detail, card_id) = &rows[0];
+    assert_eq!(kind, "issue_proposal");
+    assert_eq!(status, "pending");
+    assert_eq!(*card_id, Some(world.card.id.0));
+    assert_eq!(detail["issues"].as_array().unwrap().len(), 2);
+    assert_eq!(detail["issues"][0]["title"], "Fuite @\u{200B}octocat");
+    assert_eq!(detail["issues"][0]["body"], "cc @\u{200B}org/team");
+    let lines = output["issues"].as_str().unwrap();
+    assert!(lines.contains("dépôt hors du périmètre du run"), "{lines}");
+    assert!(
+        lines.contains("2 issues attendent l'approbation d'un membre"),
+        "{lines}"
+    );
 }

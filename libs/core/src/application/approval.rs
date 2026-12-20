@@ -14,7 +14,11 @@ use crate::domain::{
         service::{ApprovalList, ApprovalService, EnvelopedCall, NewEnvelope},
     },
     authorization::Subject,
-    execution::RepositoryRef,
+    execution::{
+        RepositoryRef,
+        issues::{IssueReport, issue_reason},
+        ports::CodeHost,
+    },
 };
 
 const ALREADY_ACTIVE: &str = "execution_already_active";
@@ -53,10 +57,12 @@ impl MatosUseCase {
     /// Records the decision, then acts on it for a tool call on a card: an
     /// approved one starts a new run of the card's agent, for the member who
     /// started the run that asked, allowed to make exactly that call once; a
-    /// rejected one is noted on the card. The decision stands whatever
+    /// rejected one is noted on the card. An approved issue proposal opens
+    /// its issues on `host` and says on the card what came of each. The decision stands whatever
     /// happens next: a run that cannot start is reported in `resume_error`.
-    pub async fn decide_approval(
+    pub async fn decide_approval<H: CodeHost>(
         &self,
+        host: &H,
         subject: Subject,
         id: ApprovalId,
         verdict: Verdict,
@@ -77,8 +83,14 @@ impl MatosUseCase {
                 (ApprovalKind::RepositoryChange, ApprovalStatus::Approved) => {
                     Some(self.apply(&approval, card_id).await)
                 }
+                (ApprovalKind::IssueProposal, ApprovalStatus::Approved) => {
+                    self.open_proposed_issues(host, &approval, card_id).await;
+                    None
+                }
                 (
-                    ApprovalKind::ToolCall | ApprovalKind::RepositoryChange,
+                    ApprovalKind::ToolCall
+                    | ApprovalKind::RepositoryChange
+                    | ApprovalKind::IssueProposal,
                     ApprovalStatus::Rejected,
                 ) => {
                     self.note_rejection(&approval, card_id).await;
@@ -290,6 +302,90 @@ impl MatosUseCase {
         .map_err(|error| CoreError::Database(error.to_string()))
     }
 
+    async fn open_proposed_issues<H: CodeHost>(
+        &self,
+        host: &H,
+        approval: &Approval,
+        card_id: CardId,
+    ) {
+        let organization_id = approval.organization_id;
+        let Some(proposal) = approval.issue_proposal_detail() else {
+            tracing::warn!(approval_id = %approval.id.0, "the proposed issues are unreadable");
+            self.post_system_comment(
+                approval,
+                card_id,
+                "**Issues non ouvertes** : la proposition enregistrée est illisible.".into(),
+            )
+            .await;
+            return;
+        };
+        let initiator = match approval.run_id {
+            Some(run_id) => self
+                .run_initiator(organization_id, run_id)
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(approval_id = %approval.id.0, %error, "the run's initiator was not found");
+                    None
+                }),
+            None => None,
+        };
+        let author = match initiator {
+            Some(initiator) => self
+                .member_git_token(
+                    organization_id,
+                    &initiator,
+                    chrono::Duration::minutes(5),
+                    host,
+                )
+                .await
+                .unwrap_or_else(|error| {
+                    tracing::warn!(approval_id = %approval.id.0, %error, "the member's GitHub token is unusable, the App opens the issues");
+                    None
+                }),
+            None => None,
+        };
+        let mut report = IssueReport::default();
+        for draft in &proposal.drafts {
+            let opened = host
+                .create_issue(
+                    organization_id,
+                    proposal.installation_id,
+                    &draft.repository,
+                    &draft.title,
+                    &draft.body,
+                    author.clone(),
+                )
+                .await;
+            match opened {
+                Ok(url) => report.opened(&draft.repository, &url),
+                Err(error) => {
+                    tracing::warn!(approval_id = %approval.id.0, %error, "an issue was not opened");
+                    report.failed(&draft.repository, issue_reason(&error));
+                }
+            }
+        }
+        let lines: Vec<String> = report
+            .lines()
+            .into_iter()
+            .map(|line| format!("\n- {line}"))
+            .collect();
+        let body = format!("**Issues de l'audit**{}", lines.concat());
+        self.post_system_comment(approval, card_id, defang_mentions(&body))
+            .await;
+    }
+
+    async fn post_system_comment(&self, approval: &Approval, card_id: CardId, body: String) {
+        let subject = Subject {
+            id: approval.decided_by.clone().unwrap_or_default(),
+            organization_id: approval.organization_id,
+            actor: Some(SYSTEM_ACTOR.to_owned()),
+            is_admin: false,
+        };
+        if let Err(error) = self.comment_card(subject, card_id, body, None).await {
+            tracing::warn!(approval_id = %approval.id.0, %error, "the issues were not noted on the card");
+        }
+    }
+
     /// Posts on the card, as the system for the member who decided, that
     /// the call was refused. A failure is logged: the decision stands.
     async fn note_rejection(&self, approval: &Approval, card_id: CardId) {
@@ -342,13 +438,17 @@ fn failure(error: &CoreError) -> String {
 }
 
 fn rejection_comment(approval: &Approval, decider: &str) -> String {
-    let mut body = match approval.planned_change() {
-        Some(change) => format!(
+    let mut body = match (approval.planned_change(), approval.kind) {
+        (_, ApprovalKind::IssueProposal) => format!(
+            "**Issues refusées** : {} a refusé les issues proposées par l'audit ; aucune n'a été ouverte.",
+            defang_mentions(decider)
+        ),
+        (Some(change), _) => format!(
             "**Plan refusé** : {} a refusé le plan proposé pour {} ; rien n'a été modifié. Répondez sur la carte pour que l'agent en propose un autre.",
             defang_mentions(decider),
             defang_mentions(&change.repository)
         ),
-        None => format!(
+        (None, _) => format!(
             "**Demande refusée** : {} a refusé l'appel `{}` demandé par l'agent ; il n'a pas été exécuté et aucune exécution n'est relancée.",
             defang_mentions(decider),
             defang_mentions(approval.tool().unwrap_or("?"))

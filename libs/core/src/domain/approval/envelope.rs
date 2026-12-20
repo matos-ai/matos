@@ -192,6 +192,7 @@ pub fn envelope_decider(id: ApprovalEnvelopeId) -> String {
 pub enum OnApprove {
     ResumeRun,
     ApplyPlan,
+    OpenIssues,
     RecordOnly,
 }
 
@@ -200,6 +201,7 @@ impl OnApprove {
         match self {
             Self::ResumeRun => "resume_run",
             Self::ApplyPlan => "apply_plan",
+            Self::OpenIssues => "open_issues",
             Self::RecordOnly => "record_only",
         }
     }

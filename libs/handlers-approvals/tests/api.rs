@@ -1,5 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
+use std::sync::Arc;
+
 use axum::{Extension, Router};
 use chrono::{Duration, Utc};
 use matos_auth::{AcceptedClients, Actor, FerrisKeyVerifier, Identity};
@@ -12,9 +14,11 @@ use matos_core::{
         authorization::Subject,
         card::service::CreateCard,
         crew::service::CreateAgent,
+        execution::{RepositoryRef, issues::IssueDraft, ports::MockCodeHost},
     },
     infrastructure::postgres,
 };
+use matos_github::{GithubApps, GithubBases};
 use matos_handlers::{AppState, Caller, auth::ADMIN_ROLE};
 use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
@@ -108,7 +112,17 @@ async fn fixture_as(
         organization: organization.clone(),
         token: SecretToken::new("user-token"),
     };
-    let app: Router = matos_handlers_approvals::router()
+    let github = Arc::new(
+        GithubApps::new(
+            usecase.clone(),
+            GithubBases {
+                api_base: "http://127.0.0.1:1".into(),
+                web_base: "http://127.0.0.1:1".into(),
+            },
+        )
+        .unwrap(),
+    );
+    let app: Router = matos_handlers_approvals::router(github)
         .layer(Extension(caller))
         .with_state(state);
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -204,6 +218,71 @@ impl Fixture {
         approval.run_id = None;
         let approval = self.usecase.request_approval(approval).await.unwrap();
         (approval.id, card.id)
+    }
+
+    async fn request_issue_proposal(&self, initiator: &str) -> (ApprovalId, CardId) {
+        let card = self
+            .usecase
+            .create_card(
+                Subject {
+                    id: "user-1".into(),
+                    organization_id: self.organization.id,
+                    actor: None,
+                    is_admin: false,
+                },
+                CreateCard {
+                    title: "Auditer".into(),
+                    description: String::new(),
+                    provenance: None,
+                    run_id: None,
+                    attributes: Default::default(),
+                },
+            )
+            .await
+            .unwrap();
+        let run = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO runs (id, organization_id, card_id, initiated_by, status, pipeline, created_at) \
+             VALUES ($1, $2, $3, $4, 'succeeded', '{execute}', now())",
+        )
+        .bind(run)
+        .bind(self.organization.id.0)
+        .bind(card.id.0)
+        .bind(initiator)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        let drafts: Vec<IssueDraft> = ["web", "api"]
+            .iter()
+            .map(|name| IssueDraft {
+                repository: format!("acme/{name}").parse::<RepositoryRef>().unwrap(),
+                title: format!("Fuite {name}"),
+                body: "détails".into(),
+            })
+            .collect();
+        let mut approval = Approval::issue_proposal(
+            self.organization.id,
+            Some((AgentId::new(), "Auditrice")),
+            card.id,
+            RunId(run),
+            4242,
+            &drafts,
+            Utc::now(),
+        )
+        .unwrap();
+        approval.requested_by_agent_id = None;
+        let approval = self.usecase.request_approval(approval).await.unwrap();
+        (approval.id, card.id)
+    }
+
+    async fn card_comments(&self, card: CardId) -> Vec<(Option<String>, String)> {
+        sqlx::query_as(
+            "SELECT author_actor, body FROM card_comments WHERE card_id = $1 ORDER BY created_at",
+        )
+        .bind(card.0)
+        .fetch_all(&self.pool)
+        .await
+        .unwrap()
     }
 
     async fn announced(&self, id: ApprovalId, kind: &str) -> i64 {
@@ -350,15 +429,33 @@ async fn only_the_member_who_started_the_run_or_an_admin_decides() {
 
     let by_another = fixture
         .usecase
-        .decide_approval(member("user-1", false), asked[0], Verdict::Reject, None)
+        .decide_approval(
+            &MockCodeHost::new(),
+            member("user-1", false),
+            asked[0],
+            Verdict::Reject,
+            None,
+        )
         .await;
     let by_an_admin = fixture
         .usecase
-        .decide_approval(member("user-1", true), asked[0], Verdict::Reject, None)
+        .decide_approval(
+            &MockCodeHost::new(),
+            member("user-1", true),
+            asked[0],
+            Verdict::Reject,
+            None,
+        )
         .await;
     let by_the_initiator = fixture
         .usecase
-        .decide_approval(member("user-2", false), asked[1], Verdict::Reject, None)
+        .decide_approval(
+            &MockCodeHost::new(),
+            member("user-2", false),
+            asked[1],
+            Verdict::Reject,
+            None,
+        )
         .await;
 
     assert!(matches!(by_another, Err(CoreError::Forbidden { .. })));
@@ -381,11 +478,23 @@ async fn an_approval_with_no_run_is_decided_by_an_admin_only() {
 
     let by_a_member = fixture
         .usecase
-        .decide_approval(member(false), approval, Verdict::Approve, None)
+        .decide_approval(
+            &MockCodeHost::new(),
+            member(false),
+            approval,
+            Verdict::Approve,
+            None,
+        )
         .await;
     let by_an_admin = fixture
         .usecase
-        .decide_approval(member(true), approval, Verdict::Approve, None)
+        .decide_approval(
+            &MockCodeHost::new(),
+            member(true),
+            approval,
+            Verdict::Approve,
+            None,
+        )
         .await;
 
     assert!(matches!(by_a_member, Err(CoreError::Forbidden { .. })));
@@ -757,4 +866,97 @@ async fn spec_env_9_an_approval_says_what_approving_it_will_do_and_when_it_expir
     let expires: chrono::DateTime<Utc> = call["expires_at"].as_str().unwrap().parse().unwrap();
     let created: chrono::DateTime<Utc> = call["created_at"].as_str().unwrap().parse().unwrap();
     assert_eq!(expires - created, Duration::days(7));
+}
+
+fn admin(fixture: &Fixture) -> Subject {
+    Subject {
+        id: "user-1".into(),
+        organization_id: fixture.organization.id,
+        actor: None,
+        is_admin: true,
+    }
+}
+
+#[tokio::test]
+async fn approving_an_issue_proposal_opens_each_issue_and_says_so_on_the_card() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (approval, card) = fixture.request_issue_proposal("user-2").await;
+    let mut host = MockCodeHost::new();
+    host.expect_create_issue().times(2).returning(
+        |_, installation, repository, title, _, author| {
+            assert_eq!(installation, 4242);
+            assert!(author.is_none());
+            let url = format!("https://github.com/{repository}/issues/1");
+            assert!(title.starts_with("Fuite"));
+            Box::pin(std::future::ready(if repository.name() == "web" {
+                Ok(url)
+            } else {
+                Err(CoreError::Invalid("boom".into()))
+            }))
+        },
+    );
+
+    let decided = fixture
+        .usecase
+        .decide_approval(&host, admin(&fixture), approval, Verdict::Approve, None)
+        .await
+        .unwrap();
+
+    assert_eq!(decided.approval.status, ApprovalStatus::Approved);
+    let posted = fixture.card_comments(card).await;
+    assert_eq!(posted.len(), 1);
+    assert_eq!(posted[0].0.as_deref(), Some("Matos"));
+    assert!(
+        posted[0]
+            .1
+            .contains("- acme/web : https://github.com/acme/web/issues/1")
+    );
+    assert!(posted[0].1.contains("- acme/api : non créée (boom)"));
+}
+
+#[tokio::test]
+async fn rejecting_an_issue_proposal_opens_nothing_and_notes_it() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (approval, card) = fixture.request_issue_proposal("user-2").await;
+    let mut host = MockCodeHost::new();
+    host.expect_create_issue().never();
+
+    let decided = fixture
+        .usecase
+        .decide_approval(&host, admin(&fixture), approval, Verdict::Reject, None)
+        .await
+        .unwrap();
+
+    assert_eq!(decided.approval.status, ApprovalStatus::Rejected);
+    let posted = fixture.card_comments(card).await;
+    assert_eq!(posted.len(), 1);
+    assert!(posted[0].1.starts_with("**Issues refusées**"));
+}
+
+#[tokio::test]
+async fn a_member_who_did_not_start_the_run_cannot_decide_its_issue_proposal() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (approval, card) = fixture.request_issue_proposal("user-2").await;
+    let mut host = MockCodeHost::new();
+    host.expect_create_issue().never();
+    let other = Subject {
+        id: "user-3".into(),
+        organization_id: fixture.organization.id,
+        actor: None,
+        is_admin: false,
+    };
+
+    let refused = fixture
+        .usecase
+        .decide_approval(&host, other, approval, Verdict::Approve, None)
+        .await;
+
+    assert!(matches!(refused, Err(CoreError::Forbidden { .. })));
+    assert!(fixture.card_comments(card).await.is_empty());
 }

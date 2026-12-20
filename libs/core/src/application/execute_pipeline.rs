@@ -46,7 +46,7 @@ use crate::{
                 ISSUE_CONTEXT_MAX_ISSUES, ISSUE_CONTEXT_PATH, ISSUES_PERMISSION_MISSING,
                 IssueContext, IssueContextProblem, IssueContextState,
             },
-            issues::{ISSUES_PATH, parse_issues},
+            issues::{ISSUES_PATH, IssueDraft, escape_markdown, parse_issues},
             ports::{CodeHost, TaskGrantRepository, TaskRunner},
             report::ReportOutcome,
             repository_config::{REPOSITORY_CONFIG_PATH, RepositoryConfig},
@@ -544,6 +544,17 @@ fn output_of(digest: &Digest, extras: &Extras) -> Result<serde_json::Value, Core
     .map_err(|error| CoreError::Internal(format!("encoding the execution report: {error}")))
 }
 
+pub(super) fn defanged(drafts: Vec<IssueDraft>) -> Vec<IssueDraft> {
+    drafts
+        .into_iter()
+        .map(|draft| IssueDraft {
+            repository: draft.repository,
+            title: defang_mentions(&draft.title),
+            body: defang_mentions(&draft.body),
+        })
+        .collect()
+}
+
 fn reason_of(error: &CoreError) -> String {
     match error {
         CoreError::Internal(message) | CoreError::Invalid(message) => message.clone(),
@@ -845,7 +856,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 extras.plan = Some(self.propose_plan(context, &prepared, plan).await);
             }
             if let Some(issues) = issues {
-                extras.issues = Some(self.open_issues(context, host, &prepared, issues).await);
+                extras.issues = Some(self.propose_issues(context, &prepared, issues).await);
             }
             if let Some(triage) = triage {
                 let known = match &extras.issue_context {
@@ -2104,12 +2115,12 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         })
     }
 
-    /// Opens the issues an audit proposed, on the repositories the run worked
-    /// on and no others. One line per issue, for the card.
-    async fn open_issues(
+    /// Files the issues an audit proposed, on the repositories the run worked
+    /// on and no others, as one approval: nothing is opened before a member
+    /// approves it. The lines for the card say what was refused and what waits.
+    async fn propose_issues(
         &self,
         context: &ExecutionContext,
-        host: &H,
         prepared: &Prepared,
         text: &str,
     ) -> String {
@@ -2118,56 +2129,42 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             .collect();
         let proposed = parse_issues(text, &allowed);
         let mut lines = proposed.refused;
+        let drafts = defanged(proposed.drafts);
+        if drafts.is_empty() {
+            return lines.join("\n");
+        }
         let run = &context.run;
-        let author = self
-            .usecase
-            .member_git_token(
+        let agent = prepared
+            .agent
+            .as_ref()
+            .map(|source| (source.agent.id, source.agent.name.as_str()));
+        let count = drafts.len();
+        let filed = retry_transient(self.config.max_attempts, self.config.retry_base, |_| {
+            self.usecase.request_issue_proposal(
                 run.organization_id,
-                &run.initiated_by,
-                chrono::Duration::minutes(5),
-                host,
+                agent,
+                context.card_id,
+                run.id,
+                prepared.installation_id,
+                drafts.clone(),
             )
-            .await
-            .unwrap_or_else(|error| {
-                tracing::warn!(run_id = %run.id, %error, "the member's GitHub token is unusable, the App opens the issues");
-                None
-            });
-        let mut failed: Vec<(String, String, usize)> = Vec::new();
-        for draft in proposed.drafts {
-            let opened = host
-                .create_issue(
-                    prepared.organization_id,
-                    prepared.installation_id,
-                    &draft.repository,
-                    &draft.title,
-                    &draft.body,
-                    author.clone(),
-                )
-                .await;
-            match opened {
-                Ok(url) => lines.push(format!("{} : {url}", draft.repository)),
-                Err(error) => {
-                    tracing::warn!(run_id = %context.run.id, %error, "an issue was not opened");
-                    let repository = draft.repository.to_string();
-                    let reason = issue_reason(&error);
-                    match failed
-                        .iter_mut()
-                        .find(|(seen, why, _)| *seen == repository && *why == reason)
-                    {
-                        Some((_, _, count)) => *count += 1,
-                        None => failed.push((repository, reason, 1)),
-                    }
-                }
+        })
+        .await;
+        match filed {
+            Ok(_) if count == 1 => {
+                lines.push("1 issue attend l'approbation d'un membre avant d'être ouverte".into());
+            }
+            Ok(_) => lines.push(format!(
+                "{count} issues attendent l'approbation d'un membre avant d'être ouvertes"
+            )),
+            Err(error) => {
+                tracing::warn!(run_id = %run.id, %error, "the issues were not filed");
+                lines.push(format!(
+                    "issues non proposées : {}",
+                    escape_markdown(&reason_of(&error))
+                ));
             }
         }
-        lines.extend(failed.into_iter().map(|(repository, reason, count)| {
-            let reason = escape_markdown(&reason);
-            if count == 1 {
-                format!("{repository} : non créée ({reason})")
-            } else {
-                format!("{repository} : {count} issues non créées ({reason})")
-            }
-        }));
         lines.join("\n")
     }
 
@@ -2513,24 +2510,6 @@ fn triage_note(triage: &Triage) -> String {
         0 => format!("Tri des issues : {ranked}."),
         1 => format!("Tri des issues : {ranked}, 1 ligne refusée."),
         count => format!("Tri des issues : {ranked}, {count} lignes refusées."),
-    }
-}
-
-/// Keeps an error code such as `a_b_c` from turning into italics in a card.
-fn escape_markdown(text: &str) -> String {
-    text.replace('\\', "\\\\")
-        .replace('_', "\\_")
-        .replace('*', "\\*")
-        .replace('`', "\\`")
-}
-
-/// Why an issue was not opened, in words, for a card's comment.
-fn issue_reason(error: &CoreError) -> String {
-    let reason = reason_of(error);
-    if reason.contains("github_app_issues_permission_missing") {
-        "l'installation GitHub n'a pas la permission Issues en écriture : un propriétaire de l'organisation doit accepter la mise à jour de l'application".to_owned()
-    } else {
-        reason
     }
 }
 
@@ -2987,7 +2966,7 @@ fn build_audit_prompt(
     let fields = card_block(card, replies);
     let plan = if proposes {
         format!(
-            "\n- If the card asks for changes to the repository, also write the change you propose, in Markdown, to the file {PLAN_PATH}, outside the repository: the files to change, what to change in each, and how to check the result. A member reads it and may approve it; another run then carries it out. Write no plan when the card only asks a question or when there is nothing to change.\n- If the card or your instructions call for issues to be opened, write them to the file {ISSUES_PATH}, outside the repository, as a JSON array of objects with \"repository\" (owner/name, the repository you were given), \"title\" and \"body\" (Markdown: the finding with file and line, the impact, the fix). The platform opens them; you cannot. Write no such file when neither asks for issues."
+            "\n- If the card asks for changes to the repository, also write the change you propose, in Markdown, to the file {PLAN_PATH}, outside the repository: the files to change, what to change in each, and how to check the result. A member reads it and may approve it; another run then carries it out. Write no plan when the card only asks a question or when there is nothing to change.\n- If the card or your instructions call for issues to be opened, write them to the file {ISSUES_PATH}, outside the repository, as a JSON array of objects with \"repository\" (owner/name, the repository you were given), \"title\" and \"body\" (Markdown: the finding with file and line, the impact, the fix). A member approves them, then the platform opens them; you cannot. Write no such file when neither asks for issues."
         )
     } else {
         String::new()
@@ -3551,14 +3530,6 @@ mod tests {
     }
 
     #[test]
-    fn an_error_code_in_a_card_is_not_read_as_markdown() {
-        assert_eq!(
-            escape_markdown("github_app_issues_permission_missing"),
-            "github\\_app\\_issues\\_permission\\_missing"
-        );
-    }
-
-    #[test]
     fn the_card_lists_the_issues_that_were_opened() {
         let body = audit_comment_body(
             &Digest::default(),
@@ -3815,6 +3786,18 @@ mod tests {
         assert!(stopped_reason("error_during_execution").starts_with("arrêté"));
         assert!(stopped_reason("success").starts_with("arrêté"));
         assert_eq!(stopped_reason("other"), "arrêté : other");
+    }
+
+    #[test]
+    fn a_proposed_issue_is_stored_defanged() {
+        let draft = IssueDraft {
+            repository: "acme/web".parse().unwrap(),
+            title: "ping @octocat".into(),
+            body: "cc @org/team".into(),
+        };
+        let stored = defanged(vec![draft]);
+        assert_eq!(stored[0].title, "ping @\u{200B}octocat");
+        assert_eq!(stored[0].body, "cc @\u{200B}org/team");
     }
 
     #[test]

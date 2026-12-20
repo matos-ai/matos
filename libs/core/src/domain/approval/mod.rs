@@ -8,7 +8,10 @@ use matos_common::{AgentId, ApprovalId, CardId, CoreError, OrganizationId, RunId
 use serde_json::{Value, json};
 
 use self::envelope::OnApprove;
-use crate::domain::card::bounded_text;
+use crate::domain::{
+    card::bounded_text,
+    execution::{RepositoryRef, issues::IssueDraft},
+};
 
 /// A decision an agent, or the system, asks a member to take.
 #[derive(Debug, Clone, PartialEq)]
@@ -80,6 +83,12 @@ pub struct PlannedChange {
     pub plan: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IssueProposal {
+    pub installation_id: i64,
+    pub drafts: Vec<IssueDraft>,
+}
+
 /// Author of the comments the system posts on a card about an approval.
 pub const SYSTEM_ACTOR: &str = "Matos";
 
@@ -89,6 +98,7 @@ pub enum ApprovalKind {
     AgentAction,
     /// A plan an agent wrote in a read-only run, to carry out in a change run.
     RepositoryChange,
+    IssueProposal,
 }
 
 impl ApprovalKind {
@@ -97,6 +107,7 @@ impl ApprovalKind {
             Self::ToolCall => "tool_call",
             Self::AgentAction => "agent_action",
             Self::RepositoryChange => "repository_change",
+            Self::IssueProposal => "issue_proposal",
         }
     }
 }
@@ -109,6 +120,7 @@ impl TryFrom<&str> for ApprovalKind {
             "tool_call" => Ok(Self::ToolCall),
             "agent_action" => Ok(Self::AgentAction),
             "repository_change" => Ok(Self::RepositoryChange),
+            "issue_proposal" => Ok(Self::IssueProposal),
             other => Err(CoreError::Invalid(format!("unknown approval kind {other}"))),
         }
     }
@@ -257,6 +269,88 @@ impl Approval {
         }
     }
 
+    pub fn issue_proposal(
+        organization_id: OrganizationId,
+        agent: Option<(AgentId, &str)>,
+        card_id: CardId,
+        run_id: RunId,
+        installation_id: i64,
+        drafts: &[IssueDraft],
+        now: DateTime<Utc>,
+    ) -> Result<Self, CoreError> {
+        let count = drafts.len();
+        let noun = if count == 1 {
+            "issue proposée"
+        } else {
+            "issues proposées"
+        };
+        let by = agent.map_or("l'audit", |(_, name)| name);
+        let title: String = format!("Ouvrir {count} {noun} par {by}")
+            .chars()
+            .take(TITLE_MAX_CHARS)
+            .collect();
+        let issues: Vec<Value> = drafts
+            .iter()
+            .map(|draft| {
+                json!({
+                    "repository": draft.repository.to_string(),
+                    "title": draft.title,
+                    "body": draft.body,
+                })
+            })
+            .collect();
+        let detail = json!({"installation_id": installation_id, "issues": issues});
+        let size = serde_json::to_vec(&detail).map_or(usize::MAX, |bytes| bytes.len());
+        if size > DETAIL_MAX_BYTES {
+            return Err(CoreError::Invalid(format!(
+                "les {count} issues proposées dépassent {} Ko : aucune n'est soumise à approbation",
+                DETAIL_MAX_BYTES / 1024
+            )));
+        }
+        Ok(Self {
+            id: ApprovalId::new(),
+            organization_id,
+            kind: ApprovalKind::IssueProposal,
+            title,
+            detail,
+            requested_by_agent_id: agent.map(|(id, _)| id),
+            card_id: Some(card_id),
+            run_id: Some(run_id),
+            status: ApprovalStatus::Pending,
+            decided_by: None,
+            decided_at: None,
+            decision_note: None,
+            created_at: now,
+            arguments_hash: None,
+            resumed_run_id: None,
+            expires_at: now + pending_ttl(),
+        })
+    }
+
+    pub fn issue_proposal_detail(&self) -> Option<IssueProposal> {
+        if self.kind != ApprovalKind::IssueProposal {
+            return None;
+        }
+        let drafts = self.detail["issues"]
+            .as_array()?
+            .iter()
+            .map(|issue| {
+                Some(IssueDraft {
+                    repository: issue["repository"]
+                        .as_str()?
+                        .parse::<RepositoryRef>()
+                        .ok()?,
+                    title: issue["title"].as_str()?.to_owned(),
+                    body: issue["body"].as_str()?.to_owned(),
+                })
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(IssueProposal {
+            installation_id: self.detail["installation_id"].as_i64()?,
+            drafts,
+        })
+    }
+
     /// The change a `repository_change` approval asks to make.
     pub fn planned_change(&self) -> Option<PlannedChange> {
         if self.kind != ApprovalKind::RepositoryChange {
@@ -282,7 +376,9 @@ impl Approval {
     pub fn tool(&self) -> Option<&str> {
         match self.kind {
             ApprovalKind::ToolCall => self.detail["tool"].as_str(),
-            ApprovalKind::AgentAction | ApprovalKind::RepositoryChange => None,
+            ApprovalKind::AgentAction
+            | ApprovalKind::RepositoryChange
+            | ApprovalKind::IssueProposal => None,
         }
     }
 
@@ -292,6 +388,7 @@ impl Approval {
                 OnApprove::ResumeRun
             }
             ApprovalKind::RepositoryChange => OnApprove::ApplyPlan,
+            ApprovalKind::IssueProposal => OnApprove::OpenIssues,
             ApprovalKind::ToolCall | ApprovalKind::AgentAction => OnApprove::RecordOnly,
         }
     }
@@ -449,6 +546,74 @@ mod tests {
             &json!({"amount": 12, "api_key": "sk-123"}),
             Utc::now(),
         )
+    }
+
+    fn drafts() -> Vec<IssueDraft> {
+        vec![
+            IssueDraft {
+                repository: "acme/web".parse().unwrap(),
+                title: "Fuite".into(),
+                body: "détails".into(),
+            },
+            IssueDraft {
+                repository: "acme/api".parse().unwrap(),
+                title: "Autre".into(),
+                body: String::new(),
+            },
+        ]
+    }
+
+    fn proposal(drafts: &[IssueDraft]) -> Result<Approval, CoreError> {
+        Approval::issue_proposal(
+            OrganizationId::new(),
+            Some((AgentId::new(), "Audit")),
+            CardId::new(),
+            RunId::new(),
+            42,
+            drafts,
+            Utc::now(),
+        )
+    }
+
+    #[test]
+    fn an_issue_proposal_round_trips_its_drafts_and_installation() {
+        let approval = proposal(&drafts()).unwrap();
+        assert_eq!(approval.kind, ApprovalKind::IssueProposal);
+        assert_eq!(approval.status, ApprovalStatus::Pending);
+        assert_eq!(approval.title, "Ouvrir 2 issues proposées par Audit");
+        let read = approval.issue_proposal_detail().unwrap();
+        assert_eq!(read.installation_id, 42);
+        assert_eq!(read.drafts, drafts());
+        assert!(pending().issue_proposal_detail().is_none());
+    }
+
+    #[test]
+    fn an_unreadable_issue_proposal_reads_as_none() {
+        let mut approval = proposal(&drafts()).unwrap();
+        approval.detail = json!({"installation_id": 42});
+        assert!(approval.issue_proposal_detail().is_none());
+    }
+
+    #[test]
+    fn issues_over_the_detail_cap_are_refused_not_cut() {
+        let big = vec![
+            IssueDraft {
+                repository: "acme/web".parse().unwrap(),
+                title: "t".into(),
+                body: "a".repeat(DETAIL_MAX_BYTES),
+            };
+            2
+        ];
+        assert!(matches!(proposal(&big), Err(CoreError::Invalid(_))));
+    }
+
+    #[test]
+    fn the_issue_proposal_kind_string_round_trips() {
+        assert_eq!(ApprovalKind::IssueProposal.as_str(), "issue_proposal");
+        assert_eq!(
+            ApprovalKind::try_from("issue_proposal").unwrap(),
+            ApprovalKind::IssueProposal
+        );
     }
 
     #[test]

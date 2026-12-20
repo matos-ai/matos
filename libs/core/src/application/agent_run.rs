@@ -32,7 +32,10 @@ use crate::{
             ports::{DelegationVault, TokenExchanger},
         },
         event::ports::EventEmitter,
-        execution::{harness::Harness, harness_of_agent, ports::GithubInstallationRepository},
+        execution::{
+            harness::Harness, harness_of_agent, issues::IssueDraft,
+            ports::GithubInstallationRepository,
+        },
         mcp::{
             McpConnector,
             ports::{McpConnectionRepository, McpConnectorRepository},
@@ -908,6 +911,30 @@ impl MatosUseCase {
             &change,
             Utc::now().trunc_subsecs(6),
         );
+        ApprovalService::new(approval_repository, emitter, authz)
+            .request(approval)
+            .await
+    }
+
+    #[transactional(approval, emitter, authz)]
+    pub async fn request_issue_proposal(
+        &self,
+        organization_id: OrganizationId,
+        agent: Option<(AgentId, &str)>,
+        card_id: CardId,
+        run_id: RunId,
+        installation_id: i64,
+        drafts: Vec<IssueDraft>,
+    ) -> Result<Approval, CoreError> {
+        let approval = Approval::issue_proposal(
+            organization_id,
+            agent,
+            card_id,
+            run_id,
+            installation_id,
+            &drafts,
+            Utc::now().trunc_subsecs(6),
+        )?;
         ApprovalService::new(approval_repository, emitter, authz)
             .request(approval)
             .await

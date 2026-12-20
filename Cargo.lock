@@ -5329,6 +5329,7 @@ dependencies = [
  "matos-auth",
  "matos-common",
  "matos-core",
+ "matos-github",
  "matos-handlers",
  "reqwest 0.12.28",
  "serde",

@@ -17,6 +17,7 @@ import {
 	type Decision,
 	formatWhen,
 	isExpiredApproval,
+	issuesOf,
 	KIND_LABEL,
 	ON_APPROVE_LABEL,
 	planOf,
@@ -60,11 +61,17 @@ export function ApprovalCard({
 	const noteId = useId()
 	const call = toolCallOf(a)
 	const plan = planOf(a)
+	const issues = issuesOf(a)
 	const hasDetail = Object.keys(a.detail).length > 0
 	const expired = isExpiredApproval(a)
 	const pending = a.status === 'pending' && !expired
 	const target = authorizeTarget(a)
 	const status = expired ? 'expired' : a.status
+	const approveLabel = plan
+		? 'Appliquer'
+		: issues
+			? 'Ouvrir les issues'
+			: 'Approuver'
 
 	return (
 		<article
@@ -147,6 +154,22 @@ export function ApprovalCard({
 						</p>
 					) : null}
 				</div>
+			) : issues ? (
+				<section aria-label="Issues à ouvrir" className="grid gap-1.5">
+					<p className="m-0 text-xs text-muted-foreground">
+						Rien n'est ouvert sur GitHub avant « Ouvrir les issues ».
+					</p>
+					<ul className="m-0 grid list-none gap-1 p-0 text-[13px]">
+						{issues.map((issue) => (
+							<li key={`${issue.repository} ${issue.title}`}>
+								<code className="rounded bg-secondary px-1.5 py-px font-mono text-[12px] text-foreground">
+									{issue.repository}
+								</code>{' '}
+								{issue.title}
+							</li>
+						))}
+					</ul>
+				</section>
 			) : call ? (
 				<div className="grid gap-1.5">
 					<p className="m-0 text-xs text-muted-foreground">
@@ -198,10 +221,10 @@ export function ApprovalCard({
 							type="button"
 							size="sm"
 							disabled={busy}
-							aria-label={`${plan ? 'Appliquer' : 'Approuver'} : ${a.title}`}
+							aria-label={`${approveLabel} : ${a.title}`}
 							onClick={() => onDecide(a.id, 'approve', note)}
 						>
-							{plan ? 'Appliquer' : 'Approuver'}
+							{approveLabel}
 						</Button>
 						{target && onApproveAndAuthorize ? (
 							<AuthorizeDialog

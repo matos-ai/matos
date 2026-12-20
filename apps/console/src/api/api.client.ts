@@ -94,8 +94,8 @@ export namespace Schemas {
   export type ApprovalDecisionDto = "approve" | "reject";
   export type ApprovalEnvelopeId = string;
   export type ApprovalId = string;
-  export type ApprovalKindDto = "tool_call" | "agent_action" | "repository_change";
-  export type OnApproveDto = "resume_run" | "apply_plan" | "record_only";
+  export type ApprovalKindDto = "tool_call" | "agent_action" | "repository_change" | "issue_proposal";
+  export type OnApproveDto = "resume_run" | "apply_plan" | "open_issues" | "record_only";
   export type ApprovalStatusDto = "pending" | "approved" | "rejected" | "expired";
   export type ApprovalResponse = {
     card_id?: (null | CardId) | undefined;
