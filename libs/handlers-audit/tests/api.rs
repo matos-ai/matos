@@ -448,11 +448,11 @@ async fn a_spent_monthly_budget_refuses_a_new_run_of_the_agent() {
 
     assert_eq!(
         by_the_agent,
-        AgentRunRefusal::BudgetSpent("l'agent Iris".into())
+        AgentRunRefusal::BudgetSpent("agent Iris".into())
     );
     assert_eq!(
         by_the_organization,
-        AgentRunRefusal::BudgetSpent("l'organisation".into())
+        AgentRunRefusal::BudgetSpent("the organization".into())
     );
     assert!(!matches!(with_room, AgentRunRefusal::BudgetSpent(_)));
 }

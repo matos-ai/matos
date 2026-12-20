@@ -14,7 +14,7 @@ use crate::domain::{
 };
 
 pub const NO_PROVIDER_MESSAGE: &str =
-    "Aucun fournisseur LLM connecté : ajoutez votre clé dans Paramètres > Fournisseurs";
+    "no LLM provider is connected: add a key in the provider settings";
 const MODEL_MAX_CHARS: usize = 200;
 const LOCAL_SUFFIXES: [&str; 6] = [
     ".localhost",
@@ -375,6 +375,6 @@ mod tests {
 
     #[test]
     fn the_no_provider_message_points_to_the_settings() {
-        assert!(NO_PROVIDER_MESSAGE.contains("Paramètres > Fournisseurs"));
+        assert!(NO_PROVIDER_MESSAGE.contains("provider settings"));
     }
 }

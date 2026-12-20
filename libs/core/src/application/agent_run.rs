@@ -205,8 +205,8 @@ async fn usable_connectors<'a>(
 
 fn holder_of(spent: &BudgetStatus, agent: &CrewAgent) -> String {
     match spent.budget.agent_id {
-        None => "l'organisation".to_owned(),
-        Some(_) => format!("l'agent {}", agent.name),
+        None => "the organization".to_owned(),
+        Some(_) => format!("agent {}", agent.name),
     }
 }
 
@@ -778,7 +778,7 @@ impl MatosUseCase {
             return Ok(Err(AgentRunRefusal::ExecutorDisabled(
                 status
                     .reason
-                    .unwrap_or_else(|| "aucun exécutant disponible".into()),
+                    .unwrap_or_else(|| "no executor is available".into()),
             )));
         }
         // The executor's default harness is Claude Code: an agent whose model
@@ -848,7 +848,7 @@ impl MatosUseCase {
         let agent = crew_agent_repository
             .find(organization_id, task.agent_id)
             .await?
-            .ok_or_else(|| CoreError::Invalid("l'agent de l'exécution est introuvable".into()))?;
+            .ok_or_else(|| CoreError::Invalid("the agent of the run is not found".into()))?;
         let skills = in_agent_order(
             skill_repository
                 .active_by_slugs(organization_id, agent.skills.as_slice())

@@ -1476,7 +1476,7 @@ async fn a_disabled_executor_fails_the_run_at_once_with_a_clear_reason() {
     let pipeline: Pipeline = ExecutePipeline::new(
         world.usecase.clone(),
         Executor::Disabled {
-            reason: "les exécutions sont désactivées (EXECUTOR_NAMESPACE)".into(),
+            reason: "runs are disabled (EXECUTOR_NAMESPACE)".into(),
         },
         config(),
     );
@@ -1487,7 +1487,7 @@ async fn a_disabled_executor_fails_the_run_at_once_with_a_clear_reason() {
     assert_eq!(status, "failed");
     assert_eq!(
         failure.as_deref(),
-        Some("les exécutions sont désactivées (EXECUTOR_NAMESPACE)")
+        Some("runs are disabled (EXECUTOR_NAMESPACE)")
     );
     assert_eq!(delegations(&world.pool, world.run_id).await, 0);
 }

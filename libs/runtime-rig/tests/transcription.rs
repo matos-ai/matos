@@ -238,7 +238,7 @@ async fn an_answer_without_text_is_an_error() {
         .await
         .unwrap_err();
 
-    assert!(error.to_string().contains("illisible"), "{error}");
+    assert!(error.to_string().contains("unreadable"), "{error}");
 }
 
 #[tokio::test]
@@ -251,7 +251,7 @@ async fn an_unreachable_provider_is_an_error() {
         .unwrap_err();
 
     let message = error.to_string();
-    assert!(message.contains("injoignable"), "{message}");
+    assert!(message.contains("unreachable"), "{message}");
     assert!(!message.contains("127.0.0.1"), "{message}");
 }
 
@@ -290,7 +290,7 @@ async fn a_provider_answer_over_1_mib_is_refused() {
         .await
         .unwrap_err();
 
-    assert!(error.to_string().contains("trop volumineuse"), "{error}");
+    assert!(error.to_string().contains("too large"), "{error}");
 }
 
 #[tokio::test]

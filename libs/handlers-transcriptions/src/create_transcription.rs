@@ -67,7 +67,7 @@ pub async fn handler<F: TranscriberFactory + 'static>(
         .await
         .map_err(api_error)?;
     let _permit = state.permits.try_acquire().map_err(|_| {
-        crate::busy("Trop d’audios en cours de transcription, réessayez dans un instant.")
+        crate::busy("Too many audio files are being transcribed, retry in a moment.")
     })?;
     let declared = headers
         .get(CONTENT_LENGTH)

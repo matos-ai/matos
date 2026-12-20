@@ -795,7 +795,7 @@ async fn a_reader_failure_is_a_502_that_carries_its_message() {
     let url = serve_documents(
         &pool,
         caller(&organization, None),
-        FakeReaders::failing("Le service de lecture des PDF est injoignable."),
+        FakeReaders::failing("The PDF reading service is unreachable."),
     )
     .await;
 
@@ -803,10 +803,7 @@ async fn a_reader_failure_is_a_502_that_carries_its_message() {
 
     assert_eq!(status, 502);
     assert_eq!(body["code"], "bad_gateway");
-    assert_eq!(
-        body["message"],
-        "Le service de lecture des PDF est injoignable."
-    );
+    assert_eq!(body["message"], "The PDF reading service is unreachable.");
     assert!(!body.to_string().contains("mistral-secret-key"));
 }
 
@@ -846,7 +843,7 @@ async fn a_fifth_pdf_is_a_503_at_once_and_the_slot_frees_when_one_finishes() {
     assert_eq!(status, 503);
     assert_eq!(
         body["message"],
-        "Trop de PDF en cours de lecture, réessayez dans un instant."
+        "Too many PDF files are being read, retry in a moment."
     );
     assert_eq!(readers.reads().len(), 4);
     gate.add_permits(5);

@@ -562,10 +562,7 @@ async fn deciding_a_tool_call_says_whether_a_run_resumed_it() {
     assert_eq!(status, StatusCode::OK, "{body}");
     assert_eq!(body["status"], "approved");
     assert_eq!(body["resumed_run_id"], Value::Null);
-    assert_eq!(
-        body["resume_error"],
-        "la carte n'est assignée à aucun agent"
-    );
+    assert_eq!(body["resume_error"], "the card is not assigned to an agent");
     let (_, detail) = fixture.get(&format!("/api/v1/approvals/{approved}")).await;
     assert_eq!(detail["status"], "approved");
     assert_eq!(detail["resumed_run_id"], Value::Null);

@@ -316,7 +316,7 @@ where
                 state: TurnState::default(),
                 status: MessageStatus::Failed,
                 closing: Closing::BudgetSpent(
-                    "le budget mensuel de l'organisation est épuisé".into(),
+                    "the monthly budget of the organization is spent".into(),
                 ),
             };
         }

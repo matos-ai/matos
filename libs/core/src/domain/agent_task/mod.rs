@@ -122,29 +122,29 @@ impl RepositoryTarget {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AgentRunRefusal {
-    #[error("la carte n'est assignée à aucun agent")]
+    #[error("the card is not assigned to an agent")]
     NoAssignee,
-    #[error("l'agent assigné est archivé")]
+    #[error("the assigned agent is archived")]
     AgentArchived,
-    #[error("l'agent assigné est en pause : reprenez-le avant de le lancer")]
+    #[error("the assigned agent is paused: resume it before running it")]
     AgentPaused,
-    #[error("le connecteur {0} n'est pas connecté")]
+    #[error("connector {0} is not connected")]
     NotConnected(String),
     #[error("{}", crate::domain::user_provider::NO_PROVIDER_MESSAGE)]
     NoProvider,
-    #[error("l'agent n'a pas accès au dépôt {0}")]
+    #[error("the agent has no access to repository {0}")]
     RepositoryNotGranted(String),
-    #[error("GitHub n'est pas connecté pour cette organisation")]
+    #[error("GitHub is not connected for this organization")]
     GithubNotConnected,
-    #[error("les exécutions sur un dépôt sont désactivées : {0}")]
+    #[error("repository runs are disabled: {0}")]
     ExecutorDisabled(String),
-    #[error("au plus 4 dépôts supplémentaires, distincts du dépôt principal et entre eux")]
+    #[error("at most 4 extra repositories, distinct from the main repository and from each other")]
     TooManyRepositories,
-    #[error("l'identité FerrisKey de l'agent n'est pas encore active : réessayez dans une minute")]
+    #[error("the agent's FerrisKey identity is not active yet: retry in a minute")]
     IdentityNotActive,
-    #[error("le budget mensuel de {0} est épuisé")]
+    #[error("the monthly budget of {0} is spent")]
     BudgetSpent(String),
-    #[error("l'agent est plafonné à la lecture seule : aucune écriture, même approuvée")]
+    #[error("the agent is capped to read-only: no writes, even approved")]
     AgentReadOnly,
 }
 
@@ -248,7 +248,7 @@ mod tests {
         assert!(
             AgentRunRefusal::NoProvider
                 .to_string()
-                .starts_with("Aucun fournisseur LLM connecté")
+                .starts_with("no LLM provider is connected")
         );
     }
 }

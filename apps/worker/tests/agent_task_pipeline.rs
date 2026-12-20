@@ -1235,7 +1235,7 @@ async fn a_credential_removed_after_queueing_fails_the_run_with_the_french_messa
     assert_eq!(status, "failed");
     assert_eq!(
         failure.as_deref(),
-        Some("Aucun fournisseur LLM connecté : ajoutez votre clé dans Paramètres > Fournisseurs")
+        Some("no LLM provider is connected: add a key in the provider settings")
     );
     assert_eq!(script.seen.runs.load(Ordering::SeqCst), 0);
     assert!(script.seen.access.lock().unwrap().is_none());
@@ -2896,7 +2896,7 @@ async fn spec_env_8_a_read_only_agent_writes_nothing_even_with_a_pre_approval() 
         matos_core::domain::approval::ApprovalStatus::Approved
     );
     assert_eq!(decided.approval.resumed_run_id, None);
-    assert!(decided.resume_error.unwrap().contains("lecture seule"));
+    assert!(decided.resume_error.unwrap().contains("read-only"));
     let runs: i64 = sqlx::query_scalar("SELECT count(*) FROM runs WHERE card_id = $1")
         .bind(world.card.id.0)
         .fetch_one(&world.pool)
