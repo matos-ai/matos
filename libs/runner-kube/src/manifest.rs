@@ -36,11 +36,13 @@ const CONTEXT_MODE: i32 = 0o444;
 const EXECUTOR_UID: i64 = 1000;
 const CODEX_HOME: &str = "/home/executor/.codex";
 const VIBE_HOME: &str = "/home/executor/.vibe";
-const WRITABLE_DIRS: [(&str, &str, &str); 3] = [
-    ("workspace", "/workspace", "4Gi"),
-    ("tmp", "/tmp", "1Gi"),
-    ("home", "/home/executor", "1Gi"),
-];
+fn writable_dirs(config: &KubeRunnerConfig) -> [(&'static str, &'static str, &str); 3] {
+    [
+        ("workspace", "/workspace", &config.volumes.workspace),
+        ("tmp", "/tmp", &config.volumes.tmp),
+        ("home", "/home/executor", &config.volumes.home),
+    ]
+}
 
 /// The proxy's address, resolved by the worker: the pod resolves nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,7 +238,8 @@ pub fn build_job(
 ) -> Result<Job, RunnerError> {
     let name = job_name(spec.run_id);
     let labels = labels(spec.run_id);
-    let mut mounts: Vec<VolumeMount> = WRITABLE_DIRS
+    let dirs = writable_dirs(config);
+    let mut mounts: Vec<VolumeMount> = dirs
         .iter()
         .map(|(volume, path, _)| VolumeMount {
             name: (*volume).to_owned(),
@@ -244,7 +247,7 @@ pub fn build_job(
             ..Default::default()
         })
         .collect();
-    let mut volumes: Vec<Volume> = WRITABLE_DIRS
+    let mut volumes: Vec<Volume> = dirs
         .iter()
         .map(|(volume, _, limit)| Volume {
             name: (*volume).to_owned(),

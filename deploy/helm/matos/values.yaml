@@ -306,6 +306,16 @@ executor:
   deadlineSeconds: 1800
   # -- Value of EXECUTOR_CONCURRENCY: executions the worker follows at once, apart from WORKER_CONCURRENCY.
   concurrency: 2
+  # -- Limits of a task pod (EXECUTOR_CPU_LIMIT, EXECUTOR_MEMORY_LIMIT, EXECUTOR_STORAGE_LIMIT). The builds and tests the agent runs count against them.
+  limits:
+    cpu: "2"
+    memory: 2Gi
+    # -- Ephemeral storage of the pod, its writable directories included.
+    ephemeralStorage: 6Gi
+  # -- Sizes of the task pod's /workspace and /tmp (EXECUTOR_WORKSPACE_SIZE, EXECUTOR_TMP_SIZE). A pod that fills one is evicted.
+  volumes:
+    workspace: 4Gi
+    tmp: 1Gi
 
 egressProxy:
   # -- Deployed with executor.enabled. The only network exit of the task pods.

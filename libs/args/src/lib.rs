@@ -474,6 +474,52 @@ pub struct ExecutorArgs {
         default_value_t = 2
     )]
     pub concurrency: usize,
+
+    /// CPU limit of a task pod, as a Kubernetes quantity.
+    #[arg(
+        id = "executor_cpu_limit",
+        long = "executor-cpu-limit",
+        env = "EXECUTOR_CPU_LIMIT",
+        default_value = "2"
+    )]
+    pub cpu_limit: String,
+
+    /// Memory limit of a task pod, as a Kubernetes quantity. A build or a test
+    /// suite the agent runs counts against it.
+    #[arg(
+        id = "executor_memory_limit",
+        long = "executor-memory-limit",
+        env = "EXECUTOR_MEMORY_LIMIT",
+        default_value = "2Gi"
+    )]
+    pub memory_limit: String,
+
+    /// Ephemeral storage limit of a task pod, its writable directories included.
+    #[arg(
+        id = "executor_storage_limit",
+        long = "executor-storage-limit",
+        env = "EXECUTOR_STORAGE_LIMIT",
+        default_value = "6Gi"
+    )]
+    pub storage_limit: String,
+
+    /// Size of /workspace in a task pod: the clones and their build output.
+    #[arg(
+        id = "executor_workspace_size",
+        long = "executor-workspace-size",
+        env = "EXECUTOR_WORKSPACE_SIZE",
+        default_value = "4Gi"
+    )]
+    pub workspace_size: String,
+
+    /// Size of /tmp in a task pod, where compilers write their temporary files.
+    #[arg(
+        id = "executor_tmp_size",
+        long = "executor-tmp-size",
+        env = "EXECUTOR_TMP_SIZE",
+        default_value = "1Gi"
+    )]
+    pub tmp_size: String,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -798,6 +844,30 @@ mod tests {
         assert_eq!(ExecutorCli::parse_from(["bin"]).executor.concurrency, 2);
         let cli = ExecutorCli::parse_from(["bin", "--executor-concurrency", "5"]);
         assert_eq!(cli.executor.concurrency, 5);
+    }
+
+    #[test]
+    fn task_pod_limits_default_to_two_cpus_and_two_gibibytes() {
+        let defaults = ExecutorCli::parse_from(["bin"]).executor;
+        assert_eq!(defaults.cpu_limit, "2");
+        assert_eq!(defaults.memory_limit, "2Gi");
+        let cli = ExecutorCli::parse_from([
+            "bin",
+            "--executor-cpu-limit",
+            "4",
+            "--executor-memory-limit",
+            "8Gi",
+        ]);
+        assert_eq!(cli.executor.cpu_limit, "4");
+        assert_eq!(cli.executor.memory_limit, "8Gi");
+    }
+
+    #[test]
+    fn task_pod_storage_defaults_to_six_gibibytes_with_four_for_the_workspace() {
+        let defaults = ExecutorCli::parse_from(["bin"]).executor;
+        assert_eq!(defaults.storage_limit, "6Gi");
+        assert_eq!(defaults.workspace_size, "4Gi");
+        assert_eq!(defaults.tmp_size, "1Gi");
     }
 
     #[test]
