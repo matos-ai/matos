@@ -28,6 +28,12 @@ pub trait BudgetRepository: Send {
         agents: &[AgentId],
     ) -> impl Future<Output = Result<i64, CoreError>> + Send;
 
+    fn count_members(
+        &mut self,
+        organization_id: OrganizationId,
+        subjects: &[String],
+    ) -> impl Future<Output = Result<i64, CoreError>> + Send;
+
     /// Every budget of every organization, for the periodic sweep.
     fn all(&mut self) -> impl Future<Output = Result<Vec<Budget>, CoreError>> + Send;
 
@@ -75,6 +81,12 @@ pub trait BudgetRepository: Send {
         card_id: CardId,
         estimate_micros: i64,
     ) -> impl Future<Output = Result<BudgetReservation, CoreError>> + Send;
+
+    fn settle(
+        &mut self,
+        id: Uuid,
+        actual_micros: i64,
+    ) -> impl Future<Output = Result<bool, CoreError>> + Send;
 
     fn release(
         &mut self,

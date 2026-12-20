@@ -9,7 +9,9 @@ use crate::{
         provider::{
             KeyPriority, KeyScope, ModelAssignments, ProviderKey, ProviderKind, RoutingStrategy,
             ports::{ModelAssignmentRepository, ProviderKeyRepository},
+            price::{ModelPrice, ModelPriceRepository},
         },
+        run::step::Pricing,
     },
     infrastructure::{
         crypto::{Sealed, SecretCipher},
@@ -576,6 +578,114 @@ impl ModelAssignmentRepository for PgModelAssignmentRepository<'_> {
             organization_id.0,
             value,
             updated_by,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|_| ())
+        .map_err(map_sqlx_error)
+    }
+}
+
+pub struct PgModelPriceRepository<'tx> {
+    tx: SharedTx<'tx>,
+}
+
+impl<'tx> PgModelPriceRepository<'tx> {
+    pub fn new(tx: &SharedTx<'tx>) -> Self {
+        Self { tx: tx.clone() }
+    }
+}
+
+impl ModelPriceRepository for PgModelPriceRepository<'_> {
+    async fn list(
+        &mut self,
+        organization_id: OrganizationId,
+    ) -> Result<Vec<ModelPrice>, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            SELECT provider, model, input_per_mtok_micros, output_per_mtok_micros, updated_by, updated_at
+            FROM model_prices
+            WHERE organization_id = $1
+            ORDER BY provider, model
+            "#,
+            organization_id.0,
+        )
+        .fetch_all(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?
+        .into_iter()
+        .map(|row| {
+            Ok(ModelPrice {
+                provider: ProviderKind::try_from(row.provider.as_str())?,
+                model: row.model,
+                input_per_mtok_micros: u64::try_from(row.input_per_mtok_micros).unwrap_or_default(),
+                output_per_mtok_micros: u64::try_from(row.output_per_mtok_micros)
+                    .unwrap_or_default(),
+                updated_by: row.updated_by,
+                updated_at: row.updated_at,
+            })
+        })
+        .collect()
+    }
+
+    async fn pricing(
+        &mut self,
+        organization_id: OrganizationId,
+    ) -> Result<Vec<(ProviderKind, String, Pricing)>, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            SELECT provider, model, input_per_mtok_micros, output_per_mtok_micros
+            FROM model_prices
+            WHERE organization_id = $1
+            "#,
+            organization_id.0,
+        )
+        .fetch_all(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?
+        .into_iter()
+        .map(|row| {
+            Ok((
+                ProviderKind::try_from(row.provider.as_str())?,
+                row.model,
+                Pricing {
+                    input_per_million_micros: u64::try_from(row.input_per_mtok_micros)
+                        .unwrap_or_default(),
+                    output_per_million_micros: u64::try_from(row.output_per_mtok_micros)
+                        .unwrap_or_default(),
+                },
+            ))
+        })
+        .collect()
+    }
+
+    async fn put(
+        &mut self,
+        organization_id: OrganizationId,
+        price: &ModelPrice,
+    ) -> Result<(), CoreError> {
+        let input = i64::try_from(price.input_per_mtok_micros).unwrap_or(i64::MAX);
+        let output = i64::try_from(price.output_per_mtok_micros).unwrap_or(i64::MAX);
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            INSERT INTO model_prices (organization_id, provider, model, input_per_mtok_micros,
+                                      output_per_mtok_micros, updated_by, updated_at)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            ON CONFLICT (organization_id, provider, model)
+            DO UPDATE SET input_per_mtok_micros = EXCLUDED.input_per_mtok_micros,
+                          output_per_mtok_micros = EXCLUDED.output_per_mtok_micros,
+                          updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at
+            "#,
+            organization_id.0,
+            price.provider.as_str(),
+            price.model,
+            input,
+            output,
+            price.updated_by,
+            price.updated_at,
         )
         .execute(&mut ***tx)
         .await

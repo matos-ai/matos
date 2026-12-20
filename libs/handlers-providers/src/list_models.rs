@@ -46,5 +46,6 @@ pub async fn handler<C: ModelCatalog + 'static>(
             listing
         }
     };
-    Ok(Json(listing.into()))
+    let prices = state.usecase.model_prices(caller.subject()).await?;
+    Ok(Json(listing.priced_with(&prices).into()))
 }

@@ -1,4 +1,5 @@
 import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
+import { ModelPricesSection } from '#/domain/providers/feature/model-prices-section'
 import { ModelRolesSection } from '#/domain/providers/feature/model-roles-section'
 import { ProviderKeysManager } from '#/domain/providers/feature/provider-keys-manager'
 import { useOrgProviderKeys } from '#/domain/providers/hooks/use-providers'
@@ -20,7 +21,12 @@ export function OrganizationProvidersPage() {
 		<ProviderKeysManager
 			api={api}
 			copy={COPY}
-			lead={<ModelRolesSection canManage={admin} />}
+			lead={
+				<>
+					<ModelRolesSection canManage={admin} />
+					{admin ? <ModelPricesSection canManage /> : null}
+				</>
+			}
 			canManage={admin}
 			deleteWarning="La clé sera effacée pour toute l'organisation. Si c'est la dernière de ce fournisseur, les agents sans clé personnelle ne pourront plus s'exécuter avec lui."
 		/>

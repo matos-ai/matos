@@ -25,6 +25,7 @@ pub struct BudgetOverridesPath {
 pub enum BudgetScopeDto {
     Organization,
     Agent,
+    Member,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -34,6 +35,8 @@ pub struct BudgetResponse {
     /// Null for the organization's budget.
     pub agent_id: Option<AgentId>,
     pub agent_name: Option<String>,
+    pub member_subject: Option<String>,
+    pub member_name: Option<String>,
     /// In US cents.
     pub monthly_limit_cents: i64,
     /// What the active overrides add to the limit until the end of the month, in cents.
@@ -113,12 +116,15 @@ impl From<BudgetStatus> for BudgetResponse {
         let budget = status.budget;
         Self {
             id: budget.id,
-            scope: match budget.agent_id {
-                None => BudgetScopeDto::Organization,
-                Some(_) => BudgetScopeDto::Agent,
+            scope: match (budget.agent_id, &budget.member_subject) {
+                (Some(_), _) => BudgetScopeDto::Agent,
+                (None, Some(_)) => BudgetScopeDto::Member,
+                (None, None) => BudgetScopeDto::Organization,
             },
             agent_id: budget.agent_id,
             agent_name: budget.agent_name,
+            member_subject: budget.member_subject,
+            member_name: budget.member_name,
             monthly_limit_cents: budget.limit.monthly_limit_cents,
             override_cents: budget.override_cents,
             alert_threshold_percent: budget.limit.alert_threshold_percent,
@@ -160,6 +166,13 @@ pub struct AgentLimitRequest {
     pub alert_threshold_percent: Option<i16>,
 }
 
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct MemberLimitRequest {
+    pub member_subject: String,
+    pub monthly_limit_cents: i64,
+    pub alert_threshold_percent: Option<i16>,
+}
+
 /// Every budget of the organization: what is left out is removed.
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct SaveBudgetsRequest {
@@ -168,6 +181,8 @@ pub struct SaveBudgetsRequest {
     /// At most 200, one per agent.
     #[serde(default)]
     pub agents: Vec<AgentLimitRequest>,
+    #[serde(default)]
+    pub members: Vec<MemberLimitRequest>,
 }
 
 impl TryFrom<SaveBudgetsRequest> for BudgetSettings {
@@ -186,7 +201,15 @@ impl TryFrom<SaveBudgetsRequest> for BudgetSettings {
                     .map(|limit| (agent.agent_id, limit))
             })
             .collect::<Result<_, _>>()?;
-        BudgetSettings::new(organization, agents)
+        let members = request
+            .members
+            .into_iter()
+            .map(|member| {
+                Limit::new(member.monthly_limit_cents, member.alert_threshold_percent)
+                    .map(|limit| (member.member_subject, limit))
+            })
+            .collect::<Result<_, _>>()?;
+        BudgetSettings::new(organization, agents)?.with_members(members)
     }
 }
 
@@ -221,7 +244,7 @@ pub async fn get_handler(
         (status = 200, description = "The saved budgets, with this month's spend", body = BudgetsResponse),
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Only an organization admin manages budgets; agents never do", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "A limit out of bounds, an agent named twice or not in the organization", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "A limit out of bounds, an agent or a member named twice or not in the organization", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]

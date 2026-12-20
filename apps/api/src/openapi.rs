@@ -97,10 +97,11 @@ use matos_handlers_providers::{
     dto::{
         AddKeyRequest, CapabilitiesResponse, HarnessDto, HarnessListResponse, HarnessResponse,
         KeyResponse, ModelAssignmentsDto, ModelAssignmentsResponse, ModelCatalogResponse,
-        ModelRefDto, ModelResponse, PreferencesRequest, PreferencesResponse, PriceResponse,
-        ProviderErrorResponse, ProviderGroupResponse, ProviderKindDto, ProviderListResponse,
-        RoutingRequest, RoutingStrategyDto, TestKeyResponse, UpdateKeyRequest,
-        UserProviderGroupResponse, UserProviderListResponse,
+        ModelPriceResponse, ModelRefDto, ModelResponse, PreferencesRequest, PreferencesResponse,
+        PriceResponse, ProviderErrorResponse, ProviderGroupResponse, ProviderKindDto,
+        ProviderListResponse, RoutingRequest, RoutingStrategyDto, TestKeyResponse,
+        UpdateKeyRequest, UpdateModelPriceRequest, UserProviderGroupResponse,
+        UserProviderListResponse,
     },
 };
 use matos_handlers_routines::{
@@ -292,6 +293,7 @@ use utoipa::{
         providers::test_provider_key::handler,
         providers::put_provider_routing::handler,
         providers::list_models::handler,
+        providers::update_model_price::handler,
         providers::list_harnesses::handler,
         providers::get_assignments::handler,
         providers::put_assignments::handler,
@@ -499,6 +501,8 @@ use utoipa::{
         PreferencesResponse,
         TestKeyResponse,
         ModelResponse,
+        ModelPriceResponse,
+        UpdateModelPriceRequest,
         CapabilitiesResponse,
         PriceResponse,
         ProviderErrorResponse,
@@ -847,6 +851,7 @@ mod tests {
         let paths = &spec["paths"];
         assert!(paths["/api/v1/audit/events"]["get"].is_object());
         assert!(paths["/api/v1/audit/summary"]["get"].is_object());
+        assert!(paths["/api/v1/models/price"]["patch"].is_object());
         assert!(paths["/api/v1/budgets"]["get"].is_object());
         assert!(paths["/api/v1/budgets"]["put"].is_object());
         assert!(paths["/api/v1/budgets/{budget_id}/overrides"]["post"].is_object());

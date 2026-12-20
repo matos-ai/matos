@@ -129,9 +129,25 @@ export { formatCents }
 export interface BudgetDraft {
 	/** `null` pour le budget de l'organisation. */
 	agentId: string | null
+	memberSubject?: string
 	label: string
 	limit: string
 	threshold: string
+}
+
+export const isOrganizationDraft = (draft: BudgetDraft): boolean =>
+	draft.agentId === null && draft.memberSubject === undefined
+
+export const draftKey = (draft: BudgetDraft): string =>
+	draft.memberSubject !== undefined
+		? `member:${draft.memberSubject}`
+		: (draft.agentId ?? 'organization')
+
+export const budgetLabel = (budget: Budget): string => {
+	if (budget.scope === 'organization') return 'Organisation'
+	if (budget.scope === 'member')
+		return `${budget.member_name ?? budget.member_subject ?? 'Membre'} (membre)`
+	return budget.agent_name ?? 'Agent'
 }
 
 export function draftsOf(
@@ -139,11 +155,11 @@ export function draftsOf(
 	money: Money = USD_MONEY,
 ): BudgetDraft[] {
 	return budgets.map((budget) => ({
-		agentId: budget.scope === 'organization' ? null : (budget.agent_id ?? null),
-		label:
-			budget.scope === 'organization'
-				? 'Organisation'
-				: (budget.agent_name ?? 'Agent'),
+		agentId: budget.scope === 'agent' ? (budget.agent_id ?? null) : null,
+		...(budget.scope === 'member' && budget.member_subject
+			? { memberSubject: budget.member_subject }
+			: {}),
+		label: budgetLabel(budget),
 		limit: String(
 			Math.round(centsToMoney(budget.monthly_limit_cents, money) * 100) / 100,
 		),
@@ -176,6 +192,7 @@ export function saveRequestOf(
 ): DraftResult {
 	let organization: Schemas.LimitRequest | null = null
 	const agents: Schemas.AgentLimitRequest[] = []
+	const members: Schemas.MemberLimitRequest[] = []
 	for (const draft of drafts) {
 		const cents = parseLimit(draft.limit, money)
 		if (cents === null)
@@ -192,10 +209,12 @@ export function saveRequestOf(
 				? {}
 				: { alert_threshold_percent: threshold }),
 		}
-		if (draft.agentId === null) organization = limit
+		if (draft.memberSubject !== undefined)
+			members.push({ member_subject: draft.memberSubject, ...limit })
+		else if (draft.agentId === null) organization = limit
 		else agents.push({ agent_id: draft.agentId, ...limit })
 	}
-	return { ok: true, request: { organization, agents } }
+	return { ok: true, request: { organization, agents, members } }
 }
 
 export type OverrideResult =

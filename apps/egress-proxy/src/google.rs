@@ -135,7 +135,7 @@ fn check_body(body: &[u8]) -> Result<Vec<u8>, &'static str> {
 }
 
 async fn run<C: Credentials>(
-    proxy: &Proxy<C>,
+    proxy: &Arc<Proxy<C>>,
     method: &Method,
     uri: &Uri,
     headers: &HeaderMap,
@@ -174,7 +174,7 @@ async fn run<C: Credentials>(
             "no Google key is configured for the run's initiator or the organization",
         ));
     }
-    budget::hold(proxy, &grant, ProviderKind::Google, &body).await?;
+    let hold = budget::hold(proxy, &grant, ProviderKind::Google, &body).await?;
 
     let mut url = format!("{}/{MODELS_PREFIX}{wire}:{call}", proxy.config.google_base);
     if wants_sse(uri.query()) {
@@ -196,7 +196,7 @@ async fn run<C: Credentials>(
             .body(body.clone()))
     })
     .await?;
-    Ok(forward::relay(upstream, permit))
+    Ok(budget::relay(proxy, hold, upstream, permit))
 }
 
 #[cfg(test)]

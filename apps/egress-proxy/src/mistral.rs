@@ -206,7 +206,7 @@ fn check_body(body: &[u8], wire_model: &str) -> Result<Vec<u8>, &'static str> {
 }
 
 async fn run<C: Credentials>(
-    proxy: &Proxy<C>,
+    proxy: &Arc<Proxy<C>>,
     method: &Method,
     uri: &Uri,
     headers: &HeaderMap,
@@ -242,7 +242,7 @@ async fn run<C: Credentials>(
             "no Mistral key is configured for the run's initiator or the organization",
         ));
     }
-    budget::hold(proxy, &grant, ProviderKind::Mistral, &body).await?;
+    let hold = budget::hold(proxy, &grant, ProviderKind::Mistral, &body).await?;
 
     let url = format!("{}{UPSTREAM_PATH}", proxy.config.mistral_base);
     let body = Bytes::from(body);
@@ -261,7 +261,7 @@ async fn run<C: Credentials>(
             .body(body.clone()))
     })
     .await?;
-    Ok(forward::relay(upstream, permit))
+    Ok(budget::relay(proxy, hold, upstream, permit))
 }
 
 #[cfg(test)]

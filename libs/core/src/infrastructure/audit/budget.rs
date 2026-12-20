@@ -27,6 +27,8 @@ struct BudgetRow {
     organization_id: Uuid,
     agent_id: Option<Uuid>,
     agent_name: Option<String>,
+    member_subject: Option<String>,
+    member_name: Option<String>,
     monthly_limit_cents: i64,
     alert_threshold_percent: i16,
     override_cents: i64,
@@ -41,6 +43,8 @@ impl From<BudgetRow> for Budget {
             organization_id: OrganizationId(row.organization_id),
             agent_id: row.agent_id.map(AgentId),
             agent_name: row.agent_name,
+            member_subject: row.member_subject,
+            member_name: row.member_name,
             limit: Limit {
                 monthly_limit_cents: row.monthly_limit_cents,
                 alert_threshold_percent: row.alert_threshold_percent,
@@ -59,12 +63,14 @@ impl BudgetRepository for PgBudgetRepository<'_> {
             BudgetRow,
             r#"
             SELECT b.id, b.organization_id, b.agent_id, a.name AS "agent_name?",
+                   b.member_subject, m.name AS "member_name?",
                    b.monthly_limit_cents, b.alert_threshold_percent,
                    COALESCE((SELECT sum(o.extra_cents) FROM budget_overrides o
                              WHERE o.budget_id = b.id AND o.expires_at > now()), 0)::bigint AS "override_cents!",
                    b.updated_by, b.updated_at
             FROM budgets b
             LEFT JOIN agents a ON a.id = b.agent_id
+            LEFT JOIN members m ON m.organization_id = b.organization_id AND m.subject = b.member_subject
             WHERE b.organization_id = $1
             "#,
             organization_id.0,
@@ -83,12 +89,14 @@ impl BudgetRepository for PgBudgetRepository<'_> {
             BudgetRow,
             r#"
             SELECT b.id, b.organization_id, b.agent_id, a.name AS "agent_name?",
+                   b.member_subject, m.name AS "member_name?",
                    b.monthly_limit_cents, b.alert_threshold_percent,
                    COALESCE((SELECT sum(o.extra_cents) FROM budget_overrides o
                              WHERE o.budget_id = b.id AND o.expires_at > now()), 0)::bigint AS "override_cents!",
                    b.updated_by, b.updated_at
             FROM budgets b
             LEFT JOIN agents a ON a.id = b.agent_id
+            LEFT JOIN members m ON m.organization_id = b.organization_id AND m.subject = b.member_subject
             ORDER BY b.organization_id, b.id
             "#,
         )
@@ -110,12 +118,14 @@ impl BudgetRepository for PgBudgetRepository<'_> {
             BudgetRow,
             r#"
             SELECT b.id, b.organization_id, b.agent_id, a.name AS "agent_name?",
+                   b.member_subject, m.name AS "member_name?",
                    b.monthly_limit_cents, b.alert_threshold_percent,
                    COALESCE((SELECT sum(o.extra_cents) FROM budget_overrides o
                              WHERE o.budget_id = b.id AND o.expires_at > now()), 0)::bigint AS "override_cents!",
                    b.updated_by, b.updated_at
             FROM budgets b
             LEFT JOIN agents a ON a.id = b.agent_id
+            LEFT JOIN members m ON m.organization_id = b.organization_id AND m.subject = b.member_subject
             WHERE b.organization_id = $1 AND b.id = $2
             "#,
             organization_id.0,
@@ -135,16 +145,20 @@ impl BudgetRepository for PgBudgetRepository<'_> {
         now: DateTime<Utc>,
     ) -> Result<(), CoreError> {
         let kept_agents: Vec<Uuid> = settings.agents.iter().map(|(agent, _)| agent.0).collect();
+        let kept_members = settings.member_subjects();
         let mut tx = self.tx.lock().await;
         sqlx::query!(
             r#"
             DELETE FROM budgets
             WHERE organization_id = $1
-              AND ((agent_id IS NULL AND NOT $2) OR (agent_id IS NOT NULL AND agent_id <> ALL($3)))
+              AND ((agent_id IS NULL AND member_subject IS NULL AND NOT $2)
+                   OR (agent_id IS NOT NULL AND agent_id <> ALL($3))
+                   OR (member_subject IS NOT NULL AND member_subject <> ALL($4)))
             "#,
             organization_id.0,
             settings.organization.is_some(),
             &kept_agents,
+            &kept_members,
         )
         .execute(&mut ***tx)
         .await
@@ -155,7 +169,7 @@ impl BudgetRepository for PgBudgetRepository<'_> {
                 INSERT INTO budgets (id, organization_id, agent_id, monthly_limit_cents,
                                      alert_threshold_percent, updated_by, updated_at)
                 VALUES ($1, $2, NULL, $3, $4, $5, $6)
-                ON CONFLICT (organization_id) WHERE agent_id IS NULL
+                ON CONFLICT (organization_id) WHERE agent_id IS NULL AND member_subject IS NULL
                 DO UPDATE SET monthly_limit_cents = EXCLUDED.monthly_limit_cents,
                               alert_threshold_percent = EXCLUDED.alert_threshold_percent,
                               updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at
@@ -194,7 +208,46 @@ impl BudgetRepository for PgBudgetRepository<'_> {
             .await
             .map_err(map_sqlx_error)?;
         }
+        for (member, limit) in &settings.members {
+            sqlx::query!(
+                r#"
+                INSERT INTO budgets (id, organization_id, member_subject, monthly_limit_cents,
+                                     alert_threshold_percent, updated_by, updated_at)
+                VALUES ($1, $2, $3, $4, $5, $6, $7)
+                ON CONFLICT (organization_id, member_subject) WHERE member_subject IS NOT NULL
+                DO UPDATE SET monthly_limit_cents = EXCLUDED.monthly_limit_cents,
+                              alert_threshold_percent = EXCLUDED.alert_threshold_percent,
+                              updated_by = EXCLUDED.updated_by, updated_at = EXCLUDED.updated_at
+                "#,
+                Uuid::now_v7(),
+                organization_id.0,
+                member,
+                limit.monthly_limit_cents,
+                limit.alert_threshold_percent,
+                by,
+                now,
+            )
+            .execute(&mut ***tx)
+            .await
+            .map_err(map_sqlx_error)?;
+        }
         Ok(())
+    }
+
+    async fn count_members(
+        &mut self,
+        organization_id: OrganizationId,
+        subjects: &[String],
+    ) -> Result<i64, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM members WHERE organization_id = $1 AND subject = ANY($2)"#,
+            organization_id.0,
+            subjects,
+        )
+        .fetch_one(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)
     }
 
     async fn count_agents(
@@ -243,9 +296,26 @@ impl BudgetRepository for PgBudgetRepository<'_> {
         .into_iter()
         .map(|row| (AgentId(row.agent_id), row.spent))
         .collect();
+        let by_member = sqlx::query!(
+            r#"
+            SELECT b.member_subject AS "member_subject!",
+                   budget_spend(b.organization_id, NULL, $2, b.member_subject) AS "spent!"
+            FROM budgets b
+            WHERE b.organization_id = $1 AND b.member_subject IS NOT NULL
+            "#,
+            organization_id.0,
+            month,
+        )
+        .fetch_all(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?
+        .into_iter()
+        .map(|row| (row.member_subject, row.spent))
+        .collect();
         Ok(Spend {
             total_micros,
             by_agent,
+            by_member,
         })
     }
 
@@ -257,7 +327,7 @@ impl BudgetRepository for PgBudgetRepository<'_> {
         let mut tx = self.tx.lock().await;
         sqlx::query_scalar!(
             r#"
-            SELECT COALESCE(sum(estimate_micros), 0)::bigint AS "reserved!"
+            SELECT COALESCE(sum(COALESCE(actual_micros, estimate_micros)), 0)::bigint AS "reserved!"
             FROM budget_reservations
             WHERE organization_id = $1
               AND status = 'reserved'
@@ -350,6 +420,20 @@ impl BudgetRepository for PgBudgetRepository<'_> {
             id: row.id,
             status: ReservationStatus::try_from(row.status.as_str())?,
         })
+    }
+
+    async fn settle(&mut self, id: Uuid, actual_micros: i64) -> Result<bool, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            "UPDATE budget_reservations SET actual_micros = $2
+             WHERE id = $1 AND status = 'reserved' AND actual_micros IS NULL",
+            id,
+            actual_micros.max(0),
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|done| done.rows_affected() == 1)
+        .map_err(map_sqlx_error)
     }
 
     async fn release(&mut self, id: Uuid, now: DateTime<Utc>) -> Result<(), CoreError> {

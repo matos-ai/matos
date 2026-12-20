@@ -2,6 +2,7 @@ pub mod keys;
 #[cfg(test)]
 pub(crate) mod memory;
 pub mod ports;
+pub mod price;
 pub mod service;
 
 use std::collections::HashMap;

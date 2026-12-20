@@ -1,14 +1,20 @@
+use std::{borrow::Cow, sync::Arc};
+
+use axum::response::Response;
 use matos_core::domain::{
-    budget::{ReservationStatus, estimate, prices::PriceBook},
+    budget::{BudgetReservation, ReservationStatus, estimate, prices::PriceBook},
     execution::TaskGrant,
     provider::ProviderKind,
+    run::step::Pricing,
 };
 use serde_json::Value;
 
 use crate::{
     credentials::Credentials,
     error::{ErrorWire, ProxyError},
-    proxy::Proxy,
+    forward,
+    proxy::{Permit, Proxy},
+    usage::{Framing, Tap},
 };
 
 pub const DEFAULT_MAX_OUTPUT_TOKENS: u32 = 16_000;
@@ -42,6 +48,27 @@ pub fn estimate_micros(prices: &PriceBook, kind: ProviderKind, model: &str, body
     estimate(&prices.price_of(kind, model).pricing, body.len(), cap)
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct Hold {
+    reservation: BudgetReservation,
+    kind: ProviderKind,
+    pricing: Pricing,
+}
+
+async fn prices_of<'a, C: Credentials>(
+    proxy: &'a Proxy<C>,
+    grant: &TaskGrant,
+) -> Cow<'a, PriceBook> {
+    match proxy.credentials.model_prices(grant.organization_id).await {
+        Ok(stored) if !stored.is_empty() => Cow::Owned(proxy.prices.clone().with_overrides(stored)),
+        Ok(_) => Cow::Borrowed(&proxy.prices),
+        Err(error) => {
+            tracing::warn!(run_id = %grant.run_id, %error, "reading the stored model prices failed");
+            Cow::Borrowed(&proxy.prices)
+        }
+    }
+}
+
 /// Holds the call's estimated cost before it leaves: a refusal answers 402
 /// and an unreachable budget check refuses too, never relays unchecked.
 pub async fn hold<C: Credentials>(
@@ -49,18 +76,26 @@ pub async fn hold<C: Credentials>(
     grant: &TaskGrant,
     kind: ProviderKind,
     body: &[u8],
-) -> Result<(), ProxyError> {
-    let micros = estimate_micros(&proxy.prices, kind, &grant.model, body);
+) -> Result<Hold, ProxyError> {
+    let prices = prices_of(proxy, grant).await;
+    let pricing = prices.price_of(kind, &grant.model).pricing;
+    let micros = estimate_micros(&prices, kind, &grant.model, body);
     match proxy
         .credentials
         .reserve(grant.run_id, grant.organization_id, micros)
         .await
     {
-        Ok(ReservationStatus::Refused) => Err(ProxyError::BudgetSpent {
-            run_id: grant.run_id,
-            wire: wire_of(kind),
+        Ok(reservation) if reservation.status == ReservationStatus::Refused => {
+            Err(ProxyError::BudgetSpent {
+                run_id: grant.run_id,
+                wire: wire_of(kind),
+            })
+        }
+        Ok(reservation) => Ok(Hold {
+            reservation,
+            kind,
+            pricing,
         }),
-        Ok(_) => Ok(()),
         Err(error) => {
             tracing::error!(run_id = %grant.run_id, %error, "reserving the call failed");
             Err(ProxyError::BudgetUnavailable {
@@ -68,6 +103,31 @@ pub async fn hold<C: Credentials>(
             })
         }
     }
+}
+
+pub fn relay<C: Credentials>(
+    proxy: &Arc<Proxy<C>>,
+    hold: Hold,
+    upstream: reqwest::Response,
+    permit: Permit,
+) -> Response {
+    if !upstream.status().is_success() {
+        return forward::relay(upstream, permit);
+    }
+    let content_type = upstream
+        .headers()
+        .get(axum::http::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok());
+    let tap = Tap::new(hold.kind, Framing::of(content_type));
+    let proxy = Arc::clone(proxy);
+    forward::relay_metered(upstream, permit, tap, move |usage| {
+        let actual = hold.pricing.cost_micros_cached(&usage);
+        tokio::spawn(async move {
+            if let Err(error) = proxy.credentials.settle(hold.reservation, actual).await {
+                tracing::warn!(%error, "settling the reservation failed, the estimate stays held");
+            }
+        });
+    })
 }
 
 #[cfg(test)]

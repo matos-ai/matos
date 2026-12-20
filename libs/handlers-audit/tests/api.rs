@@ -549,6 +549,71 @@ async fn invalid_budgets_are_refused_and_change_nothing() {
     assert!(list["items"].as_array().unwrap().is_empty());
 }
 
+#[tokio::test]
+async fn spec_117_an_admin_sets_a_member_budget_measured_on_that_members_spend() {
+    let Some(fixture) = fixture(Who::Admin).await else {
+        return;
+    };
+    fixture.story(3_000_000).await;
+
+    let (status, saved) = fixture
+        .put(
+            "/api/v1/budgets",
+            json!({
+                "organization": {"monthly_limit_cents": 40000},
+                "members": [{"member_subject": USER, "monthly_limit_cents": 250}],
+            }),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    let items = saved["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(items[0]["scope"], "organization");
+    assert_eq!(items[0]["member_subject"], serde_json::Value::Null);
+    assert_eq!(items[1]["scope"], "member");
+    assert_eq!(items[1]["member_subject"], USER);
+    assert_eq!(items[1]["member_name"], "Alice Martin");
+    assert_eq!(items[1]["agent_id"], serde_json::Value::Null);
+    assert_eq!(items[1]["spent_micros"], 3_000_000);
+    assert_eq!(items[1]["percent"], 120);
+    assert_eq!(items[1]["exceeded"], true);
+    assert_eq!(items[0]["percent"], 0);
+}
+
+#[tokio::test]
+async fn spec_117_a_member_budget_names_a_member_of_the_organization_once() {
+    let Some(fixture) = fixture(Who::Admin).await else {
+        return;
+    };
+    let (status, _) = fixture
+        .put(
+            "/api/v1/budgets",
+            json!({"members": [{"member_subject": "stranger", "monthly_limit_cents": 100}]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = fixture
+        .put(
+            "/api/v1/budgets",
+            json!({"members": [
+                {"member_subject": USER, "monthly_limit_cents": 100},
+                {"member_subject": USER, "monthly_limit_cents": 200},
+            ]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = fixture
+        .put(
+            "/api/v1/budgets",
+            json!({"members": [{"member_subject": USER, "monthly_limit_cents": 0}]}),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, list) = fixture.get("/api/v1/budgets").await;
+    assert!(list["items"].as_array().unwrap().is_empty());
+}
+
 async fn fixture_agent_elsewhere() -> Option<AgentId> {
     let other = fixture(Who::Admin).await?;
     Some(other.agent("iris", "Iris").await)

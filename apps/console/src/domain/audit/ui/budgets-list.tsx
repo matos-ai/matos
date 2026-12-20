@@ -6,9 +6,12 @@ import { Button } from '#/components/ui/button'
 import { FormSelect } from '#/components/ui/form-select'
 import {
 	type BudgetDraft,
+	budgetLabel,
 	dateOf,
+	draftKey,
 	draftsOf,
 	formatCents,
+	isOrganizationDraft,
 	microsToCents,
 	saveRequestOf,
 } from '#/domain/audit/model'
@@ -23,9 +26,15 @@ interface AgentOption {
 	name: string
 }
 
+interface MemberOption {
+	subject: string
+	name: string
+}
+
 interface Props {
 	budgets: Schemas.BudgetsResponse
 	agents: ReadonlyArray<AgentOption>
+	members?: ReadonlyArray<MemberOption>
 	saving: boolean
 	error: string | null
 	onSave: (request: Schemas.SaveBudgetsRequest, done: () => void) => void
@@ -39,10 +48,7 @@ interface Props {
 	) => void
 }
 
-const scopeLabel = (budget: Schemas.BudgetResponse): string =>
-	budget.scope === 'organization'
-		? 'Organisation'
-		: (budget.agent_name ?? 'Agent')
+const MEMBER_PREFIX = 'member:'
 
 interface RowsProps {
 	budgets: Schemas.BudgetsResponse
@@ -62,7 +68,7 @@ function BudgetRows({ budgets, admin, onOverride }: RowsProps) {
 	return (
 		<Rows>
 			{budgets.items.map((budget) => {
-				const label = scopeLabel(budget)
+				const label = budgetLabel(budget)
 				const overrides = budgets.overrides.filter(
 					(override) => override.budget_id === budget.id,
 				)
@@ -133,6 +139,7 @@ function BudgetRows({ budgets, admin, onOverride }: RowsProps) {
 interface EditorProps {
 	initial: ReadonlyArray<BudgetDraft>
 	agents: ReadonlyArray<AgentOption>
+	members: ReadonlyArray<MemberOption>
 	saving: boolean
 	onCancel: () => void
 	onSubmit: (drafts: ReadonlyArray<BudgetDraft>) => string | null
@@ -141,6 +148,7 @@ interface EditorProps {
 function BudgetEditor({
 	initial,
 	agents,
+	members,
 	saving,
 	onCancel,
 	onSubmit,
@@ -148,26 +156,40 @@ function BudgetEditor({
 	const money = useMoney()
 	const [drafts, setDrafts] = useState<BudgetDraft[]>([...initial])
 	const [invalid, setInvalid] = useState<string | null>(null)
-	const hasOrganization = drafts.some((draft) => draft.agentId === null)
+	const hasOrganization = drafts.some(isOrganizationDraft)
 	const available = agents.filter(
 		(agent) => !drafts.some((draft) => draft.agentId === agent.id),
+	)
+	const availableMembers = members.filter(
+		(member) => !drafts.some((draft) => draft.memberSubject === member.subject),
 	)
 	const change = (index: number, patch: Partial<BudgetDraft>) =>
 		setDrafts(drafts.map((d, i) => (i === index ? { ...d, ...patch } : d)))
 	const add = (value: string) => {
 		if (value === '') return
+		const subject = value.startsWith(MEMBER_PREFIX)
+			? value.slice(MEMBER_PREFIX.length)
+			: null
+		const member = members.find((m) => m.subject === subject)
 		const agent = agents.find((a) => a.id === value)
-		setDrafts([
-			...drafts,
+		const added: BudgetDraft =
 			value === 'organization'
 				? { agentId: null, label: 'Organisation', limit: '', threshold: '80' }
-				: {
-						agentId: value,
-						label: agent?.name ?? 'Agent',
-						limit: '',
-						threshold: '80',
-					},
-		])
+				: member
+					? {
+							agentId: null,
+							memberSubject: member.subject,
+							label: `${member.name} (membre)`,
+							limit: '',
+							threshold: '80',
+						}
+					: {
+							agentId: value,
+							label: agent?.name ?? 'Agent',
+							limit: '',
+							threshold: '80',
+						}
+		setDrafts([...drafts, added])
 	}
 
 	return (
@@ -180,7 +202,7 @@ function BudgetEditor({
 		>
 			<Rows>
 				{drafts.map((draft, index) => (
-					<Row key={draft.agentId ?? 'organization'}>
+					<Row key={draftKey(draft)}>
 						<span className="min-w-0 flex-1 truncate font-medium">
 							{draft.label}
 						</span>
@@ -233,6 +255,14 @@ function BudgetEditor({
 							{agent.name}
 						</option>
 					))}
+					{availableMembers.map((member) => (
+						<option
+							key={member.subject}
+							value={`${MEMBER_PREFIX}${member.subject}`}
+						>
+							{member.name} (membre)
+						</option>
+					))}
 				</FormSelect>
 				<span className="flex-1" />
 				<Button type="button" variant="outline" onClick={onCancel}>
@@ -254,6 +284,7 @@ function BudgetEditor({
 export function BudgetsList({
 	budgets,
 	agents,
+	members = [],
 	saving,
 	error,
 	onSave,
@@ -292,6 +323,7 @@ export function BudgetsList({
 					<BudgetEditor
 						initial={draftsOf(budgets.items, money)}
 						agents={agents}
+						members={members}
 						saving={saving}
 						onCancel={() => setEditing(false)}
 						onSubmit={(drafts) => {
@@ -311,7 +343,7 @@ export function BudgetsList({
 			</Panel>
 			{overriding ? (
 				<OverrideDialog
-					label={scopeLabel(overriding)}
+					label={budgetLabel(overriding)}
 					pending={granting}
 					error={grantError}
 					onClose={() => setOverriding(null)}

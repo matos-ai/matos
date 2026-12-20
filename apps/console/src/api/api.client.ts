@@ -80,6 +80,11 @@ export namespace Schemas {
     alert_threshold_percent?: (number | null) | undefined;
     monthly_limit_cents: number;
   };
+  export type MemberLimitRequest = {
+    alert_threshold_percent?: (number | null) | undefined;
+    member_subject: string;
+    monthly_limit_cents: number;
+  };
   export type AgentResponse = {
     agent: string;
     cost_micros: number;
@@ -175,7 +180,7 @@ export namespace Schemas {
     id: string;
     reason: string;
   };
-  export type BudgetScopeDto = "organization" | "agent";
+  export type BudgetScopeDto = "organization" | "agent" | "member";
   export type BudgetResponse = {
     agent_id?: (null | AgentId) | undefined;
     agent_name?: (string | null) | undefined;
@@ -183,6 +188,8 @@ export namespace Schemas {
     alert_threshold_percent: number;
     exceeded: boolean;
     id: string;
+    member_name?: (string | null) | undefined;
+    member_subject?: (string | null) | undefined;
     monthly_limit_cents: number;
     override_cents: number;
     percent: number;
@@ -829,7 +836,24 @@ export namespace Schemas {
   };
   export type ModelAssignmentsResponse = Partial<{ assignments: null | ModelAssignmentsDto }>;
   export type ProviderErrorResponse = { message: string; provider: ProviderKindDto };
-  export type PriceResponse = Partial<{ input_per_mtok_micros: number | null; output_per_mtok_micros: number | null }>;
+  export type PriceResponse = {
+    custom: boolean;
+    input_per_mtok_micros?: (number | null) | undefined;
+    output_per_mtok_micros?: (number | null) | undefined;
+  };
+  export type UpdateModelPriceRequest = {
+    input_per_mtok_micros: number;
+    model: string;
+    output_per_mtok_micros: number;
+    provider: ProviderKindDto;
+  };
+  export type ModelPriceResponse = {
+    model: string;
+    price: PriceResponse;
+    provider: ProviderKindDto;
+    updated_at: string;
+    updated_by: string;
+  };
   export type ModelResponse = {
     capabilities: CapabilitiesResponse;
     context_window?: (number | null) | undefined;
@@ -954,7 +978,11 @@ export namespace Schemas {
     steps: Array<StepResponse>;
     totals: UsageTotals;
   };
-  export type SaveBudgetsRequest = Partial<{ agents: Array<AgentLimitRequest>; organization: null | LimitRequest }>;
+  export type SaveBudgetsRequest = Partial<{
+    agents: Array<AgentLimitRequest>;
+    members: Array<MemberLimitRequest>;
+    organization: null | LimitRequest;
+  }>;
   export type SendMessageRequest = Partial<{ message: string | null }>;
   export type SetAttachmentLimitRequest = { max_bytes: number };
   export type SetCurrencyRequest = { currency: string; usd_rate: number };
@@ -2630,6 +2658,20 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
+  export type patch_UpdateModelPrice = {
+    method: "PATCH";
+    path: "/api/v1/models/price";
+    requestFormat: "json";
+    parameters: {
+      body: Schemas.UpdateModelPriceRequest;
+    };
+    responses: {
+      200: Schemas.ModelPriceResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type patch_UpdateProviderKey = {
     method: "PATCH";
     path: "/api/v1/providers/keys/{key_id}";
@@ -3486,6 +3528,7 @@ export type EndpointByMethod = {
     "/api/v1/mcp-connectors/{connector_id}": Endpoints.patch_UpdateMcpConnector;
     "/api/v1/me/github/token": Endpoints.patch_SetMyGithubTokenActive;
     "/api/v1/me/providers/keys/{key_id}": Endpoints.patch_UpdateMyProviderKey;
+    "/api/v1/models/price": Endpoints.patch_UpdateModelPrice;
     "/api/v1/projects/{project_id}": Endpoints.patch_UpdateProject;
     "/api/v1/providers/keys/{key_id}": Endpoints.patch_UpdateProviderKey;
     "/api/v1/routines/{routine_id}": Endpoints.patch_UpdateRoutine;

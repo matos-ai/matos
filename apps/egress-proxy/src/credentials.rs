@@ -6,9 +6,10 @@ use matos_core::{
     MatosUseCase,
     domain::{
         agent::SecretToken,
-        budget::ReservationStatus,
+        budget::BudgetReservation,
         execution::{ExecutionMode, RepositoryRef, TaskGrant},
         provider::ProviderKind,
+        run::step::Pricing,
     },
 };
 use matos_github::GithubApps;
@@ -77,7 +78,18 @@ pub trait Credentials: Send + Sync + 'static {
         run_id: RunId,
         organization_id: OrganizationId,
         estimate_micros: i64,
-    ) -> impl Future<Output = Result<ReservationStatus, CredentialsError>> + Send;
+    ) -> impl Future<Output = Result<BudgetReservation, CredentialsError>> + Send;
+
+    fn model_prices(
+        &self,
+        organization_id: OrganizationId,
+    ) -> impl Future<Output = Result<Vec<(ProviderKind, String, Pricing)>, CredentialsError>> + Send;
+
+    fn settle(
+        &self,
+        reservation: BudgetReservation,
+        actual_micros: i64,
+    ) -> impl Future<Output = Result<(), CredentialsError>> + Send;
 }
 
 pub struct Live {
@@ -193,10 +205,32 @@ impl Credentials for Live {
         run_id: RunId,
         organization_id: OrganizationId,
         estimate_micros: i64,
-    ) -> Result<ReservationStatus, CredentialsError> {
+    ) -> Result<BudgetReservation, CredentialsError> {
         self.usecase
-            .reserve_for_run(run_id, organization_id, estimate_micros)
+            .hold_for_run(run_id, organization_id, estimate_micros)
             .await
+            .map_err(CredentialsError::from_display)
+    }
+
+    async fn model_prices(
+        &self,
+        organization_id: OrganizationId,
+    ) -> Result<Vec<(ProviderKind, String, Pricing)>, CredentialsError> {
+        self.usecase
+            .stored_model_prices(organization_id)
+            .await
+            .map_err(CredentialsError::from_display)
+    }
+
+    async fn settle(
+        &self,
+        reservation: BudgetReservation,
+        actual_micros: i64,
+    ) -> Result<(), CredentialsError> {
+        self.usecase
+            .settle_reservation(reservation.id, actual_micros)
+            .await
+            .map(|_| ())
             .map_err(CredentialsError::from_display)
     }
 }

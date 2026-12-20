@@ -61,6 +61,11 @@ const AGENTS = [
 	{ id: NOVA, name: 'Nova' },
 ]
 
+const MEMBERS = [
+	{ subject: 'user-alice', name: 'Alice Martin' },
+	{ subject: 'user-bob', name: 'Bob Durand' },
+]
+
 const setup = (extra: Partial<Parameters<typeof BudgetsList>[0]> = {}) => {
 	const onSave = vi.fn()
 	const onGrant = vi.fn()
@@ -68,6 +73,7 @@ const setup = (extra: Partial<Parameters<typeof BudgetsList>[0]> = {}) => {
 		<BudgetsList
 			budgets={BUDGETS}
 			agents={AGENTS}
+			members={MEMBERS}
 			saving={false}
 			error={null}
 			onSave={onSave}
@@ -118,6 +124,7 @@ describe('BudgetsList', () => {
 					alert_threshold_percent: 80,
 				},
 			],
+			members: [],
 		})
 	})
 
@@ -144,6 +151,87 @@ describe('BudgetsList', () => {
 				name: 'Limite mensuelle (USD) : Nova',
 			}),
 		).toBeNull()
+	})
+
+	it('shows a member budget with the member name', () => {
+		setup({
+			budgets: {
+				...BUDGETS,
+				items: [
+					...BUDGETS.items,
+					budget({
+						id: 'b-alice',
+						scope: 'member',
+						member_subject: 'user-alice',
+						member_name: 'Alice Martin',
+						monthly_limit_cents: 5_000,
+					}),
+				],
+			},
+		})
+		expect(screen.getByText('Alice Martin (membre)')).toBeTruthy()
+		expect(
+			screen.getByRole('progressbar', {
+				name: 'Budget consommé : Alice Martin (membre)',
+			}),
+		).toBeTruthy()
+	})
+
+	it('lets an admin add a member budget and saves it', async () => {
+		const user = userEvent.setup()
+		const { onSave } = setup()
+		await user.click(
+			screen.getByRole('button', { name: 'Modifier les budgets' }),
+		)
+		await pickOption(
+			screen.getByRole('combobox', { name: 'Ajouter un budget' }),
+			'Bob Durand (membre)',
+		)
+		const limit = screen.getByRole('textbox', {
+			name: 'Limite mensuelle (USD) : Bob Durand (membre)',
+		})
+		await user.type(limit, '75')
+		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+		expect(onSave).toHaveBeenCalledTimes(1)
+		expect(onSave.mock.calls[0]?.[0]).toMatchObject({
+			members: [
+				{
+					member_subject: 'user-bob',
+					monthly_limit_cents: 7_500,
+					alert_threshold_percent: 80,
+				},
+			],
+		})
+	})
+
+	it('offers only the members without a budget yet', async () => {
+		const user = userEvent.setup()
+		setup({
+			budgets: {
+				...BUDGETS,
+				items: [
+					budget({
+						id: 'b-alice',
+						scope: 'member',
+						member_subject: 'user-alice',
+						member_name: 'Alice Martin',
+					}),
+				],
+			},
+		})
+		await user.click(
+			screen.getByRole('button', { name: 'Modifier les budgets' }),
+		)
+		await user.click(
+			screen.getByRole('combobox', { name: 'Ajouter un budget' }),
+		)
+		const list = await screen.findByRole('listbox')
+		expect(
+			within(list).queryByRole('option', { name: 'Alice Martin (membre)' }),
+		).toBeNull()
+		expect(
+			within(list).getByRole('option', { name: 'Bob Durand (membre)' }),
+		).toBeTruthy()
 	})
 
 	it('rejects an invalid limit without saving', async () => {

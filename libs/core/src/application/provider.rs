@@ -11,12 +11,14 @@ use crate::{
             ProviderAccess, ProviderKind, RoutingStrategy, all_paused, candidates,
             keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
             ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
+            price::{ModelPrice, ModelPriceRepository, PriceService},
             service::{ProviderService, PutProvider, validate_assignments},
         },
+        run::step::Pricing,
         user_provider::service::UserProviderService,
     },
     infrastructure::{
-        provider::postgres::PgProviderKeyRepository,
+        provider::postgres::{PgModelPriceRepository, PgProviderKeyRepository},
         user_provider::postgres::PgUserPreferenceRepository,
     },
 };
@@ -36,6 +38,23 @@ fn scrubbed(message: &str, secret: &str) -> String {
 pub struct ModelListing {
     pub models: Vec<CatalogModel>,
     pub failures: Vec<ProviderFailure>,
+    pub custom_prices: Vec<(ProviderKind, String)>,
+}
+
+impl ModelListing {
+    pub fn priced_with(mut self, prices: &[ModelPrice]) -> Self {
+        for model in &mut self.models {
+            if let Some(price) = prices
+                .iter()
+                .find(|price| price.provider == model.provider && price.model == model.id)
+            {
+                model.input_price_per_mtok_micros = Some(price.input_per_mtok_micros);
+                model.output_price_per_mtok_micros = Some(price.output_per_mtok_micros);
+                self.custom_prices.push((model.provider, model.id.clone()));
+            }
+        }
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -165,6 +184,43 @@ impl MatosUseCase {
             }
         }
         Ok(listing)
+    }
+
+    #[transactional(authz)]
+    pub async fn model_prices(&self, subject: Subject) -> Result<Vec<ModelPrice>, CoreError> {
+        let prices = PgModelPriceRepository::new(&tx);
+        PriceService::new(prices, authz).list(subject).await
+    }
+
+    #[transactional(authz)]
+    pub async fn set_model_price(
+        &self,
+        subject: Subject,
+        provider: ProviderKind,
+        model: String,
+        input_per_mtok_micros: u64,
+        output_per_mtok_micros: u64,
+    ) -> Result<ModelPrice, CoreError> {
+        let prices = PgModelPriceRepository::new(&tx);
+        PriceService::new(prices, authz)
+            .set(
+                subject,
+                provider,
+                &model,
+                input_per_mtok_micros,
+                output_per_mtok_micros,
+                Utc::now(),
+            )
+            .await
+    }
+
+    #[transactional()]
+    pub async fn stored_model_prices(
+        &self,
+        organization_id: OrganizationId,
+    ) -> Result<Vec<(ProviderKind, String, Pricing)>, CoreError> {
+        let mut prices = PgModelPriceRepository::new(&tx);
+        prices.pricing(organization_id).await
     }
 
     #[transactional(model_assignment, authz)]
