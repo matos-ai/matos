@@ -1,6 +1,7 @@
 import type { Schemas } from '#/api/api.client'
 import { slugify } from '#/domain/agent-team/agent-identity'
 import type { SevTone } from '#/domain/sources/ui/kit'
+import { formatDay, formatTime } from '#/lib/format'
 
 export type Source = Schemas.SourceResponse
 export type SourceEvent = Schemas.SourceEventResponse
@@ -166,12 +167,6 @@ export function latestEvents(
 		.slice(0, count)
 }
 
-const CLOCK = new Intl.DateTimeFormat('fr-FR', {
-	hour: '2-digit',
-	minute: '2-digit',
-})
-const DAY = new Intl.DateTimeFormat('fr-FR', { day: 'numeric', month: 'short' })
-
 const dayKey = (date: Date) =>
 	`${date.getFullYear()}-${date.getMonth()}-${date.getDate()}`
 
@@ -179,9 +174,9 @@ const dayKey = (date: Date) =>
 export function eventTime(iso: string, now: Date = new Date()): string {
 	const date = new Date(iso)
 	if (Number.isNaN(date.getTime())) return ''
-	if (dayKey(date) === dayKey(now)) return CLOCK.format(date)
+	if (dayKey(date) === dayKey(now)) return formatTime(date)
 	const yesterday = new Date(now)
 	yesterday.setDate(now.getDate() - 1)
 	if (dayKey(date) === dayKey(yesterday)) return 'hier'
-	return DAY.format(date)
+	return formatDay(date)
 }

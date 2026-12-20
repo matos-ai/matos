@@ -8,6 +8,7 @@ import {
 } from '#/domain/routines/model'
 import { scheduleText } from '#/domain/routines/schedule'
 import { Kv, Sev, Sw } from '#/domain/sources/ui/kit'
+import { formatDateTimeSeconds } from '#/lib/format'
 
 interface Props {
 	trigger: Trigger
@@ -37,7 +38,7 @@ function NextRun({
 	return (
 		<time
 			dateTime={trigger.next_run_at}
-			title={new Date(trigger.next_run_at).toLocaleString('fr-FR')}
+			title={formatDateTimeSeconds(trigger.next_run_at)}
 		>
 			{`${formatDateTime(trigger.next_run_at)} (${relativeTime(trigger.next_run_at, now)})`}
 		</time>

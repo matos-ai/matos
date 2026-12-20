@@ -14,6 +14,7 @@ import {
 } from '#/domain/routines/model'
 import { RunBadge } from '#/domain/routines/ui/run-badge'
 import { KeyValueRows } from '#/domain/sources/ui/key-value-rows'
+import { formatDateNumeric, formatDateTimeSeconds } from '#/lib/format'
 
 interface Props {
 	routine: Routine
@@ -29,7 +30,7 @@ function nextRunValue(routine: Routine, now: number): ReactNode {
 	return (
 		<time
 			dateTime={routine.next_run_at}
-			title={new Date(routine.next_run_at).toLocaleString('fr-FR')}
+			title={formatDateTimeSeconds(routine.next_run_at)}
 		>
 			{relativeTime(routine.next_run_at, now)}
 		</time>
@@ -77,7 +78,7 @@ export function OverviewTab({ routine, agentName, projectName, now }: Props) {
 				{routine.slug}
 			</span>,
 		],
-		['Créée le', new Date(routine.created_at).toLocaleDateString('fr-FR')],
+		['Créée le', formatDateNumeric(routine.created_at)],
 	]
 	return (
 		<div>
@@ -97,7 +98,7 @@ export function OverviewTab({ routine, agentName, projectName, now }: Props) {
 						routine.last_run_at ? (
 							<time
 								dateTime={routine.last_run_at}
-								title={new Date(routine.last_run_at).toLocaleString('fr-FR')}
+								title={formatDateTimeSeconds(routine.last_run_at)}
 							>
 								{relativeTime(routine.last_run_at, now)}
 							</time>

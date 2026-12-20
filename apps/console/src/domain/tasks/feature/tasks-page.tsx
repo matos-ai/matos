@@ -36,6 +36,7 @@ import {
 	TasksList,
 } from '#/domain/tasks/ui/tasks-view'
 import { Toast } from '#/domain/tasks/ui/toast'
+import { LOCALE } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -69,7 +70,7 @@ const DECISION_NOTICE: Record<Decision, string> = {
 function projectsOf(tasks: ReadonlyArray<Task>): Array<[string, string]> {
 	const byId = new Map<string, string>()
 	for (const t of tasks) if (t.projectId) byId.set(t.projectId, t.project)
-	return [...byId].sort(([, a], [, b]) => a.localeCompare(b, 'fr'))
+	return [...byId].sort(([, a], [, b]) => a.localeCompare(b, LOCALE))
 }
 
 const count = (n: number) => (n === 1 ? '1 tâche' : `${n} tâches`)
@@ -118,7 +119,7 @@ export function TasksPage({ search }: Props) {
 		...new Set(tasks.flatMap((t) => (t.agentId ? [t.agentId] : []))),
 	]
 		.map((id) => [id, agentOf(id).name] as const)
-		.sort(([, a], [, b]) => a.localeCompare(b, 'fr'))
+		.sort(([, a], [, b]) => a.localeCompare(b, LOCALE))
 	const projects = projectsOf(tasks)
 	const deciding = move.isPending
 		? (move.variables?.path.card_id ?? null)

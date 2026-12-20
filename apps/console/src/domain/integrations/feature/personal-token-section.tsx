@@ -16,19 +16,14 @@ import {
 	useSetMyGithubTokenActive,
 } from '#/domain/integrations/hooks/use-github'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
+import { formatDate as formatInstantDate } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 const TOKEN_URL = 'https://github.com/settings/personal-access-tokens/new'
 
-const DATE = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'short',
-	year: 'numeric',
-})
-
 function formatDate(value: string): string {
 	const date = new Date(value)
-	return Number.isNaN(date.getTime()) ? value : DATE.format(date)
+	return Number.isNaN(date.getTime()) ? value : formatInstantDate(date)
 }
 
 function isExpired(value: string): boolean {

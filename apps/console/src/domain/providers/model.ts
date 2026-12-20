@@ -1,4 +1,5 @@
 import type { Schemas } from '#/api/api.client'
+import { formatInstantShort } from '#/lib/format'
 
 export type ProviderKind = Schemas.ProviderKindDto
 
@@ -91,12 +92,7 @@ export function pausedUntil(key: ProviderKey, now: number): Date | null {
 	return until.getTime() > now ? until : null
 }
 
-export function formatInstant(iso: string): string {
-	return new Date(iso).toLocaleString('fr-FR', {
-		dateStyle: 'short',
-		timeStyle: 'short',
-	})
-}
+export const formatInstant = (iso: string): string => formatInstantShort(iso)
 
 export interface KeyDraft {
 	label: string

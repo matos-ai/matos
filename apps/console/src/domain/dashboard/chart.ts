@@ -1,3 +1,4 @@
+import { formatDayUtc } from '#/lib/format'
 export const CHART_DAYS = 14
 const DAY_MS = 86_400_000
 const MIN_BAR_PERCENT = 3
@@ -46,14 +47,8 @@ export function dailySeries<Row extends { key: string }>(
 	})
 }
 
-const DAY_FORMAT = new Intl.DateTimeFormat('fr-FR', {
-	day: 'numeric',
-	month: 'short',
-	timeZone: 'UTC',
-})
-
 export const dayLabel = (day: string): string =>
-	DAY_FORMAT.format(new Date(`${day}T00:00:00Z`))
+	formatDayUtc(new Date(`${day}T00:00:00Z`))
 
 export function axisDates(days: ReadonlyArray<string>): ReadonlyArray<string> {
 	const picks = [0, Math.floor((days.length - 1) / 2), days.length - 1]
