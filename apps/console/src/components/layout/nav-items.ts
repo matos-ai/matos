@@ -11,6 +11,7 @@ import {
 	History,
 	House,
 	Inbox,
+	MessageSquare,
 	Plug,
 	Radio,
 	Repeat,
@@ -24,6 +25,7 @@ export interface NavItem {
 	to:
 		| '/'
 		| '/inbox/{-$tab}'
+		| '/chat'
 		| '/tasks'
 		| '/clients'
 		| '/projects'
@@ -63,6 +65,7 @@ export const NAV_SECTIONS: ReadonlyArray<NavSection> = [
 	{
 		label: 'Travailler',
 		items: [
+			{ to: '/chat', label: 'Conversations', icon: MessageSquare },
 			{ to: '/tasks', label: 'Tâches', icon: CircleCheck },
 			{ to: '/clients', label: 'Clients', icon: Building2 },
 			{ to: '/projects', label: 'Projets', icon: Folder },
