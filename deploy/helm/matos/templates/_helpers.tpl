@@ -89,6 +89,14 @@ affinity:
 {{- end }}
 {{- end -}}
 
+{{- define "matos.analyticsUri" -}}
+{{- default .Values.analytics.mountPath .Values.analytics.uri -}}
+{{- end -}}
+
+{{- define "matos.analyticsObjectStore" -}}
+{{- if hasPrefix "s3://" (default "" .Values.analytics.uri) -}}true{{- end -}}
+{{- end -}}
+
 {{- define "matos.analyticsClaim" -}}
 {{- default (include "matos.componentName" (dict "root" . "component" "analytics")) .Values.analytics.persistence.existingClaim -}}
 {{- end -}}

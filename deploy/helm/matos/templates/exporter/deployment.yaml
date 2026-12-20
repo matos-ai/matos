@@ -45,6 +45,9 @@ spec:
                 name: {{ $name }}
           env:
             {{- include "matos.secretEnv" (dict "root" . "keys" .Values.exporter.secretEnv) | nindent 12 }}
+            {{- if include "matos.analyticsObjectStore" . }}
+            {{- include "matos.s3Env" . | nindent 12 }}
+            {{- end }}
             {{- with .Values.exporter.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
@@ -67,11 +70,14 @@ spec:
               path: /health/ready
               port: health
             periodSeconds: 5
+          {{- if not (include "matos.analyticsObjectStore" .) }}
           volumeMounts:
             - name: analytics
               mountPath: {{ .Values.analytics.mountPath | quote }}
+          {{- end }}
           resources:
             {{- toYaml .Values.exporter.resources | nindent 12 }}
+      {{- if not (include "matos.analyticsObjectStore" .) }}
       volumes:
         - name: analytics
           {{- if .Values.analytics.persistence.enabled }}
@@ -80,4 +86,5 @@ spec:
           {{- else }}
           emptyDir: {}
           {{- end }}
+      {{- end }}
 {{- end }}

@@ -388,8 +388,10 @@ exporter:
 
 analytics:
   # -- Directory of the Parquet dataset (ANALYTICS_URI) inside the exporter and api pods.
-  # Only local directories are supported for now.
   mountPath: /var/lib/matos/analytics
+  # -- Object store location (s3://bucket/prefix) shared by the exporter and the api through the
+  # s3.* settings. Empty keeps the local directory above; when set, no analytics volume is mounted.
+  uri: ""
   persistence:
     # -- Keeps the dataset on a PersistentVolumeClaim. When false the exporter writes to an
     # emptyDir: the dataset is lost whenever the pod is rescheduled and the api never sees it.

@@ -53,7 +53,7 @@ Le script de bootstrap affiche `EXCHANGE_CLIENT_SECRET` et `AGENT_CREDENTIALS` s
 cargo run -p matos-api
 cargo run -p matos-mcp-kanban
 cargo run -p matos-worker     # relais outbox, orchestrateur, indexeur des cartes
-cargo run -p matos-exporter   # événements de run → Parquet (page Agents)
+cargo run -p matos-exporter   # événements de run → Parquet (page Agents) ; ANALYTICS_URI accepte un dossier local ou s3://bucket/prefix (variables S3_*)
 cd apps/console && cp .env.example .env && corepack pnpm install && corepack pnpm dev
 ```
 

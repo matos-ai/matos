@@ -6,7 +6,7 @@ use std::time::{Duration, Instant};
 use anyhow::Context;
 use clap::Parser;
 use matos_analytics::{AnalyticsArgs, Dataset, EventRecord, ParquetEventWriter};
-use matos_args::{HealthArgs, LogArgs, ObservabilityArgs};
+use matos_args::{AttachmentArgs, HealthArgs, LogArgs, ObservabilityArgs};
 use matos_bus_iggy::{IggyArgs, IggyEventBus, Offsets};
 use matos_events::Topic;
 use tokio::{net::TcpListener, sync::watch};
@@ -28,6 +28,8 @@ struct Args {
     iggy: IggyArgs,
     #[command(flatten)]
     analytics: AnalyticsArgs,
+    #[command(flatten)]
+    attachments: AttachmentArgs,
     #[arg(
         long = "analytics-flush-events",
         env = "ANALYTICS_FLUSH_EVENTS",
@@ -54,7 +56,8 @@ async fn main() -> anyhow::Result<()> {
     let args = Args::parse();
     let _telemetry = matos_telemetry::init("matos-exporter", &args.log, &args.observability)?;
 
-    let writer = ParquetEventWriter::new(Dataset::parse(&args.analytics.uri)?);
+    let s3 = args.attachments.s3().map_err(anyhow::Error::msg)?;
+    let writer = ParquetEventWriter::new(Dataset::parse(&args.analytics.uri, s3.as_ref())?);
     let bus = IggyEventBus::connect(&args.iggy)
         .await
         .context("connecting to iggy")?;
@@ -167,14 +170,8 @@ async fn flush(batcher: &mut Batcher, writer: &ParquetEventWriter) -> bool {
         return true;
     }
     let records = batcher.take();
-    let writer = writer.clone();
-    let outcome = tokio::task::spawn_blocking(move || {
-        let result = writer.write(&records);
-        (records, result)
-    })
-    .await;
-    match outcome {
-        Ok((records, Ok(files))) => {
+    match writer.write(&records).await {
+        Ok(files) => {
             tracing::info!(
                 events = records.len(),
                 files = files.len(),
@@ -182,17 +179,13 @@ async fn flush(batcher: &mut Batcher, writer: &ParquetEventWriter) -> bool {
             );
             ExporterMetrics::events_written(records.len());
             for file in &files {
-                tracing::debug!(file = %file.display(), "parquet file written");
+                tracing::debug!(file = %file, "parquet file written");
             }
             true
         }
-        Ok((records, Err(error))) => {
+        Err(error) => {
             tracing::error!(%error, events = records.len(), "flush failed, keeping the events for the next attempt");
             batcher.restore(records, Instant::now());
-            false
-        }
-        Err(error) => {
-            tracing::error!(%error, "flush task failed");
             false
         }
     }

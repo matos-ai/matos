@@ -206,7 +206,10 @@ async fn main() -> anyhow::Result<()> {
             stream,
         )),
     };
-    let analytics = DataFusionAnalytics::new(Dataset::parse(&args.analytics.uri)?);
+    let analytics = DataFusionAnalytics::new(Dataset::parse(
+        &args.analytics.uri,
+        args.attachments.s3().map_err(anyhow::Error::msg)?.as_ref(),
+    )?);
     let app = router::router(
         state,
         router::SignIn {
