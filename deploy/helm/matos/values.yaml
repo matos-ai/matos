@@ -216,6 +216,8 @@ mcpKanban:
 worker:
   enabled: true
   replicaCount: 1
+  # -- HEALTH_PORT: /health/live and /health/ready, for the probes only.
+  healthPort: 4101
   image:
     repository: ""
     tag: ""
@@ -358,6 +360,8 @@ egressProxy:
 
 exporter:
   enabled: true
+  # -- HEALTH_PORT: /health/live and /health/ready, for the probes only.
+  healthPort: 4102
   image:
     repository: ""
     tag: ""

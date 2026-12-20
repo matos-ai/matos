@@ -1,3 +1,7 @@
+mod health;
+
+pub use health::serve_health;
+
 use matos_args::{LogArgs, ObservabilityArgs};
 use std::collections::HashMap;
 
