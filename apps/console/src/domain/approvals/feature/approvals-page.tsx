@@ -7,22 +7,23 @@ import {
 	useDecideApproval,
 } from '#/domain/approvals/hooks/use-approvals'
 import {
-	type ApprovalStatus,
 	authorizeTarget,
 	type DecisionOutcome,
 	decisionOutcome,
 	describeDecideError,
 	describeEnvelopeError,
 	ENVELOPE_DURATIONS,
+	isExpiredApproval,
+	recentlyDecided,
 } from '#/domain/approvals/model'
 import { ApprovalsView } from '#/domain/approvals/ui/approvals-view'
 import { shortName } from '#/lib/agent-name'
 
 export function ApprovalsPage() {
-	const [status, setStatus] = useState<ApprovalStatus>('pending')
 	const [decideError, setDecideError] = useState<string | null>(null)
 	const [outcome, setOutcome] = useState<DecisionOutcome | null>(null)
-	const query = useApprovals(status)
+	const pendingQuery = useApprovals('pending')
+	const allQuery = useApprovals()
 	const agents = useTeamAgents(false).data?.items
 	const decide = useDecideApproval()
 	const createEnvelope = useCreateEnvelope()
@@ -37,25 +38,29 @@ export function ApprovalsPage() {
 	return (
 		<ApprovalsView
 			envelopes={<EnvelopesSection notice={envelopeNotice} />}
-			status={status}
-			approvals={query.data?.items ?? []}
-			pendingCount={query.data?.pending ?? 0}
-			loading={query.isPending}
-			error={query.isError}
+			pending={{
+				approvals: (pendingQuery.data?.items ?? []).filter(
+					(a) => a.status === 'pending' && !isExpiredApproval(a),
+				),
+				loading: pendingQuery.isPending,
+				error: pendingQuery.isError,
+				onRetry: () => void pendingQuery.refetch(),
+			}}
+			decided={{
+				approvals: recentlyDecided(allQuery.data?.items ?? []),
+				loading: allQuery.isPending,
+				error: allQuery.isError,
+				onRetry: () => void allQuery.refetch(),
+			}}
 			outcome={outcome}
 			decideError={decideError}
 			busyId={
 				decide.isPending ? (decide.variables?.path.approval_id ?? null) : null
 			}
-			requesterName={(id) => {
+			requester={(id) => {
 				const agent = id ? agents?.find((a) => a.id === id) : undefined
-				return agent ? shortName(agent.name) : null
+				return agent ? { name: shortName(agent.name), hue: agent.hue } : null
 			}}
-			onStatusChange={(next) => {
-				reset()
-				setStatus(next)
-			}}
-			onRetry={() => void query.refetch()}
 			onApproveAndAuthorize={async (approval, note, authorization) => {
 				const target = authorizeTarget(approval)
 				if (!target) return
