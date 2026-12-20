@@ -127,7 +127,9 @@ mod tests {
             parse_line(r#"{"type":"matos","event":"pushed","sha":"abc123"}"#),
             Some(TaskLine::Matos(TaskMarker::Pushed {
                 sha: "abc123".into(),
-                repository: None
+                repository: None,
+                files: Vec::new(),
+                more: 0
             }))
         );
         assert_eq!(

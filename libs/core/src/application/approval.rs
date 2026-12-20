@@ -240,7 +240,12 @@ impl MatosUseCase {
             .map_err(|error| failure(&error))?;
         target.extra_repositories = ExtraRepositories::new(&target.repository, extras)
             .map_err(|refusal| refusal.to_string())?;
-        let subject = self.resumed_subject(approval).await?;
+        let subject = Subject {
+            id: approval.decided_by.clone().unwrap_or_default(),
+            organization_id: approval.organization_id,
+            actor: None,
+            is_admin: false,
+        };
         match self
             .start_applied_repository_run(subject, card_id, target, approval.clone())
             .await

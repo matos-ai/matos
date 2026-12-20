@@ -512,6 +512,10 @@ pub enum TaskMarker {
         sha: String,
         #[serde(default)]
         repository: Option<String>,
+        #[serde(default)]
+        files: Vec<String>,
+        #[serde(default)]
+        more: u64,
     },
     NoChanges,
     /// A piece of the audit report, base64.
@@ -967,7 +971,26 @@ mod tests {
             marker,
             TaskMarker::Pushed {
                 sha: "abc123".into(),
-                repository: None
+                repository: None,
+                files: vec![],
+                more: 0,
+            }
+        );
+    }
+
+    #[test]
+    fn a_pushed_marker_carries_its_changed_files() {
+        let marker: TaskMarker = serde_json::from_str(
+            r#"{"event":"pushed","sha":"abc","files":["a.rs","b/c.md"],"more":7}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            marker,
+            TaskMarker::Pushed {
+                sha: "abc".into(),
+                repository: None,
+                files: vec!["a.rs".into(), "b/c.md".into()],
+                more: 7,
             }
         );
     }
@@ -982,7 +1005,9 @@ mod tests {
             pushed,
             TaskMarker::Pushed {
                 sha: "abc".into(),
-                repository: Some("acme/sdk".into())
+                repository: Some("acme/sdk".into()),
+                files: vec![],
+                more: 0,
             }
         );
         let extras: TaskMarker = serde_json::from_str(
