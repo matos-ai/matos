@@ -102,7 +102,14 @@ export function AgentCard({ agent, activity }: Props) {
 					aria-label="Profil"
 					className="m-0 mt-3.5 mb-3.5 flex list-none flex-wrap gap-1.5 p-0"
 				>
-					<li className={cn(CHIP, 'font-mono')}>{agent.model}</li>
+					{agent.generalist ? (
+						<li className={cn(CHIP, 'font-medium text-foreground')}>
+							Généraliste
+						</li>
+					) : null}
+					{agent.model ? (
+						<li className={cn(CHIP, 'font-mono')}>{agent.model}</li>
+					) : null}
 					{access ? (
 						<li className={cn(CHIP, 'text-foreground/80')}>{access}</li>
 					) : null}

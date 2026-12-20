@@ -12,6 +12,7 @@ import {
 } from '#/domain/tasks/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
+import { HARNESS_ROUTES } from '#/test-utils/harnesses'
 
 const EXTRA = ['/tasks', '/tasks/$taskId', '/tasks/nouvelle']
 const CREATED = card('44444444-dddd-4000-8000-000000000004')
@@ -385,6 +386,117 @@ describe('NewTaskPage', () => {
 				},
 			)
 			expect(await screen.findByRole('img', { name: 'photo.png' })).toBeTruthy()
+		})
+	})
+
+	describe('without a specialized agent', () => {
+		const GENERALIST = 'a0000000-0000-4000-8000-0000000000ff'
+		const WITH_GENERALIST = {
+			...BASE,
+			...HARNESS_ROUTES,
+			'GET /api/v1/team/agents': {
+				items: [
+					agent(AGENT_LEAD, 'Veille légale (lead)'),
+					agent(GENERALIST, 'Généraliste', { generalist: true, model: '' }),
+				],
+			},
+		}
+
+		const pickModel = async (model: string) => {
+			const user = userEvent.setup()
+			await user.click(await screen.findByRole('button', { name: /^Agent : / }))
+			expect(
+				screen.queryByRole('menuitemradio', { name: /Généraliste/ }),
+			).toBeNull()
+			await user.click(
+				await screen.findByRole('menuitem', { name: 'Sans agent spécialisé' }),
+			)
+			fireEvent.click(await screen.findByRole('menuitemradio', { name: model }))
+		}
+
+		const send = async () => {
+			await waitFor(() =>
+				expect(
+					screen
+						.getByRole('button', { name: /^Envoyer/ })
+						.hasAttribute('disabled'),
+				).toBe(false),
+			)
+			fireEvent.click(screen.getByRole('button', { name: /^Envoyer/ }))
+		}
+
+		it('sends the task to the Généraliste with the chosen model', async () => {
+			const fetchMock = mockApi(WITH_GENERALIST)
+			await render()
+			await write('Résume ce ticket')
+			await pickModel('gpt-6-sol')
+
+			expect(
+				await screen.findByRole('button', {
+					name: 'Retirer Modèle : gpt-6-sol',
+				}),
+			).toBeTruthy()
+			await send()
+			await waitFor(() =>
+				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
+					assignee_agent_id: GENERALIST,
+					model: 'gpt-6-sol',
+				}),
+			)
+		})
+
+		it('offers only the models of a connected provider', async () => {
+			mockApi(WITH_GENERALIST)
+			const user = userEvent.setup()
+			await render()
+			await user.click(await screen.findByRole('button', { name: /^Agent : / }))
+			await user.click(
+				await screen.findByRole('menuitem', { name: 'Sans agent spécialisé' }),
+			)
+			expect(
+				await screen.findByRole('menuitemradio', { name: 'gpt-6-mini' }),
+			).toBeTruthy()
+			expect(
+				screen.queryByRole('menuitemradio', { name: 'claude-sonnet-5-5' }),
+			).toBeNull()
+		})
+
+		it('drops the model when its chip is removed', async () => {
+			const fetchMock = mockApi(WITH_GENERALIST)
+			await render()
+			await write('Résume ce ticket')
+			await pickModel('gpt-6-sol')
+			fireEvent.click(
+				await screen.findByRole('button', {
+					name: 'Retirer Modèle : gpt-6-sol',
+				}),
+			)
+			await send()
+			await waitFor(() =>
+				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toBeDefined(),
+			)
+			expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).not.toHaveProperty(
+				'model',
+			)
+		})
+
+		it('says the model is served by no connected provider', async () => {
+			mockApi({
+				...WITH_GENERALIST,
+				'POST /api/v1/cards': {
+					status: 422,
+					body: { code: 'model_not_available', message: 'x', status: 422 },
+				},
+			})
+			await render()
+			await write('Résume ce ticket')
+			await pickModel('gpt-6-sol')
+			await send()
+			expect(
+				await screen.findByText(
+					"Ce modèle n'est servi par aucun fournisseur connecté.",
+				),
+			).toBeTruthy()
 		})
 	})
 })

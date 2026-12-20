@@ -5,10 +5,17 @@ import { normalize } from '#/components/ui/combobox-model'
 import {
 	DropdownMenu,
 	DropdownMenuContent,
+	DropdownMenuItem,
 	DropdownMenuRadioGroup,
 	DropdownMenuRadioItem,
+	DropdownMenuSection,
+	DropdownMenuSeparator,
+	DropdownMenuSub,
+	DropdownMenuSubContent,
+	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
+import type { ModelGroup } from '#/domain/tasks/run-model'
 import { NoResult, Search } from '#/domain/tasks/ui/attach-menu'
 
 export interface MenuAgent {
@@ -16,20 +23,37 @@ export interface MenuAgent {
 	name: string
 	hue: number
 	description: string
+	generalist: boolean
 }
 
 interface Props {
 	agents: ReadonlyArray<MenuAgent>
 	value: string
 	onChange: (agentId: string) => void
+	/** Les modèles proposés sous « Sans agent spécialisé » ; absent, l'entrée n'apparaît pas. */
+	models?: ReadonlyArray<ModelGroup>
+	runModel?: string
+	onRunModel?: (model: string) => void
 }
 
 /** Le choix de l'agent d'une tâche : un bouton avec son avatar et son nom, un menu avec recherche. */
-export function AgentMenu({ agents, value, onChange }: Props) {
+export function AgentMenu({
+	agents,
+	value,
+	onChange,
+	models,
+	runModel = '',
+	onRunModel,
+}: Props) {
 	const [query, setQuery] = useState('')
 	const selected = agents.find((agent) => agent.id === value)
-	const shown = agents.filter((agent) =>
-		normalize(`${agent.name} ${agent.description}`).includes(normalize(query)),
+	const offersModels = models !== undefined && onRunModel !== undefined
+	const shown = agents.filter(
+		(agent) =>
+			!(offersModels && agent.generalist) &&
+			normalize(`${agent.name} ${agent.description}`).includes(
+				normalize(query),
+			),
 	)
 	return (
 		<DropdownMenu onOpenChange={() => setQuery('')}>
@@ -72,6 +96,47 @@ export function AgentMenu({ agents, value, onChange }: Props) {
 					</DropdownMenuRadioGroup>
 					{shown.length === 0 ? <NoResult /> : null}
 				</div>
+				{offersModels ? (
+					<>
+						<DropdownMenuSeparator className="my-0" />
+						<div className="p-1">
+							<DropdownMenuSub>
+								<DropdownMenuSubTrigger>
+									Sans agent spécialisé
+								</DropdownMenuSubTrigger>
+								<DropdownMenuSubContent className="squircle max-h-80 w-60 overflow-auto rounded-[14px]">
+									{models.length === 0 ? (
+										<DropdownMenuItem disabled>
+											Aucun fournisseur connecté
+										</DropdownMenuItem>
+									) : (
+										<DropdownMenuRadioGroup
+											value={runModel}
+											onValueChange={onRunModel}
+										>
+											{models.map((group) => (
+												<DropdownMenuSection
+													key={group.harness}
+													label={group.harness}
+												>
+													{group.models.map((model) => (
+														<DropdownMenuRadioItem
+															key={model}
+															value={model}
+															className="font-mono text-[12.5px]"
+														>
+															{model}
+														</DropdownMenuRadioItem>
+													))}
+												</DropdownMenuSection>
+											))}
+										</DropdownMenuRadioGroup>
+									)}
+								</DropdownMenuSubContent>
+							</DropdownMenuSub>
+						</div>
+					</>
+				) : null}
 			</DropdownMenuContent>
 		</DropdownMenu>
 	)

@@ -88,7 +88,12 @@ export namespace Schemas {
     output_tokens: number;
     runs: number;
   };
-  export type AgentRunOutcome = Partial<{ message: string | null; run_id: null | RunId; skipped: string | null }>;
+  export type AgentRunOutcome = Partial<{
+    message: string | null;
+    model: string | null;
+    run_id: null | RunId;
+    skipped: string | null;
+  }>;
   export type AgentRunStatusDto = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
   export type ApiErrorResponse = { code: string; message: string; status: number };
   export type ApprovalDecisionDto = "approve" | "reject";
@@ -367,6 +372,7 @@ export namespace Schemas {
     client_id?: (null | ClientId) | undefined;
     description?: (string | null) | undefined;
     extra_repositories?: Array<string> | undefined;
+    model?: (string | null) | undefined;
     parent_id?: (null | CardId) | undefined;
     priority?: (null | PriorityDto) | undefined;
     project_id?: (null | ProjectId) | undefined;
@@ -865,9 +871,10 @@ export namespace Schemas {
     base_branch?: (string | null) | undefined;
     expected_version: number;
     extra_repositories?: Array<string> | undefined;
+    model?: (string | null) | undefined;
     repository?: (string | null) | undefined;
   };
-  export type RunAgentResponse = { run_id: RunId };
+  export type RunAgentResponse = { model?: (string | null) | undefined; run_id: RunId };
   export type RunEventResponse = { created_at: string; kind: string; payload: unknown; seq: number };
   export type RunEventsResponse = { events: Array<RunEventResponse>; next_after?: (number | null) | undefined };
   export type RunListResponse = { items: Array<RunResponse>; total: number };
@@ -965,6 +972,7 @@ export namespace Schemas {
     created_at: string;
     created_by: string;
     description: string;
+    generalist: boolean;
     hue: number;
     id: AgentId;
     instructions: string;
