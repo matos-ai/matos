@@ -621,3 +621,98 @@ async fn the_agent_list_shows_one_generalist_however_often_it_is_read() {
     let (_, archived) = fixture.get("/api/v1/team/agents?archived=true").await;
     assert!(generalists(&archived).is_empty());
 }
+
+fn template_slugs(list: &Value) -> Vec<&str> {
+    list["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["slug"].as_str().unwrap())
+        .collect()
+}
+
+const TEMPLATE_FIELDS: [&str; 8] = [
+    "description",
+    "hue",
+    "instructions",
+    "name",
+    "role",
+    "skills",
+    "slug",
+    "suggested_model",
+];
+
+#[tokio::test]
+async fn a_member_reads_the_six_templates_which_carry_no_grant_or_secret() {
+    let Some(fixture) = fixture_with_roles(None, &[]).await else {
+        return;
+    };
+
+    let (status, list) = fixture.get("/api/v1/team/agent-templates").await;
+
+    assert_eq!(status, StatusCode::OK, "{list}");
+    assert_eq!(
+        template_slugs(&list),
+        [
+            "audit-tests",
+            "optimisation-memoire-rust",
+            "devops",
+            "securite",
+            "relecture-pr",
+            "documentation",
+        ]
+    );
+    for template in list["items"].as_array().unwrap() {
+        let mut fields: Vec<&str> = template
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        fields.sort_unstable();
+        assert_eq!(fields, TEMPLATE_FIELDS, "{template}");
+        assert!(!template["instructions"].as_str().unwrap().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn an_agent_caller_cannot_read_the_templates() {
+    let Some(fixture) = fixture(Some("matos-agent-writer")).await else {
+        return;
+    };
+
+    let (status, _) = fixture.get("/api/v1/team/agent-templates").await;
+
+    assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+#[tokio::test]
+async fn an_agent_created_from_a_template_has_no_repository_or_connector_grant() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (_, list) = fixture.get("/api/v1/team/agent-templates").await;
+    let template = &list["items"][0];
+
+    let (status, created) = fixture
+        .post(
+            "/api/v1/team/agents",
+            json!({
+                "slug": template["slug"],
+                "name": template["name"],
+                "role": template["role"],
+                "description": template["description"],
+                "model": template["suggested_model"],
+                "hue": template["hue"],
+                "instructions": template["instructions"],
+                "connector_grants": [],
+            }),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::CREATED, "{created}");
+    assert_eq!(created["instructions"], template["instructions"]);
+    assert_eq!(created["model"], template["suggested_model"]);
+    assert_eq!(created["repository_grants"], json!([]));
+    assert_eq!(created["connector_grants"], json!([]));
+}

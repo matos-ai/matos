@@ -6,6 +6,7 @@ use super::MatosUseCase;
 use crate::{
     domain::{
         agent_identity::{AgentIdentity, ports::AgentIdentityRepository},
+        agent_template::{AgentTemplate, list_templates},
         approval::SYSTEM_ACTOR,
         authorization::Subject,
         crew::{
@@ -72,6 +73,14 @@ impl MatosUseCase {
                 .await?;
         }
         Ok(ensured.agent)
+    }
+
+    #[transactional(authz)]
+    pub async fn list_agent_templates(
+        &self,
+        subject: Subject,
+    ) -> Result<Vec<AgentTemplate>, CoreError> {
+        list_templates(authz, subject).await
     }
 
     #[transactional(crew_agent, authz)]
