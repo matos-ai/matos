@@ -76,6 +76,23 @@ impl MatosUseCase {
             .status)
     }
 
+    #[transactional(budget)]
+    pub async fn spent_organization_budget(
+        &self,
+        organization_id: OrganizationId,
+    ) -> Result<Option<BudgetStatus>, CoreError> {
+        let mut budget_repository = budget_repository;
+        let (month, _) = month_of(Utc::now());
+        let spend = budget_repository.spend(organization_id, month).await?;
+        Ok(budget_repository
+            .list(organization_id)
+            .await?
+            .into_iter()
+            .filter(|budget| budget.agent_id.is_none())
+            .map(|budget| BudgetStatus::of(budget, &spend))
+            .find(BudgetStatus::is_spent))
+    }
+
     /// The same hold for one call of a step; the step's end releases it.
     #[transactional(budget)]
     pub async fn reserve_for_step(

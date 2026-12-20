@@ -249,7 +249,8 @@ async fn main() -> anyhow::Result<()> {
             console_url: args.console_url.clone(),
             deadline: INTERVENTION_DEADLINE,
         },
-    );
+    )
+    .with_prices(price_book());
     let mcp_http =
         McpHttp::new(network_policy(&args.integrations)).context("building the MCP client")?;
     let code_host = GithubApps::new(

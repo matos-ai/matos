@@ -13,6 +13,8 @@ use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
         agent::SecretToken,
+        authorization::Subject,
+        budget::{BudgetSettings, Limit},
         conversation::{
             ProposedCard, ToolRecord,
             turn::{
@@ -1158,4 +1160,113 @@ async fn a_tool_call_in_flight_at_disconnect_is_still_stored_with_its_card() {
             && stored["messages"][1]["status"] == "interrupted"
     })
     .await;
+}
+
+async fn spend_the_organization_budget(pool: &PgPool, organization: &Organization) {
+    usecase(pool)
+        .save_budgets(
+            Subject {
+                id: "admin-1".into(),
+                organization_id: organization.id,
+                actor: None,
+                is_admin: true,
+            },
+            BudgetSettings::new(Some(Limit::new(100, None).unwrap()), vec![]).unwrap(),
+        )
+        .await
+        .unwrap();
+    let transcript = Uuid::now_v7();
+    let run = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO transcripts (id, organization_id, submitted_by, title, body, created_at) VALUES ($1, $2, 'user-1', 'Rétro', 'body', now())",
+    )
+    .bind(transcript)
+    .bind(organization.id.0)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO runs (id, organization_id, transcript_id, initiated_by, status, pipeline, created_at, started_at) VALUES ($1, $2, $3, 'user-1', 'running', '{extract}', now(), now())",
+    )
+    .bind(run)
+    .bind(organization.id.0)
+    .bind(transcript)
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO run_steps (id, run_id, organization_id, seq, kind, status, attempt, cost_micros, started_at) VALUES ($1, $2, $3, 1, 'extract', 'succeeded', 1, 2000000, now())",
+    )
+    .bind(Uuid::now_v7())
+    .bind(run)
+    .bind(organization.id.0)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_turn_over_the_organization_budget_ends_with_budget_spent_without_calling_the_model() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    spend_the_organization_budget(&pool, &organization).await;
+    let runtime = FakeRuntime::scripted(&pool, vec![vec![delta("Bonjour")]]);
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    let events = events_of(&server.turn(&id, json!({})).await.text().await.unwrap());
+
+    assert!(server.runtime.requests().is_empty());
+    assert_eq!(events.len(), 1);
+    let last = events.last().unwrap();
+    assert_eq!(last.0, "error");
+    assert_eq!(last.1["code"], "budget_spent");
+    assert_eq!(
+        last.1["message"],
+        "le budget mensuel de l'organisation est épuisé"
+    );
+    let (_, stored) = server.get(&id).await;
+    let answer = &stored["messages"][1];
+    assert_eq!(answer["status"], "failed");
+    assert_eq!(stored["messages"][0]["role"], "user");
+}
+
+#[tokio::test]
+async fn a_turn_under_the_organization_budget_runs_as_before() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    usecase(&pool)
+        .save_budgets(
+            Subject {
+                id: "admin-1".into(),
+                organization_id: organization.id,
+                actor: None,
+                is_admin: true,
+            },
+            BudgetSettings::new(Some(Limit::new(100_000, None).unwrap()), vec![]).unwrap(),
+        )
+        .await
+        .unwrap();
+    let runtime = FakeRuntime::scripted(&pool, vec![vec![delta("Bonjour")]]);
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    let events = events_of(&server.turn(&id, json!({})).await.text().await.unwrap());
+
+    assert_eq!(server.runtime.requests().len(), 1);
+    assert_eq!(events.last().unwrap().0, "done");
 }

@@ -715,3 +715,120 @@ async fn a_refused_reservation_can_never_be_turned_back_into_a_hold() {
     assert!(reopened.is_err(), "only reserved to released is allowed");
     assert_eq!(world.reservations("refused").await, 1);
 }
+
+#[tokio::test]
+async fn the_organization_budget_query_ignores_agent_budgets_and_counts_overrides() {
+    let Some(world) = setup().await else { return };
+    let admin = world.subject("admin-1", true);
+    let agent = world
+        .usecase
+        .create_crew_agent(
+            admin.clone(),
+            CreateAgent {
+                slug: "iris".into(),
+                name: "Iris".into(),
+                role: String::new(),
+                description: String::new(),
+                model: String::new(),
+                hue: 0,
+                reports_to: None,
+                instructions: String::new(),
+                connector_grants: vec![],
+                repository_grants: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    let card = world
+        .usecase
+        .create_card_linked(
+            world.subject("user-1", false),
+            CreateCard {
+                title: "Relancer".into(),
+                description: String::new(),
+                provenance: None,
+                run_id: None,
+                attributes: Default::default(),
+            },
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+    let task_run = RunId::new();
+    sqlx::query("INSERT INTO runs (id, organization_id, card_id, initiated_by, status, pipeline, created_at) VALUES ($1, $2, $3, 'user-1', 'running', '{agent_task}', now())")
+        .bind(task_run.0)
+        .bind(world.organization_id.0)
+        .bind(card.id.0)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO agent_tasks (run_id, organization_id, card_id, agent_id, allow_writes, created_by, created_at) VALUES ($1, $2, $3, $4, false, 'user-1', now())")
+        .bind(task_run.0)
+        .bind(world.organization_id.0)
+        .bind(card.id.0)
+        .bind(agent.id.0)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    world.spend(task_run, 1, 2 * DOLLAR).await;
+    let settings = BudgetSettings::new(
+        Some(Limit::new(1_000_000, None).unwrap()),
+        vec![(agent.id, Limit::new(100, None).unwrap())],
+    )
+    .unwrap();
+    world
+        .usecase
+        .save_budgets(admin.clone(), settings)
+        .await
+        .unwrap();
+
+    let agents_only = world
+        .usecase
+        .spent_organization_budget(world.organization_id)
+        .await
+        .unwrap();
+    assert!(agents_only.is_none());
+
+    let settings = BudgetSettings::new(
+        Some(Limit::new(100, None).unwrap()),
+        vec![(agent.id, Limit::new(100, None).unwrap())],
+    )
+    .unwrap();
+    world
+        .usecase
+        .save_budgets(admin.clone(), settings)
+        .await
+        .unwrap();
+    let spent = world
+        .usecase
+        .spent_organization_budget(world.organization_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(spent.budget.agent_id, None);
+
+    let budget_id = world.budget_id().await;
+    world
+        .usecase
+        .grant_budget_override(admin, budget_id, 200, "month end".into())
+        .await
+        .unwrap();
+    let covered = world
+        .usecase
+        .spent_organization_budget(world.organization_id)
+        .await
+        .unwrap();
+    assert!(covered.is_none());
+}
+
+#[tokio::test]
+async fn without_a_budget_the_organization_budget_query_finds_nothing() {
+    let Some(world) = setup().await else { return };
+    let none = world
+        .usecase
+        .spent_organization_budget(world.organization_id)
+        .await
+        .unwrap();
+    assert!(none.is_none());
+}
