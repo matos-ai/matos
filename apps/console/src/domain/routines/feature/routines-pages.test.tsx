@@ -101,6 +101,13 @@ describe('RoutinesPage', () => {
 		return fetchMock
 	}
 
+	it('titles the list section', async () => {
+		await open()
+		expect(
+			screen.getByRole('heading', { level: 2, name: 'Actives' }),
+		).toBeTruthy()
+	})
+
 	it('lists the routines with schedule, last run and counts', async () => {
 		await open()
 		expect(

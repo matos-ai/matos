@@ -58,6 +58,8 @@ export function InboxPage({ tab }: Props) {
 			/>
 			<TabNav
 				label="Filtres de la boîte de réception"
+				variant="segmented"
+				className="mb-4"
 				tabs={INBOX_TABS.map((item) => ({
 					label: item.label,
 					link: {
