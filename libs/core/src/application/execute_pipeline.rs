@@ -889,7 +889,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             .usecase
             .card_for_index(organization_id, context.card_id)
             .await?
-            .ok_or_else(|| CoreError::Invalid("la carte n'existe plus".into()))?;
+            .ok_or_else(|| CoreError::Invalid("the card no longer exists".into()))?;
         let app = self
             .usecase
             .github_app_summary_for(organization_id)
@@ -907,7 +907,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             .execution_agent_source(organization_id, run_id)
             .await?;
         if agent.as_ref().is_some_and(|source| source.agent.archived) {
-            return Err(CoreError::Invalid("l'agent est archivé".into()));
+            return Err(CoreError::Invalid("the agent is archived".into()));
         }
         let replies = self
             .usecase
@@ -3816,7 +3816,7 @@ mod tests {
         assert!(is_infrastructure(&CoreError::Database("down".into())));
         assert!(is_infrastructure(&CoreError::Internal("flaky".into())));
         assert!(!is_infrastructure(&CoreError::Invalid(
-            "la carte n'existe plus".into()
+            "the card no longer exists".into()
         )));
         assert!(!is_infrastructure(&CoreError::NotFound));
     }

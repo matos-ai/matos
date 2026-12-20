@@ -54,7 +54,7 @@ const REASON_MAX_CHARS: usize = 1_000;
 const ARGUMENTS_MAX_CHARS: usize = 200;
 const INTERRUPTED_REASON: &str = "interrompue après des écritures, voir le journal";
 const MISSING_INTERVENTION: &str = "intervention introuvable";
-const MISSING_CARD: &str = "la carte n'existe plus";
+const MISSING_CARD: &str = "the card no longer exists";
 const UNKNOWN_REASON: &str = "raison inconnue";
 const MODEL_ERROR: &str = "model error";
 const INTERNAL_ANSWER: &str = "internal error, the call was not completed";
@@ -515,7 +515,7 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
             .await?;
         let target = self.target(run).await.map_err(|error| match error {
             CoreError::Database(_) => error,
-            other => CoreError::Invalid(format!("aucun modèle utilisable : {}", reason_of(&other))),
+            other => CoreError::Invalid(format!("no usable model: {}", reason_of(&other))),
         })?;
         Ok(Prepared {
             intervention,

@@ -1230,7 +1230,7 @@ async fn a_turn_over_the_organization_budget_ends_with_budget_spent_without_call
     assert_eq!(last.1["code"], "budget_spent");
     assert_eq!(
         last.1["message"],
-        "le budget mensuel de l'organisation est épuisé"
+        "the monthly budget of the organization is spent"
     );
     let (_, stored) = server.get(&id).await;
     let answer = &stored["messages"][1];

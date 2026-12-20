@@ -397,9 +397,9 @@ async fn build_executor(
         .executor
         .namespace
         .as_deref()
-        .ok_or("les exécutions sont désactivées : EXECUTOR_NAMESPACE n'est pas défini")?;
+        .ok_or("EXECUTOR_NAMESPACE is not set")?;
     let (Some(image), Some(proxy_url)) = (&args.executor.image, &args.executor.proxy_url) else {
-        return Err("EXECUTOR_IMAGE et EXECUTOR_PROXY_URL sont requis pour les exécutions".into());
+        return Err("EXECUTOR_IMAGE and EXECUTOR_PROXY_URL are required for runs".into());
     };
     let mut config = KubeRunnerConfig::new(image.as_str(), proxy_url.as_str())
         .with_codex_image(args.executor.codex_image.clone())

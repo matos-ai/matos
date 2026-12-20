@@ -88,13 +88,13 @@ fn cancel_failure(card_id: CardId, error: &CoreError) -> AgentRunOutcome {
     match error {
         CoreError::Forbidden { .. } => AgentRunOutcome::skipped(
             "cancel_forbidden",
-            "Seul l'initiateur du run ou un administrateur peut l'arrêter : le message est publié, l'agent n'est pas relancé.",
+            "Only the member who started the run or an admin can stop it: the message is posted, the agent is not restarted.",
         ),
         _ => {
             tracing::warn!(%card_id, ?error, "the active run was not cancelled");
             AgentRunOutcome::skipped(
                 "cancel_failed",
-                "Le run en cours n'a pas pu être arrêté : le message est publié, l'agent n'est pas relancé.",
+                "The active run could not be stopped: the message is posted, the agent is not restarted.",
             )
         }
     }
@@ -121,7 +121,7 @@ pub async fn hand_off(
             tracing::warn!(%card_id, ?error, "the agent was not started");
             Some(AgentRunOutcome::skipped(
                 "failed",
-                "L'agent n'a pas pu être lancé.",
+                "The agent could not be started.",
             ))
         }
     }
@@ -244,11 +244,11 @@ fn outcome_of(card_id: CardId, error: RunAgentError) -> AgentRunOutcome {
         }
         RunAgentError::Api(ApiError::Conflict(_)) => AgentRunOutcome::skipped(
             "agent_busy",
-            "L'agent travaille déjà sur cette tâche : il lira ce message à la fin de son tour.",
+            "The agent is already working on this task: it will read this message at the end of its turn.",
         ),
         RunAgentError::Api(error) => {
             tracing::warn!(%card_id, ?error, "the agent was not started");
-            AgentRunOutcome::skipped("failed", "L'agent n'a pas pu être lancé.")
+            AgentRunOutcome::skipped("failed", "The agent could not be started.")
         }
     }
 }
@@ -263,7 +263,7 @@ fn card_repositories(
         .iter()
         .map(|name| name.parse::<RepositoryRef>())
         .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| AgentRunOutcome::skipped("failed", "Un dépôt de la tâche est invalide."))?
+        .map_err(|_| AgentRunOutcome::skipped("failed", "A repository of the task is invalid."))?
         .into_iter();
     Ok(parsed.next().map(|first| (first, parsed.collect())))
 }

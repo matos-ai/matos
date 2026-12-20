@@ -22,8 +22,8 @@ use crate::{
 const TIMEOUT_SECS: u64 = 300;
 const ERROR_MAX_CHARS: usize = 200;
 const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
-const UNREACHABLE: &str = "Le fournisseur de transcription est injoignable.";
-const UNREADABLE: &str = "La réponse du fournisseur de transcription est illisible.";
+const UNREACHABLE: &str = "The transcription provider is unreachable.";
+const UNREADABLE: &str = "The transcription provider response is unreadable.";
 
 #[derive(Clone)]
 pub struct RigTranscribers {
@@ -127,8 +127,7 @@ impl Transcriber for RigTranscriber {
 }
 
 async fn read_capped(response: &mut reqwest::Response) -> Result<Vec<u8>, CoreError> {
-    let too_large =
-        || CoreError::Internal("La réponse du fournisseur est trop volumineuse.".into());
+    let too_large = || CoreError::Internal("The provider response is too large.".into());
     if response
         .content_length()
         .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)

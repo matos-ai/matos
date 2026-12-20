@@ -197,7 +197,7 @@ describe('ApprovalsPage', () => {
 				status: 'approved',
 				resumed_run_id: null,
 				resume_error:
-					"l'agent assigné est en pause : reprenez-le avant de le lancer",
+					'the assigned agent is paused: resume it before running it',
 			},
 		})
 		await user.click(
@@ -207,7 +207,7 @@ describe('ApprovalsPage', () => {
 		)
 		expect(
 			await screen.findByText(
-				/n'a pas été relancée : l'agent assigné est en pause/,
+				/n'a pas été relancée : the assigned agent is paused/,
 			),
 		).toBeTruthy()
 		expect(screen.getByRole('link', { name: 'Voir la tâche' })).toBeTruthy()

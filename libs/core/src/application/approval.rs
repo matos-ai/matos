@@ -225,7 +225,7 @@ impl MatosUseCase {
     async fn apply(&self, approval: &Approval, card_id: CardId) -> Result<RunId, String> {
         let change = approval
             .planned_change()
-            .ok_or_else(|| "le plan enregistré est illisible".to_owned())?;
+            .ok_or_else(|| "the stored plan is unreadable".to_owned())?;
         let repository = change
             .repository
             .parse()
@@ -415,25 +415,22 @@ impl MatosUseCase {
 fn failure(error: &CoreError) -> String {
     match error {
         CoreError::Conflict(code) if code == ALREADY_ACTIVE => {
-            "une exécution est déjà en cours sur cette tâche : relancez l'agent quand elle sera finie"
-                .into()
+            "a run is already active on this task: run the agent again once it ends".into()
         }
-        CoreError::NotFound => "la tâche est introuvable".into(),
+        CoreError::NotFound => "the task is not found".into(),
         CoreError::Invalid(message) => message.clone(),
         CoreError::Forbidden { reason } => format!(
-            "lancement refusé{}",
+            "run refused{}",
             reason
                 .as_deref()
-                .map(|reason| format!(" : {reason}"))
+                .map(|reason| format!(": {reason}"))
                 .unwrap_or_default()
         ),
         CoreError::Conflict(message) => message.clone(),
         CoreError::Database(_)
         | CoreError::Internal(_)
         | CoreError::BudgetSpent(_)
-        | CoreError::Unavailable { .. } => {
-            "erreur interne, l'exécution n'a pas été lancée".into()
-        }
+        | CoreError::Unavailable { .. } => "internal error, the run was not started".into(),
     }
 }
 

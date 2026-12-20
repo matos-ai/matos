@@ -1092,7 +1092,7 @@ async fn without_a_usable_model_the_step_fails_and_the_agent_never_starts() {
     assert_eq!(seen.runs(), 0);
     let (status, failure) = run_row(&world.pool, world.run_id).await;
     assert_eq!(status, "failed");
-    assert!(failure.unwrap().starts_with("aucun modèle utilisable : "));
+    assert!(failure.unwrap().starts_with("no usable model: "));
     assert_eq!(step(&world.pool, world.run_id).await.status, "failed");
     assert_eq!(comments(&world.pool, world.card.id).await.len(), 1);
 }

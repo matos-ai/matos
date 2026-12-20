@@ -63,7 +63,7 @@ const REPORT_MAX_CHARS: usize = 6_000;
 const FILE_NAME_MAX_CHARS: usize = 200;
 const REASON_MAX_CHARS: usize = 1_000;
 const INTERRUPTED_REASON: &str = "interrompue après des écritures possibles, relancez-la";
-const MISSING_TASK: &str = "exécution d'agent introuvable";
+const MISSING_TASK: &str = "agent run not found";
 const UNKNOWN_REASON: &str = "raison inconnue";
 const MODEL_ERROR: &str = "model error";
 const INTERNAL_ANSWER: &str = "internal error, the call was not completed";
@@ -592,7 +592,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             .await?
             .ok_or_else(|| CoreError::Invalid(MISSING_TASK.into()))?;
         if source.agent.archived {
-            return Err(CoreError::Invalid("l'agent est archivé".into()));
+            return Err(CoreError::Invalid("the agent is archived".into()));
         }
         let mut taken = Vec::new();
         let mut tools = Vec::new();
@@ -636,9 +636,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
                 CoreError::Invalid(message) if message == NO_PROVIDER_MESSAGE => {
                     CoreError::Invalid(message)
                 }
-                other => {
-                    CoreError::Invalid(format!("aucun modèle utilisable : {}", reason_of(&other)))
-                }
+                other => CoreError::Invalid(format!("no usable model: {}", reason_of(&other))),
             })?;
         let files = self
             .usecase

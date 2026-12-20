@@ -471,7 +471,7 @@ async fn an_agent_whose_identity_is_not_active_is_a_409_and_exchanges_nothing() 
         refused["message"]
             .as_str()
             .unwrap()
-            .contains("identité FerrisKey")
+            .contains("FerrisKey identity")
     );
     assert!(fixture.exchanges.lock().unwrap().is_empty());
     assert_eq!(fixture.runs(card.id).await, 0);
@@ -682,7 +682,7 @@ async fn without_a_provider_of_the_callers_or_the_organizations_the_run_is_a_409
     assert_eq!(code, "no_provider");
     assert_eq!(
         message,
-        "Aucun fournisseur LLM connecté : ajoutez votre clé dans Paramètres > Fournisseurs"
+        "no LLM provider is connected: add a key in the provider settings"
     );
     assert_eq!(fixture.runs(card.id).await, 0);
 

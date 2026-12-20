@@ -32,10 +32,10 @@ pub trait TaskRunner: Send + Sync {
     fn delete(&self, run_id: RunId) -> impl Future<Output = Result<(), CoreError>> + Send;
 }
 
-const NO_DEFAULT_BRANCH: &str = "ce dépôt de code ne donne pas la branche par défaut";
-const NO_PULL_REQUEST_UPDATE: &str = "ce dépôt de code ne met pas à jour les pull requests";
-const NO_ISSUE_THREADS: &str = "ce dépôt de code ne donne pas les issues avec leurs commentaires";
-const NO_MEMBER_IDENTITY: &str = "ce dépôt de code ne gère pas l'identité des membres";
+const NO_DEFAULT_BRANCH: &str = "this code host does not give the default branch";
+const NO_PULL_REQUEST_UPDATE: &str = "this code host does not update pull requests";
+const NO_ISSUE_THREADS: &str = "this code host does not give issues with their comments";
+const NO_MEMBER_IDENTITY: &str = "this code host does not handle member identities";
 
 /// The code host the organization connected (GitHub).
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
