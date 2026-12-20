@@ -11,6 +11,9 @@ import {
 	subAgentOf,
 	subAgentReport,
 	summarizeInput,
+	type ToolBlock,
+	toolKind,
+	toolsSummary,
 	turnBlocks,
 } from '#/domain/tasks/ui/agent-turn-model'
 
@@ -315,5 +318,30 @@ describe('subAgentReport', () => {
 
 	it('keeps any other result as it is', () => {
 		expect(subAgentReport('fini')).toBe('fini')
+	})
+})
+
+describe('toolsSummary', () => {
+	const tool = (name: string): ToolBlock => ({
+		type: 'tool',
+		key: 0,
+		tool: name,
+		summary: '',
+		input: '',
+		output: null,
+		status: 'ok',
+		children: [],
+	})
+
+	it('counts the tools and names their kinds once', () => {
+		expect(
+			toolsSummary([tool('Read'), tool('Grep'), tool('Read'), tool('Bash')]),
+		).toBe('4 outils utilisés · lecture, recherche, commande')
+	})
+
+	it('leaves unknown tools out of the kinds', () => {
+		expect(toolsSummary([tool('lire')])).toBe('1 outil utilisé')
+		expect(toolKind('lire')).toBe('lire')
+		expect(toolKind('Glob')).toBe('Recherche')
 	})
 })

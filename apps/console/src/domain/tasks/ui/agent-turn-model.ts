@@ -369,3 +369,37 @@ export function formatElapsed(ms: number): string {
 	if (minutes > 0) return `${minutes} min ${seconds} s`
 	return `${seconds} s`
 }
+
+const TOOL_KIND: Record<string, string> = {
+	Read: 'Lecture',
+	Write: 'Écriture',
+	Edit: 'Modification',
+	MultiEdit: 'Modification',
+	NotebookEdit: 'Modification',
+	Grep: 'Recherche',
+	Glob: 'Recherche',
+	Bash: 'Commande',
+	Agent: 'Sous-agent',
+	Task: 'Sous-agent',
+	WebFetch: 'Web',
+	WebSearch: 'Web',
+}
+
+/** Le genre d'un outil, en français ; un outil inconnu garde son nom. */
+export function toolKind(tool: string): string {
+	return TOOL_KIND[tool] ?? tool
+}
+
+/** « 4 outils utilisés · lecture, recherche, commande » : les genres connus, sans doublon. */
+export function toolsSummary(tools: ReadonlyArray<ToolBlock>): string {
+	const n = tools.length
+	const head = n === 1 ? '1 outil utilisé' : `${n} outils utilisés`
+	const kinds = [
+		...new Set(
+			tools.flatMap((t) =>
+				TOOL_KIND[t.tool] ? [TOOL_KIND[t.tool].toLowerCase()] : [],
+			),
+		),
+	]
+	return kinds.length > 0 ? `${head} · ${kinds.join(', ')}` : head
+}

@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react'
 import { useState } from 'react'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { parsePatch, stepLabel } from '#/domain/tasks/checkpoints'
@@ -8,12 +9,15 @@ import {
 import { cn } from '#/lib/utils'
 
 const LINE_CLASS = {
-	add: 'bg-signal-success-soft text-signal-success',
-	remove: 'bg-destructive/10 text-destructive',
+	add: 'text-signal-success',
+	remove: 'text-signal-danger',
 	hunk: 'text-muted-foreground',
-	meta: 'font-semibold text-muted-foreground',
+	meta: 'text-muted-foreground',
 	context: '',
 } as const
+
+const DIFF =
+	'squircle m-0 max-h-96 overflow-auto rounded-[12px] bg-tile px-3.5 py-3 font-mono text-xs leading-[1.7]'
 
 export function RunCheckpoints({
 	runId,
@@ -28,20 +32,22 @@ export function RunCheckpoints({
 	if (steps.length === 0) return null
 	const current = steps.find((step) => step.seq === selected)
 	return (
-		<section aria-label="Étapes" className="grid gap-1.5">
-			<h4 className="m-0 text-[13px] font-semibold">Étapes</h4>
-			<ul className="m-0 grid list-none gap-0.5 p-0">
+		<section aria-label="Étapes" className="grid gap-3">
+			<ul className="m-0 flex list-none flex-wrap gap-1.5 p-0">
 				{steps.map((step) => (
 					<li key={step.seq}>
 						<button
 							type="button"
 							aria-pressed={step.seq === selected}
-							onClick={() => setSelected(step.seq)}
+							onClick={() =>
+								setSelected(step.seq === selected ? null : step.seq)
+							}
 							className={cn(
-								'w-full rounded-md px-1.5 py-0.5 text-left text-[13px] text-muted-foreground hover:bg-secondary hover:text-foreground',
-								step.seq === selected && 'bg-secondary text-foreground',
+								'inline-flex min-h-7 items-center gap-1.5 rounded-full bg-signal-success-soft px-2.5 text-[12.5px] font-medium text-signal-success outline-none hover:ring-1 hover:ring-signal-success/40 focus-visible:outline-2 focus-visible:outline-ring',
+								step.seq === selected && 'ring-1 ring-signal-success',
 							)}
 						>
+							<Check aria-hidden="true" className="size-3.5" />
 							{stepLabel(step)}
 						</button>
 					</li>
@@ -66,7 +72,7 @@ function StepDiff({
 				<p className="m-0 text-muted-foreground">
 					Diff trop volumineux, seules les statistiques sont gardées
 				</p>
-				<ul className="m-0 list-none p-0 font-mono text-xs">
+				<ul className={cn(DIFF, 'list-none')}>
 					{step.files.map((file) => (
 						<li key={file}>{file}</li>
 					))}
@@ -84,17 +90,19 @@ function StepDiff({
 	}
 	const lines = parsePatch(detail.data.patch)
 	return (
-		<pre className="m-0 max-h-96 overflow-auto rounded-md border border-border py-1 font-mono text-xs">
-			{lines.map((line, index) => (
-				<div
-					// biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no identity
-					key={index}
-					data-kind={line.kind}
-					className={cn('whitespace-pre px-2', LINE_CLASS[line.kind])}
-				>
-					{line.text || ' '}
-				</div>
-			))}
-		</pre>
+		<section aria-label="Modification proposée">
+			<pre className={DIFF}>
+				{lines.map((line, index) => (
+					<div
+						// biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no identity
+						key={index}
+						data-kind={line.kind}
+						className={cn('whitespace-pre', LINE_CLASS[line.kind])}
+					>
+						{line.text || ' '}
+					</div>
+				))}
+			</pre>
+		</section>
 	)
 }

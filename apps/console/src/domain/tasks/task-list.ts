@@ -2,9 +2,9 @@ import type { Schemas } from '#/api/api.client'
 import type { Task, TaskStatus } from '#/domain/tasks/model'
 
 export const STATUS_ORDER: TaskStatus[] = [
+	'backlog',
 	'progress',
 	'todo',
-	'backlog',
 	'done',
 	'cancelled',
 ]
@@ -17,6 +17,14 @@ export const STATUS_LABEL: Record<TaskStatus, string> = {
 	done: 'Terminé',
 	cancelled: 'Rejeté',
 	backlog: 'Proposé',
+}
+
+export const GROUP_LABEL: Record<TaskStatus, string> = {
+	backlog: 'À valider',
+	progress: 'En cours',
+	todo: 'À faire',
+	done: 'Terminées',
+	cancelled: 'Rejetées',
 }
 
 export type TaskSort = 'maj' | 'creation' | 'titre' | 'priorite'
@@ -58,7 +66,7 @@ export function groupByStatus(
 	return (options.statuses ?? STATUS_ORDER)
 		.map((status) => ({
 			key: status,
-			label: STATUS_LABEL[status],
+			label: GROUP_LABEL[status],
 			status,
 			tasks: tasks.filter((t) => t.status === status),
 		}))
