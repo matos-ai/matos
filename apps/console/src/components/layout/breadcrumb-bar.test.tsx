@@ -36,4 +36,20 @@ describe('BreadcrumbBar', () => {
 			screen.queryByRole('navigation', { name: "Fil d'Ariane" }),
 		).toBeNull()
 	})
+
+	it('wraps its crumbs on phones', async () => {
+		await renderAtPath(
+			<BreadcrumbBar
+				crumbs={[
+					{ label: 'Tâches', to: '/tasks' },
+					{ label: 'Revue sécurité quotidienne' },
+				]}
+			/>,
+			'/tasks',
+		)
+
+		const list = screen.getByRole('list')
+		expect(list.className).toContain('flex-wrap')
+		expect(list.className).toContain('md:flex-nowrap')
+	})
 })

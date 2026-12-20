@@ -56,7 +56,7 @@ function RunSummary({ run }: { run: Schemas.ActiveRunResponse | undefined }) {
 		<Link
 			to="/tasks/$taskId"
 			params={{ taskId: taskPathId(run.run.card_id) }}
-			className="text-primary hover:underline"
+			className="text-primary-ink hover:underline"
 		>
 			{label}
 		</Link>

@@ -51,7 +51,7 @@ export function RunsTable({ runs, now }: Props) {
 								<Link
 									to="/tasks/$taskId"
 									params={{ taskId: taskPathId(run.card_id) }}
-									className="font-mono text-[12px] text-primary"
+									className="font-mono text-[12px] text-primary-ink"
 								>
 									{shortTaskId(run.card_id)}
 								</Link>

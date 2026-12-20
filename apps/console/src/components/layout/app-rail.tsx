@@ -1,7 +1,7 @@
-import { Link } from '@tanstack/react-router'
+import { Link, useLocation } from '@tanstack/react-router'
 import type { LucideIcon } from 'lucide-react'
-import { PanelLeft, Plus, Search } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { Menu, PanelLeft, Plus, Search } from 'lucide-react'
+import { type ReactNode, useState } from 'react'
 import { MatosMark } from '#/components/brand/matos-mark'
 import { PixelCrab } from '#/components/brand/pixel-crab'
 import {
@@ -10,6 +10,12 @@ import {
 	type NavSection,
 } from '#/components/layout/nav-items'
 import { moveFocusBetweenLinks } from '#/components/layout/roving-focus'
+import {
+	Sheet,
+	SheetContent,
+	SheetDescription,
+	SheetTitle,
+} from '#/components/ui/sheet'
 import {
 	Tooltip,
 	TooltipContent,
@@ -29,6 +35,7 @@ interface Props {
 	sections: ReadonlyArray<NavSection>
 	expanded: boolean
 	canExpand: boolean
+	mobile?: boolean
 	onExpandedChange: (expanded: boolean) => void
 	footer?: (expanded: boolean) => ReactNode
 	badges?: RailBadges
@@ -186,6 +193,7 @@ export function AppRail({
 	sections,
 	expanded,
 	canExpand,
+	mobile = false,
 	onExpandedChange,
 	footer,
 	badges,
@@ -195,82 +203,16 @@ export function AppRail({
 	liveCount = 0,
 	liveAgents,
 }: Props) {
-	const isExpanded = expanded && canExpand
+	const { pathname } = useLocation()
+	const [menuPath, setMenuPath] = useState<string | null>(null)
+	const menuOpen = menuPath === pathname
+	const isExpanded = mobile || (expanded && canExpand)
 	const toggleLabel = isExpanded
 		? 'Réduire la navigation'
 		: 'Déplier la navigation'
 
-	return (
-		<aside
-			data-expanded={isExpanded}
-			className={cn(
-				'sticky top-0 flex h-dvh shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-rail-border bg-rail transition-[width] duration-200 ease-out-expo',
-				isExpanded ? 'w-64' : 'w-16',
-			)}
-		>
-			<div
-				className={cn(
-					'flex gap-1 pt-3.5 pb-2.5',
-					isExpanded ? 'items-center pr-2 pl-2.5' : 'flex-col items-center',
-				)}
-			>
-				<div
-					title={organization}
-					className={cn(
-						'flex min-h-9 min-w-0 items-center gap-2 px-1',
-						isExpanded && 'flex-1',
-					)}
-				>
-					<span
-						aria-hidden="true"
-						className="squircle grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-action text-action-foreground"
-					>
-						<MatosMark className="size-5" />
-					</span>
-					{organization ? (
-						<b
-							className={cn(
-								'truncate text-[14px] font-semibold',
-								!isExpanded && 'sr-only',
-							)}
-						>
-							{organization}
-						</b>
-					) : null}
-				</div>
-				{onSearch && isExpanded ? (
-					<button
-						type="button"
-						onClick={onSearch}
-						aria-label="Rechercher (⌘K)"
-						title="Rechercher (⌘K)"
-						className={ICON_BUTTON}
-					>
-						<Search
-							aria-hidden="true"
-							strokeWidth={1.8}
-							className="size-[17px]"
-						/>
-					</button>
-				) : null}
-				{canExpand ? (
-					<button
-						type="button"
-						onClick={() => onExpandedChange(!isExpanded)}
-						aria-label={toggleLabel}
-						aria-expanded={isExpanded}
-						title={toggleLabel}
-						className={ICON_BUTTON}
-					>
-						<PanelLeft
-							aria-hidden="true"
-							strokeWidth={1.8}
-							className="size-[17px]"
-						/>
-					</button>
-				) : null}
-			</div>
-
+	const body = (
+		<>
 			<div className="flex flex-1 flex-col px-2.5 pt-1 pb-3">
 				{onNewTask ? (
 					<WithTooltip expanded={isExpanded} label="Nouvelle tâche">
@@ -345,6 +287,147 @@ export function AppRail({
 			>
 				{footer ? footer(isExpanded) : null}
 			</div>
+		</>
+	)
+
+	if (mobile) {
+		return (
+			<>
+				<header
+					data-mobile-bar="true"
+					className="sticky top-0 z-30 flex h-12 shrink-0 items-center gap-2 border-b border-rail-border bg-rail px-3"
+				>
+					<button
+						type="button"
+						onClick={() => setMenuPath(pathname)}
+						aria-label="Ouvrir la navigation"
+						aria-expanded={menuOpen}
+						className={ICON_BUTTON}
+					>
+						<Menu
+							aria-hidden="true"
+							strokeWidth={1.8}
+							className="size-[18px]"
+						/>
+					</button>
+					<span
+						aria-hidden="true"
+						className="squircle grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-action text-action-foreground"
+					>
+						<MatosMark className="size-5" />
+					</span>
+					{organization ? (
+						<b className="min-w-0 flex-1 truncate text-[14px] font-semibold">
+							{organization}
+						</b>
+					) : (
+						<span className="flex-1" />
+					)}
+					{onSearch ? (
+						<button
+							type="button"
+							onClick={onSearch}
+							aria-label="Rechercher"
+							className={ICON_BUTTON}
+						>
+							<Search
+								aria-hidden="true"
+								strokeWidth={1.8}
+								className="size-[17px]"
+							/>
+						</button>
+					) : null}
+				</header>
+				<Sheet
+					open={menuOpen}
+					onOpenChange={(open) => setMenuPath(open ? pathname : null)}
+				>
+					<SheetContent className="right-auto left-0 bg-rail text-foreground data-[state=closed]:slide-out-to-left data-[state=open]:slide-in-from-left sm:max-w-[320px] sm:border-r sm:border-l-0">
+						<SheetTitle className="sr-only">Navigation</SheetTitle>
+						<SheetDescription className="sr-only">
+							Destinations de la console
+						</SheetDescription>
+						<div className="flex min-h-0 flex-1 flex-col overflow-y-auto pt-10">
+							{body}
+						</div>
+					</SheetContent>
+				</Sheet>
+			</>
+		)
+	}
+
+	return (
+		<aside
+			data-expanded={isExpanded}
+			className={cn(
+				'sticky top-0 flex h-dvh shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-rail-border bg-rail transition-[width] duration-200 ease-out-expo',
+				isExpanded ? 'w-64' : 'w-16',
+			)}
+		>
+			<div
+				className={cn(
+					'flex gap-1 pt-3.5 pb-2.5',
+					isExpanded ? 'items-center pr-2 pl-2.5' : 'flex-col items-center',
+				)}
+			>
+				<div
+					title={organization}
+					className={cn(
+						'flex min-h-9 min-w-0 items-center gap-2 px-1',
+						isExpanded && 'flex-1',
+					)}
+				>
+					<span
+						aria-hidden="true"
+						className="squircle grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-action text-action-foreground"
+					>
+						<MatosMark className="size-5" />
+					</span>
+					{organization ? (
+						<b
+							className={cn(
+								'truncate text-[14px] font-semibold',
+								!isExpanded && 'sr-only',
+							)}
+						>
+							{organization}
+						</b>
+					) : null}
+				</div>
+				{onSearch && isExpanded ? (
+					<button
+						type="button"
+						onClick={onSearch}
+						aria-label="Rechercher (⌘K)"
+						title="Rechercher (⌘K)"
+						className={ICON_BUTTON}
+					>
+						<Search
+							aria-hidden="true"
+							strokeWidth={1.8}
+							className="size-[17px]"
+						/>
+					</button>
+				) : null}
+				{canExpand ? (
+					<button
+						type="button"
+						onClick={() => onExpandedChange(!isExpanded)}
+						aria-label={toggleLabel}
+						aria-expanded={isExpanded}
+						title={toggleLabel}
+						className={ICON_BUTTON}
+					>
+						<PanelLeft
+							aria-hidden="true"
+							strokeWidth={1.8}
+							className="size-[17px]"
+						/>
+					</button>
+				) : null}
+			</div>
+
+			{body}
 		</aside>
 	)
 }

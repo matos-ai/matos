@@ -92,7 +92,7 @@ export function ClientPage({ clientId }: Props) {
 				</InlineAlert>
 			) : null}
 			<p className="m-0 mb-6 text-[13px]">
-				<Link to="/clients" className="text-primary">
+				<Link to="/clients" className="text-primary-ink">
 					Tous les clients
 				</Link>
 			</p>
@@ -120,7 +120,7 @@ export function ClientPage({ clientId }: Props) {
 					<ul className="m-0 grid list-none gap-1.5 p-0">
 						{projects.map((project) => (
 							<li key={project.id}>
-								<Link to="/projects" className="text-primary">
+								<Link to="/projects" className="text-primary-ink">
 									{project.name}
 								</Link>
 								{project.repository ? (

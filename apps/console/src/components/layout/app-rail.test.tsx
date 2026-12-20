@@ -258,4 +258,36 @@ describe('AppRail', () => {
 
 		expect(screen.queryByText(/agent actif/)).toBeNull()
 	})
+
+	it('renders a top bar with a menu button under 768px and opens the nav in a sheet', async () => {
+		const user = userEvent.setup()
+		await renderRail('/', rail({ mobile: true, expanded: false }))
+
+		expect(document.querySelector('[data-mobile-bar]')).toBeTruthy()
+		expect(document.querySelector('aside')).toBeNull()
+		expect(screen.queryByRole('navigation')).toBeNull()
+
+		await user.click(
+			screen.getByRole('button', { name: 'Ouvrir la navigation' }),
+		)
+
+		expect(
+			screen.getByRole('navigation', { name: 'Navigation principale' }),
+		).toBeTruthy()
+		expect(screen.getByRole('link', { name: 'Tâches' })).toBeTruthy()
+	})
+
+	it('closes the sheet after following a link and adds no horizontal overflow classes', async () => {
+		const user = userEvent.setup()
+		await renderRail('/', rail({ mobile: true }))
+		const bar = document.querySelector('[data-mobile-bar]')
+
+		await user.click(
+			screen.getByRole('button', { name: 'Ouvrir la navigation' }),
+		)
+		await user.click(screen.getByRole('link', { name: 'Agents' }))
+
+		expect(screen.queryByRole('navigation')).toBeNull()
+		expect(bar?.className).not.toMatch(/overflow-x-(auto|scroll|visible)/)
+	})
 })

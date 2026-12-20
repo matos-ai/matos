@@ -208,7 +208,7 @@ function ArtifactView({ artifact }: { artifact: ArtifactDetail }) {
 						<Link
 							to="/tasks/$taskId"
 							params={{ taskId: artifact.card_id }}
-							className="min-w-0 truncate text-primary hover:underline"
+							className="min-w-0 truncate text-primary-ink hover:underline"
 						>
 							{artifact.card_title ?? 'Voir la tâche'}
 						</Link>

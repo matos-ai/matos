@@ -30,7 +30,7 @@
   --border: #e8e8e4;
   --hairline: #efefeb;
   --tile: #f2f2ef;
-  --input: #878b93;
+  --input: #84888f;
   --ring: #3d5df0;
   --link: #2b47d1;
   --action: #16181d;
@@ -62,7 +62,8 @@
   --signal-high: #b4500f;
   --signal-high-soft: color-mix(in srgb, #e0701f 13%, #ffffff);
 
-  --faint: #8f949d;
+  --faint: #686c73;
+  --primary-ink: #2b47d1;
 
   /* Graphes : palette catégorielle validée (clair), slots 1 à 6 puis « Autres ». */
   --chart-1: #2a78d6;
@@ -106,7 +107,7 @@
   --border: #2e2e2a;
   --hairline: #262623;
   --tile: #242421;
-  --input: #6a6a64;
+  --input: #787872;
   --ring: #7a93ff;
   --link: #8aa2ff;
   --action: #ecece8;
@@ -137,7 +138,8 @@
   --signal-high: #f0965a;
   --signal-high-soft: color-mix(in srgb, #e0701f 18%, #1c1c1a);
 
-  --faint: #62666e;
+  --faint: #8a8d95;
+  --primary-ink: #8aa2ff;
 
   --chart-1: #3987e5;
   --chart-2: #d95926;
@@ -203,6 +205,7 @@
   --color-signal-high-soft: var(--signal-high-soft);
 
   --color-faint: var(--faint);
+  --color-primary-ink: var(--primary-ink);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);

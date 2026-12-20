@@ -16,7 +16,7 @@ colors:
   destructive: "#c8414a"
   border: "#e8e8e4"
   hairline: "#efefeb"
-  input: "#878b93"
+  input: "#84888f"
   ring: "#3d5df0"
   link: "#2b47d1"
   rail: "#f7f7f5"
@@ -34,9 +34,13 @@ colors:
   tile-dark: "#242421"
   action-dark: "#ecece8"
   primary-dark: "#4964ee"
+  faint: "#686c73"
+  faint-dark: "#8a8d95"
+  primary-ink: "#2b47d1"
+  primary-ink-dark: "#8aa2ff"
   muted-foreground-dark: "#9c9c95"
   border-dark: "#2e2e2a"
-  input-dark: "#6a6a64"
+  input-dark: "#787872"
   ring-dark: "#7a93ff"
   link-dark: "#8aa2ff"
   rail-dark: "#181816"
@@ -92,9 +96,9 @@ The direction comes from the "Studio" mockup (2026-12-20, see `docs/specs/2026-1
 
 ## Colors
 
-- **Ground** (`background`), **card** (`card`, white, 1px `border`), **tile** (`tile`, a flat warm grey for start tiles and charts), **hover** (`secondary`, `muted`, `rail-accent`), **rule** (`border`, `hairline` for rules inside a card). Field strokes use `input`, kept at 3:1 on ground, tile and card.
+- **Ground** (`background`), **card** (`card`, white, 1px `border`), **tile** (`tile`, a flat warm grey for start tiles and charts), **hover** (`secondary`, `muted`, `rail-accent`), **rule** (`border`, `hairline` for rules inside a card). Field strokes use `input`, kept at 3:1 on ground, card, tile, secondary and popover in both themes. `faint` (tags, table headers) is kept at 4.5:1 on ground, card and tile.
 - **Action** (`action`): primary buttons are near-black in light, near-white in dark. Nothing else uses it.
-- **Accent** (`primary`, `ring`, `link`): links, the focus ring, today's bar in charts. It is the only brand colour.
+- **Accent** (`primary`, `ring`, `link`): links, the focus ring, today's bar in charts. It is the only brand colour. Text in the accent colour uses `primary-ink` (`text-primary-ink`), never `primary`, which is a fill: `primary-ink` is kept at 4.5:1 on ground, card and tile in both themes.
 - **Signals**: running blue, success green, danger red, attention amber, neutral grey, each with a `-soft` ground for badges.
 - **Shadows**: almost none. `shadow-raised` lifts the tilted card of a start tile; `shadow-float` is for popovers and menus.
 
@@ -122,6 +126,12 @@ Continuous corners: add the `squircle` utility next to a `rounded-*` class. Brow
 
 Content is centred at 1120px on every page. Settings groups are 760px wide, aligned left. A task thread is a 720px column.
 
+Breakpoints (Tailwind defaults, `useMediaQuery` in the shell):
+
+- Under 768px (`md`): the sidebar becomes a top bar with a menu button that opens the navigation in a sheet. The breadcrumb bar wraps. Page paddings shrink to 20px. Tables scroll horizontally inside their container; the page never scrolls horizontally. The Composer is full width and its footer buttons wrap.
+- 768px to 1023px: the sidebar is the 64px icon rail.
+- 1024px and up: the sidebar can expand to 256px.
+
 ## Components
 
 - **Sidebar**: 256px, collapses to 64px with tooltips. Grouped by verb: Nouvelle tâche, Tableau de bord, Boîte de réception, then Travailler, Équipe, Contexte, Contrôler. An "N agents actifs" card and the profile sit at the bottom. Current link `aria-current="page"`.
@@ -135,7 +145,7 @@ Content is centred at 1120px on every page. Settings groups are 760px wide, alig
 
 ## Dark theme
 
-Not in the mockup. Derived from the same roles: warm near-black ground, cards one step lighter, tiles one more step, a light `action` button. Contrast (WCAG): muted text 6.6:1 on the ground and 5.6:1 on tiles, links 7.6:1, field strokes 3.1:1 on cards. To be validated before the lot 1 merge.
+Not in the mockup. Derived from the same roles: warm near-black ground, cards one step lighter, tiles one more step, a light `action` button. Contrast (WCAG): muted text 6.6:1 on the ground and 5.6:1 on tiles, links 7.6:1, field strokes 3.4:1 or more on every surface they border. The ratios are checked by `src/styles.contrast.test.ts`.
 
 ## Accessibility
 

@@ -14,7 +14,7 @@ export function OpenLink({ url }: { url: string | null | undefined }) {
 			href={href}
 			target="_blank"
 			rel="noopener noreferrer"
-			className="inline-flex items-center gap-1.5 text-[13px] text-primary hover:underline"
+			className="inline-flex items-center gap-1.5 text-[13px] text-primary-ink hover:underline"
 		>
 			<ExternalLink aria-hidden="true" className="size-4" />
 			Ouvrir le lien
