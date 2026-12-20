@@ -28,6 +28,7 @@ import { CostsPanel } from '#/domain/audit/ui/costs-panel'
 import { RunsTable } from '#/domain/audit/ui/runs-table'
 import { TimelineList } from '#/domain/audit/ui/timeline-list'
 import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
+import { useMembers } from '#/domain/organization/hooks/use-members'
 
 interface Props {
 	tab: AuditTab
@@ -183,6 +184,7 @@ function BudgetsTab() {
 	const grant = useGrantOverride()
 	const admin = useIsAdmin()
 	const agents = useTeamAgents().data?.items ?? []
+	const members = useMembers().data?.items ?? []
 	if (budgets.isPending) return <Loading />
 	if (budgets.isError) {
 		const status = (budgets.error as { status?: number } | null)?.status
@@ -198,6 +200,7 @@ function BudgetsTab() {
 		<BudgetsList
 			budgets={budgets.data}
 			agents={agents.map((a) => ({ id: a.id, name: a.name }))}
+			members={members.map((m) => ({ subject: m.subject, name: m.name }))}
 			saving={save.isPending}
 			error={save.isError ? describeBudgetError(save.error) : null}
 			onSave={(request, done) =>

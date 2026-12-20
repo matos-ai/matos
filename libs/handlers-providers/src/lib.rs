@@ -16,6 +16,7 @@ pub mod put_user_provider_routing;
 pub mod state;
 pub mod test_provider_key;
 pub mod test_user_provider_key;
+pub mod update_model_price;
 pub mod update_provider_key;
 pub mod update_user_provider_key;
 
@@ -47,6 +48,7 @@ where
         .typed_put(put_user_provider_routing::handler::<C>)
         .typed_put(put_user_provider_preferences::handler::<C>)
         .typed_get(list_models::handler::<C>)
+        .typed_patch(update_model_price::handler::<C>)
         .typed_get(list_harnesses::handler)
         .typed_get(get_assignments::handler::<C>)
         .typed_put(put_assignments::handler::<C>)

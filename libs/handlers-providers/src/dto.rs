@@ -9,7 +9,7 @@ use matos_core::{
     domain::execution::harness::Harness,
     domain::provider::{
         AgentRole, KeySummary, ModelAssignments, ModelRef, ProviderKind, RoutingStrategy,
-        keys::ProviderGroup, ports::CatalogModel,
+        keys::ProviderGroup, ports::CatalogModel, price::ModelPrice,
     },
     domain::user_provider::{UserProviderGroup, UserProviderPreference},
 };
@@ -319,6 +319,7 @@ pub struct CapabilitiesResponse {
 pub struct PriceResponse {
     pub input_per_mtok_micros: Option<u64>,
     pub output_per_mtok_micros: Option<u64>,
+    pub custom: bool,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -349,7 +350,41 @@ impl From<CatalogModel> for ModelResponse {
             price: priced.then_some(PriceResponse {
                 input_per_mtok_micros: model.input_price_per_mtok_micros,
                 output_per_mtok_micros: model.output_price_per_mtok_micros,
+                custom: false,
             }),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize, ToSchema)]
+pub struct UpdateModelPriceRequest {
+    pub provider: ProviderKindDto,
+    pub model: String,
+    pub input_per_mtok_micros: u64,
+    pub output_per_mtok_micros: u64,
+}
+
+#[derive(Debug, Serialize, ToSchema)]
+pub struct ModelPriceResponse {
+    pub provider: ProviderKindDto,
+    pub model: String,
+    pub price: PriceResponse,
+    pub updated_by: String,
+    pub updated_at: DateTime<Utc>,
+}
+
+impl From<ModelPrice> for ModelPriceResponse {
+    fn from(price: ModelPrice) -> Self {
+        Self {
+            provider: price.provider.into(),
+            model: price.model,
+            price: PriceResponse {
+                input_per_mtok_micros: Some(price.input_per_mtok_micros),
+                output_per_mtok_micros: Some(price.output_per_mtok_micros),
+                custom: true,
+            },
+            updated_by: price.updated_by,
+            updated_at: price.updated_at,
         }
     }
 }
@@ -369,11 +404,21 @@ pub struct ModelCatalogResponse {
 
 impl From<ModelListing> for ModelCatalogResponse {
     fn from(listing: ModelListing) -> Self {
+        let custom = listing.custom_prices;
         Self {
             models: listing
                 .models
                 .into_iter()
-                .map(ModelResponse::from)
+                .map(|model| {
+                    let is_custom = custom
+                        .iter()
+                        .any(|(kind, id)| *kind == model.provider && *id == model.id);
+                    let mut response = ModelResponse::from(model);
+                    if let Some(price) = response.price.as_mut() {
+                        price.custom = is_custom;
+                    }
+                    response
+                })
                 .collect(),
             errors: listing
                 .failures

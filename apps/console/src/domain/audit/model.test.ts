@@ -158,6 +158,7 @@ describe('budgets', () => {
 						alert_threshold_percent: 90,
 					},
 				],
+				members: [],
 			},
 		})
 	})
@@ -173,11 +174,57 @@ describe('budgets', () => {
 			),
 		).toEqual({
 			ok: true,
-			request: { organization: { monthly_limit_cents: 10_000 }, agents: [] },
+			request: {
+				organization: { monthly_limit_cents: 10_000 },
+				agents: [],
+				members: [],
+			},
 		})
 		expect(overrideRequestOf('90', 'Pic', eur)).toEqual({
 			ok: true,
 			request: { extra_cents: 10_000, reason: 'Pic' },
+		})
+	})
+
+	it('carries a member budget through the drafts and into the request', () => {
+		const member: Schemas.BudgetResponse = {
+			id: 'b-alice',
+			override_cents: 0,
+			scope: 'member',
+			member_subject: 'user-alice',
+			member_name: 'Alice Martin',
+			monthly_limit_cents: 2_000,
+			alert_threshold_percent: 70,
+			spent_micros: 0,
+			percent: 0,
+			alert: false,
+			exceeded: false,
+			updated_by: 'x',
+			updated_at: 'x',
+		}
+		const drafts = draftsOf([member])
+		expect(drafts).toEqual([
+			{
+				agentId: null,
+				memberSubject: 'user-alice',
+				label: 'Alice Martin (membre)',
+				limit: '20',
+				threshold: '70',
+			},
+		])
+		expect(saveRequestOf(drafts)).toEqual({
+			ok: true,
+			request: {
+				organization: null,
+				agents: [],
+				members: [
+					{
+						member_subject: 'user-alice',
+						monthly_limit_cents: 2_000,
+						alert_threshold_percent: 70,
+					},
+				],
+			},
 		})
 	})
 
@@ -192,7 +239,11 @@ describe('budgets', () => {
 		])
 		expect(result).toEqual({
 			ok: true,
-			request: { organization: { monthly_limit_cents: 1_250 }, agents: [] },
+			request: {
+				organization: { monthly_limit_cents: 1_250 },
+				agents: [],
+				members: [],
+			},
 		})
 	})
 

@@ -3,7 +3,8 @@ use matos_common::{CoreError, OrganizationId, RunId};
 use uuid::Uuid;
 
 use super::{
-    BudgetOverride, BudgetOverview, BudgetSettings, BudgetStatus, month_of, ports::BudgetRepository,
+    Budget, BudgetOverride, BudgetOverview, BudgetSettings, BudgetStatus, month_of,
+    ports::BudgetRepository,
 };
 use crate::domain::authorization::{
     AccessRequest, Action, ResourceKind, Subject, ports::Authorizer, require,
@@ -57,6 +58,18 @@ impl<'a, R: BudgetRepository, A: Authorizer> BudgetService<'a, R, A> {
                 ));
             }
         }
+        let members = settings.member_subjects();
+        if !members.is_empty() {
+            let known = self
+                .budgets
+                .count_members(organization_id, &members)
+                .await?;
+            if usize::try_from(known).unwrap_or_default() != members.len() {
+                return Err(CoreError::Invalid(
+                    "a budget names a member the organization does not have".into(),
+                ));
+            }
+        }
         self.budgets
             .replace(organization_id, &settings, &by, now)
             .await?;
@@ -96,7 +109,18 @@ impl<'a, R: BudgetRepository, A: Authorizer> BudgetService<'a, R, A> {
         let overrides = self.budgets.overrides(organization_id, now).await?;
         let mut budgets = self.budgets.list(organization_id).await?;
         budgets.sort_by(|a, b| {
-            (a.agent_id.is_some(), &a.agent_name).cmp(&(b.agent_id.is_some(), &b.agent_name))
+            let rank = |budget: &Budget| {
+                (
+                    budget.agent_id.is_some(),
+                    budget.member_subject.is_some(),
+                    budget
+                        .agent_name
+                        .clone()
+                        .or_else(|| budget.member_name.clone())
+                        .or_else(|| budget.member_subject.clone()),
+                )
+            };
+            rank(a).cmp(&rank(b))
         });
         Ok(BudgetOverview {
             month_start,
@@ -172,11 +196,32 @@ mod tests {
             organization_id,
             agent_id: None,
             agent_name: None,
+            member_subject: None,
+            member_name: None,
             limit: Limit::new(100, None).unwrap(),
             override_cents: 0,
             updated_by: "admin-1".into(),
             updated_at: Utc::now(),
         }
+    }
+
+    #[tokio::test]
+    async fn a_budget_on_a_foreign_member_is_refused_before_anything_is_saved() {
+        let mut repository = MockBudgetRepository::new();
+        repository
+            .expect_count_members()
+            .returning(|_, _| Box::pin(async { Ok(0) }));
+        repository.expect_replace().never();
+        let authorizer = allow();
+        let settings = BudgetSettings::new(None, vec![])
+            .unwrap()
+            .with_members(vec![("stranger".into(), Limit::new(100, None).unwrap())])
+            .unwrap();
+        let error = BudgetService::new(repository, &authorizer)
+            .save(admin(OrganizationId::new()), settings, Utc::now())
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CoreError::Invalid(_)));
     }
 
     #[tokio::test]

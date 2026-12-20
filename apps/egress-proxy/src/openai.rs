@@ -110,7 +110,7 @@ fn is_client_tool(tool: &Value) -> bool {
 }
 
 async fn run<C: Credentials>(
-    proxy: &Proxy<C>,
+    proxy: &Arc<Proxy<C>>,
     method: &Method,
     path: &str,
     headers: &HeaderMap,
@@ -146,7 +146,7 @@ async fn run<C: Credentials>(
             "no OpenAI key is configured for the run's initiator or the organization",
         ));
     }
-    budget::hold(proxy, &grant, ProviderKind::OpenAi, &body).await?;
+    let hold = budget::hold(proxy, &grant, ProviderKind::OpenAi, &body).await?;
 
     let url = format!("{}/{ALLOWED_PATH}", proxy.config.openai_base);
     let body = Bytes::from(body);
@@ -165,7 +165,7 @@ async fn run<C: Credentials>(
             .body(body.clone()))
     })
     .await?;
-    Ok(forward::relay(upstream, permit))
+    Ok(budget::relay(proxy, hold, upstream, permit))
 }
 
 #[cfg(test)]

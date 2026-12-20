@@ -23,10 +23,11 @@ use futures_util::stream;
 use matos_common::{OrganizationId, ProviderKeyId, RunId};
 use matos_core::domain::{
     agent::SecretToken,
-    budget::ReservationStatus,
+    budget::{BudgetReservation, ReservationStatus},
     execution::{ExecutionMode, RepositoryRef, TaskGrant},
     github_user::GitIdentity,
     provider::ProviderKind,
+    run::step::Pricing,
 };
 use matos_egress_proxy::{
     Credentials, CredentialsError, Proxy, ProxyConfig, RegistryConfig, router,
@@ -262,13 +263,28 @@ impl Credentials for Fake {
         run_id: RunId,
         _: OrganizationId,
         estimate_micros: i64,
-    ) -> Result<ReservationStatus, CredentialsError> {
+    ) -> Result<BudgetReservation, CredentialsError> {
         self.reserved
             .lock()
             .unwrap()
             .push((run_id, estimate_micros));
         self.reservation
+            .map(|status| BudgetReservation {
+                id: uuid::Uuid::now_v7(),
+                status,
+            })
             .ok_or_else(|| CredentialsError("the database is down".into()))
+    }
+
+    async fn model_prices(
+        &self,
+        _: OrganizationId,
+    ) -> Result<Vec<(ProviderKind, String, Pricing)>, CredentialsError> {
+        Ok(Vec::new())
+    }
+
+    async fn settle(&self, _: BudgetReservation, _: i64) -> Result<(), CredentialsError> {
+        Ok(())
     }
 }
 

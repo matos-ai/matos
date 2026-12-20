@@ -492,6 +492,7 @@ describe('AuditPage', () => {
 					alert_threshold_percent: 80,
 				},
 			],
+			members: [],
 		})
 		expect(
 			await screen.findByRole('button', { name: 'Modifier les budgets' }),

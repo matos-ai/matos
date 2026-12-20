@@ -1018,3 +1018,92 @@ async fn the_secret_is_sealed_with_the_scope_and_kind_only_so_a_key_id_never_cha
     assert_eq!(access.secret.expose(), "sk-ant-a-aaaa");
     assert_eq!(plain, b"sk-ant-a-aaaa");
 }
+
+#[tokio::test]
+async fn spec_117_a_stored_price_replaces_the_built_in_one_in_the_next_estimate() {
+    use matos_core::domain::budget::{estimate, prices::PriceBook};
+
+    let Some(pool) = pool().await else { return };
+    let organization_id = organization(&pool).await;
+    let usecase = usecase(&pool);
+    let built_in = matos_core::domain::run::step::Pricing {
+        input_per_million_micros: 1_000_000,
+        output_per_million_micros: 5_000_000,
+    };
+    let book = PriceBook::new(vec![(
+        ProviderKind::Anthropic,
+        "claude-haiku-5-5".into(),
+        built_in,
+    )]);
+    let before = estimate(
+        &book
+            .price_of(ProviderKind::Anthropic, "claude-haiku-5-5")
+            .pricing,
+        4_000,
+        1_000,
+    );
+
+    let refused = usecase
+        .set_model_price(
+            subject(organization_id, false),
+            ProviderKind::Anthropic,
+            "claude-haiku-5-5".into(),
+            3_000_000,
+            9_000_000,
+        )
+        .await;
+    assert!(matches!(refused, Err(CoreError::Forbidden { .. })));
+    assert!(
+        usecase
+            .stored_model_prices(organization_id)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    usecase
+        .set_model_price(
+            subject(organization_id, true),
+            ProviderKind::Anthropic,
+            "claude-haiku-5-5".into(),
+            3_000_000,
+            9_000_000,
+        )
+        .await
+        .unwrap();
+    usecase
+        .set_model_price(
+            subject(organization_id, true),
+            ProviderKind::Anthropic,
+            "claude-haiku-5-5".into(),
+            2_000_000,
+            8_000_000,
+        )
+        .await
+        .unwrap();
+    let stored = usecase.stored_model_prices(organization_id).await.unwrap();
+    let book = book.with_overrides(stored);
+    let after = estimate(
+        &book
+            .price_of(ProviderKind::Anthropic, "claude-haiku-5-5")
+            .pricing,
+        4_000,
+        1_000,
+    );
+
+    assert_eq!(before, 1_000 + 5_000);
+    assert_eq!(after, 2_000 + 8_000);
+    let listed = usecase
+        .model_prices(subject(organization_id, false))
+        .await
+        .unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].output_per_mtok_micros, 8_000_000);
+    let elsewhere = organization(&pool).await;
+    assert!(
+        usecase
+            .stored_model_prices(elsewhere)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

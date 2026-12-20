@@ -247,12 +247,82 @@ async fn spec_budget_9_the_proxy_role_reserves_budget_without_reading_budgets() 
             .unwrap(),
         ReservationStatus::Refused
     );
-    let privileges: (bool, bool, bool) = sqlx::query_as(
-        "SELECT has_table_privilege($1, 'budget_reservations', 'INSERT'), has_table_privilege($1, 'budget_reservations', 'UPDATE'), has_table_privilege($1, 'budget_reservations', 'DELETE')",
+    let privileges: (bool, bool, bool, bool, bool) = sqlx::query_as(
+        "SELECT has_table_privilege($1, 'budget_reservations', 'INSERT'), has_table_privilege($1, 'budget_reservations', 'UPDATE'), has_any_column_privilege($1, 'budget_reservations', 'INSERT'), has_any_column_privilege($1, 'budget_reservations', 'UPDATE'), has_table_privilege($1, 'budget_reservations', 'DELETE')",
     )
     .bind(ROLE)
     .fetch_one(&owner)
     .await
     .unwrap();
-    assert_eq!(privileges, (true, true, false));
+    assert_eq!(privileges, (false, false, true, true, false));
+}
+
+#[tokio::test]
+async fn spec_117_the_proxy_role_settles_a_reservation_and_reads_prices_and_nothing_more() {
+    let Some(url) = database_url() else {
+        eprintln!("skipped: DATABASE_URL is unset");
+        return;
+    };
+    let owner = PgPool::connect(&url).await.unwrap();
+    let proxy = as_proxy(&url).await;
+    let organization = OrganizationId(Uuid::now_v7());
+    let transcript = Uuid::now_v7();
+    let run = RunId::new();
+    sqlx::query(
+        "INSERT INTO organizations (id, slug, name, issuer_url) VALUES ($1, $2, 'Test', $3)",
+    )
+    .bind(organization.0)
+    .bind(format!("test-{}", organization.0.simple()))
+    .bind(format!("http://idp.test/realms/{}", organization.0))
+    .execute(&owner)
+    .await
+    .unwrap();
+    sqlx::query("INSERT INTO transcripts (id, organization_id, submitted_by, title, body, created_at) VALUES ($1, $2, 'u', 't', 'b', now())")
+        .bind(transcript)
+        .bind(organization.0)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO runs (id, organization_id, transcript_id, initiated_by, status, pipeline, created_at) VALUES ($1, $2, $3, 'u', 'running', '{extract}', now())")
+        .bind(run.0)
+        .bind(organization.0)
+        .bind(transcript)
+        .execute(&owner)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO model_prices (organization_id, provider, model, input_per_mtok_micros, output_per_mtok_micros, updated_by, updated_at) VALUES ($1, 'anthropic', 'm', 1, 2, 'admin', now())")
+        .bind(organization.0)
+        .execute(&owner)
+        .await
+        .unwrap();
+    let usecase = MatosUseCase::with_test_policies(proxy.clone());
+    let held = usecase
+        .hold_for_run(run, organization, 600_000)
+        .await
+        .unwrap();
+
+    assert!(usecase.settle_reservation(held.id, 100_000).await.unwrap());
+    assert!(!usecase.settle_reservation(held.id, 1).await.unwrap());
+    let priced = usecase.stored_model_prices(organization).await.unwrap();
+    assert_eq!(priced.len(), 1);
+    assert_eq!(priced[0].1, "m");
+    assert_eq!(priced[0].2.output_per_million_micros, 2);
+
+    for statement in [
+        "UPDATE budget_reservations SET estimate_micros = 0",
+        "UPDATE budget_reservations SET status = 'released'",
+        "UPDATE budget_reservations SET member_subject = 'x'",
+        "SELECT member_subject FROM budget_reservations",
+        "SELECT estimate_micros FROM budget_reservations",
+        "SELECT updated_by FROM model_prices",
+        "UPDATE model_prices SET input_per_mtok_micros = 0",
+        "INSERT INTO model_prices (organization_id, provider, model, input_per_mtok_micros, output_per_mtok_micros, updated_by, updated_at) VALUES (gen_random_uuid(), 'anthropic', 'x', 1, 1, 'a', now())",
+        "DELETE FROM model_prices",
+        "SELECT member_subject FROM budgets",
+    ] {
+        assert!(
+            sqlx::query(statement).execute(&proxy).await.is_err(),
+            "{statement}"
+        );
+    }
 }

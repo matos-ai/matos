@@ -72,19 +72,24 @@ impl World {
     }
 
     async fn run(&self, status: RunStatus) -> Run {
+        self.run_by(status, "user-1").await
+    }
+
+    async fn run_by(&self, status: RunStatus, initiator: &str) -> Run {
         let transcript = TranscriptId::new();
         let (mut run, _) = Run::queue(
             self.organization_id,
             transcript,
-            "user-1".into(),
+            initiator.into(),
             Run::MEETING_PIPELINE.to_vec(),
             Utc::now(),
         );
         sqlx::query(
-            "INSERT INTO transcripts (id, organization_id, submitted_by, title, body, created_at) VALUES ($1, $2, 'user-1', 'Rétro', 'body', now())",
+            "INSERT INTO transcripts (id, organization_id, submitted_by, title, body, created_at) VALUES ($1, $2, $3, 'Rétro', 'body', now())",
         )
         .bind(transcript.0)
         .bind(self.organization_id.0)
+        .bind(initiator)
         .execute(&self.pool)
         .await
         .unwrap();
@@ -92,11 +97,12 @@ impl World {
             run.start(Utc::now()).unwrap();
         }
         sqlx::query(
-            "INSERT INTO runs (id, organization_id, transcript_id, initiated_by, status, pipeline, created_at, started_at) VALUES ($1, $2, $3, 'user-1', $4, '{extract,deduplicate,write}', now(), $5)",
+            "INSERT INTO runs (id, organization_id, transcript_id, initiated_by, status, pipeline, created_at, started_at) VALUES ($1, $2, $3, $4, $5, '{extract,deduplicate,write}', now(), $6)",
         )
         .bind(run.id.0)
         .bind(self.organization_id.0)
         .bind(transcript.0)
+        .bind(initiator)
         .bind(run.status.as_str())
         .bind(run.started_at)
         .execute(&self.pool)
@@ -935,4 +941,235 @@ async fn the_sweep_releases_an_old_conversation_hold_and_keeps_a_recent_one() {
 
     assert_eq!(world.reservations("released").await, 1);
     assert_eq!(world.reservations("reserved").await, 1);
+}
+
+impl World {
+    async fn member(&self, subject: &str) {
+        sqlx::query("INSERT INTO members (organization_id, subject, name, last_seen_at) VALUES ($1, $2, $2, now())")
+            .bind(self.organization_id.0)
+            .bind(subject)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+    }
+
+    async fn member_limit(&self, subject: &str, cents: i64) {
+        let settings = BudgetSettings::new(None, vec![])
+            .unwrap()
+            .with_members(vec![(subject.into(), Limit::new(cents, Some(80)).unwrap())])
+            .unwrap();
+        self.usecase
+            .save_budgets(self.subject("admin-1", true), settings)
+            .await
+            .unwrap();
+    }
+
+    async fn reservation_of(&self, run: RunId) -> Uuid {
+        sqlx::query_scalar("SELECT id FROM budget_reservations WHERE run_id = $1")
+            .bind(run.0)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+}
+
+#[tokio::test]
+async fn spec_117_a_member_budget_refuses_that_members_run_and_not_another_members() {
+    let Some(world) = setup().await else { return };
+    world.member("alice").await;
+    world.member("bob").await;
+    let ballast = world.run_by(RunStatus::Running, "alice").await;
+    let alice = world.run_by(RunStatus::Running, "alice").await;
+    let bob = world.run_by(RunStatus::Running, "bob").await;
+    world.member_limit("alice", 100).await;
+    world.spend(ballast.id, 0, 990_000).await;
+
+    let refused = world
+        .usecase
+        .reserve_for_run(alice.id, world.organization_id, 20_000)
+        .await
+        .unwrap();
+    let allowed = world
+        .usecase
+        .reserve_for_run(bob.id, world.organization_id, 20_000)
+        .await
+        .unwrap();
+
+    assert_eq!(refused, ReservationStatus::Refused);
+    assert_eq!(allowed, ReservationStatus::Reserved);
+    let overview = world
+        .usecase
+        .budgets(world.subject("admin-1", true))
+        .await
+        .unwrap();
+    let item = &overview.items[0];
+    assert_eq!(item.budget.member_subject.as_deref(), Some("alice"));
+    assert_eq!(item.spent_micros, 990_000);
+}
+
+#[tokio::test]
+async fn spec_117_a_member_budget_counts_the_members_conversations_and_reservations() {
+    let Some(world) = setup().await else { return };
+    world.member("user-1").await;
+    world.member_limit("user-1", 100).await;
+    let conversation = world.conversation().await;
+    world.conversation_cost(conversation, 900_000).await;
+
+    let refused = world
+        .usecase
+        .reserve_for_conversation(world.organization_id, ConversationId(conversation), 200_000)
+        .await
+        .unwrap();
+
+    assert_eq!(refused.status, ReservationStatus::Refused);
+    let spend: i64 = sqlx::query_scalar("SELECT budget_spend($1, NULL, now(), 'user-1')")
+        .bind(world.organization_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(spend, 900_000);
+    let other: i64 = sqlx::query_scalar("SELECT budget_spend($1, NULL, now(), 'someone-else')")
+        .bind(world.organization_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(other, 0);
+}
+
+#[tokio::test]
+async fn spec_117_a_member_budget_names_only_members_of_the_organization() {
+    let Some(world) = setup().await else { return };
+    world.member("alice").await;
+    let settings = BudgetSettings::new(None, vec![])
+        .unwrap()
+        .with_members(vec![("stranger".into(), Limit::new(100, None).unwrap())])
+        .unwrap();
+
+    let error = world
+        .usecase
+        .save_budgets(world.subject("admin-1", true), settings)
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, CoreError::Invalid(_)));
+}
+
+#[tokio::test]
+async fn spec_117_a_member_budget_does_not_stop_an_agent_run_of_another_member() {
+    let Some(world) = setup().await else { return };
+    world.member("alice").await;
+    world.member_limit("alice", 100).await;
+    let bob = world.run_by(RunStatus::Running, "bob").await;
+    world.spend(bob.id, 0, 5 * DOLLAR).await;
+
+    assert!(
+        world
+            .usecase
+            .spent_organization_budget(world.organization_id)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn spec_117_a_settled_reservation_counts_what_the_call_cost_and_only_once() {
+    let Some(world) = setup().await else { return };
+    let run = world.run(RunStatus::Running).await;
+    world.limit(100, "admin-1").await;
+    world
+        .usecase
+        .reserve_for_run(run.id, world.organization_id, 600_000)
+        .await
+        .unwrap();
+    let id = world.reservation_of(run.id).await;
+    assert_eq!(world.spent().await, 600_000);
+
+    assert!(world.usecase.settle_reservation(id, 150_000).await.unwrap());
+    assert_eq!(world.spent().await, 150_000);
+    assert!(!world.usecase.settle_reservation(id, 10).await.unwrap());
+    assert_eq!(world.spent().await, 150_000);
+    assert_eq!(world.reservations("reserved").await, 1);
+
+    let fits = world
+        .usecase
+        .reserve_for_run(run.id, world.organization_id, 800_000)
+        .await
+        .unwrap();
+    assert_eq!(fits, ReservationStatus::Reserved);
+}
+
+#[tokio::test]
+async fn spec_117_a_call_dearer_than_its_estimate_counts_what_it_cost_and_frees_nothing() {
+    let Some(world) = setup().await else { return };
+    let run = world.run(RunStatus::Running).await;
+    world
+        .usecase
+        .reserve_for_run(run.id, world.organization_id, 100_000)
+        .await
+        .unwrap();
+    let id = world.reservation_of(run.id).await;
+
+    assert!(world.usecase.settle_reservation(id, 300_000).await.unwrap());
+
+    assert_eq!(world.spent().await, 300_000);
+}
+
+#[tokio::test]
+async fn spec_117_a_settled_reservation_is_released_by_the_run_and_cannot_be_settled_again() {
+    let Some(world) = setup().await else { return };
+    let run = world.run(RunStatus::Running).await;
+    world
+        .usecase
+        .reserve_for_run(run.id, world.organization_id, 100_000)
+        .await
+        .unwrap();
+    let id = world.reservation_of(run.id).await;
+    world.usecase.settle_reservation(id, 40_000).await.unwrap();
+
+    assert_eq!(
+        world
+            .usecase
+            .release_run_reservations(run.id)
+            .await
+            .unwrap(),
+        1
+    );
+
+    assert_eq!(world.spent().await, 0);
+    assert!(!world.usecase.settle_reservation(id, 40_000).await.unwrap());
+    let settled: Option<i64> =
+        sqlx::query_scalar("SELECT actual_micros FROM budget_reservations WHERE id = $1")
+            .bind(id)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!(settled, Some(40_000));
+}
+
+#[tokio::test]
+async fn spec_117_only_the_amount_of_a_reservation_can_be_settled() {
+    let Some(world) = setup().await else { return };
+    let run = world.run(RunStatus::Running).await;
+    world
+        .usecase
+        .reserve_for_run(run.id, world.organization_id, 100_000)
+        .await
+        .unwrap();
+    let id = world.reservation_of(run.id).await;
+
+    for statement in [
+        "UPDATE budget_reservations SET estimate_micros = 1 WHERE id = $1",
+        "UPDATE budget_reservations SET actual_micros = -1 WHERE id = $1",
+        "UPDATE budget_reservations SET member_subject = 'x' WHERE id = $1",
+    ] {
+        assert!(
+            sqlx::query(statement)
+                .bind(id)
+                .execute(&world.pool)
+                .await
+                .is_err(),
+            "{statement}"
+        );
+    }
 }

@@ -11,8 +11,8 @@ use super::MatosUseCase;
 use crate::domain::{
     authorization::Subject,
     budget::{
-        BudgetOverride, BudgetReservation, BudgetStatus, PAUSE_REASON_BUDGET, ReservationStatus,
-        month_of,
+        Budget, BudgetOverride, BudgetReservation, BudgetStatus, PAUSE_REASON_BUDGET,
+        ReservationStatus, month_of,
         ports::BudgetRepository,
         service::{BudgetService, GrantedOverride},
     },
@@ -62,18 +62,29 @@ impl MatosUseCase {
     /// run, outside any step. The database decides: a call that does not fit
     /// is stored as refused and answered, never raised. This is what the
     /// egress proxy calls before it relays a request.
-    #[transactional(budget)]
     pub async fn reserve_for_run(
         &self,
         run_id: RunId,
         organization_id: OrganizationId,
         estimate_micros: i64,
     ) -> Result<ReservationStatus, CoreError> {
-        let mut budget_repository = budget_repository;
-        Ok(budget_repository
-            .reserve(organization_id, run_id, None, estimate_micros)
+        Ok(self
+            .hold_for_run(run_id, organization_id, estimate_micros)
             .await?
             .status)
+    }
+
+    #[transactional(budget)]
+    pub async fn hold_for_run(
+        &self,
+        run_id: RunId,
+        organization_id: OrganizationId,
+        estimate_micros: i64,
+    ) -> Result<BudgetReservation, CoreError> {
+        let mut budget_repository = budget_repository;
+        budget_repository
+            .reserve(organization_id, run_id, None, estimate_micros)
+            .await
     }
 
     #[transactional(budget)]
@@ -101,7 +112,7 @@ impl MatosUseCase {
             .list(organization_id)
             .await?
             .into_iter()
-            .filter(|budget| budget.agent_id.is_none())
+            .filter(Budget::is_organization)
             .map(|budget| BudgetStatus::of(budget, &spend))
             .find(BudgetStatus::is_spent))
     }
@@ -119,6 +130,16 @@ impl MatosUseCase {
         budget_repository
             .reserve(organization_id, run_id, Some(seq), estimate_micros)
             .await
+    }
+
+    #[transactional(budget)]
+    pub async fn settle_reservation(
+        &self,
+        id: Uuid,
+        actual_micros: i64,
+    ) -> Result<bool, CoreError> {
+        let mut budget_repository = budget_repository;
+        budget_repository.settle(id, actual_micros).await
     }
 
     #[transactional(budget)]
@@ -233,6 +254,9 @@ impl MatosUseCase {
                 .iter()
                 .filter(|budget| budget.organization_id == organization_id)
             {
+                if budget.member_subject.is_some() {
+                    continue;
+                }
                 let status = BudgetStatus::of(budget.clone(), &spend);
                 for level in status.crossed_levels() {
                     if !budget_repository

@@ -14,6 +14,7 @@ mod openai;
 pub mod pktline;
 mod proxy;
 mod registry;
+mod usage;
 
 pub use credentials::{Credentials, CredentialsError, Live};
 pub use error::ProxyError;

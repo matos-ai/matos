@@ -156,7 +156,7 @@ fn forwarded_query(query: Option<&str>) -> &'static str {
 }
 
 async fn run<C: Credentials>(
-    proxy: &Proxy<C>,
+    proxy: &Arc<Proxy<C>>,
     method: &Method,
     path: &str,
     uri: &Uri,
@@ -192,9 +192,11 @@ async fn run<C: Credentials>(
             "no Anthropic key is configured for the run's initiator or the organization",
         ));
     }
-    if path == "v1/messages" {
-        budget::hold(proxy, &grant, ProviderKind::Anthropic, &body).await?;
-    }
+    let hold = if path == "v1/messages" {
+        Some(budget::hold(proxy, &grant, ProviderKind::Anthropic, &body).await?)
+    } else {
+        None
+    };
 
     let url = format!(
         "{}/{path}{}",
@@ -226,7 +228,10 @@ async fn run<C: Credentials>(
             .body(body.clone()))
     })
     .await?;
-    Ok(forward::relay(upstream, permit))
+    Ok(match hold {
+        Some(hold) => budget::relay(proxy, hold, upstream, permit),
+        None => forward::relay(upstream, permit),
+    })
 }
 
 #[cfg(test)]

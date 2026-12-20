@@ -16,6 +16,20 @@ impl PriceBook {
         Self { entries }
     }
 
+    pub fn with_overrides(mut self, overrides: Vec<(ProviderKind, String, Pricing)>) -> Self {
+        for (kind, model, pricing) in overrides {
+            match self
+                .entries
+                .iter_mut()
+                .find(|(entry_kind, entry_model, _)| *entry_kind == kind && *entry_model == model)
+            {
+                Some(entry) => entry.2 = pricing,
+                None => self.entries.push((kind, model, pricing)),
+            }
+        }
+        self
+    }
+
     /// The model's own price; a model the book does not know is priced like
     /// the most expensive one it does, and flagged as estimated.
     pub fn price_of(&self, kind: ProviderKind, model: &str) -> PricedModel {

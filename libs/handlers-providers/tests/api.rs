@@ -599,3 +599,149 @@ async fn a_key_of_another_organization_is_a_404() {
     assert_eq!(patched.status(), 404);
     assert_eq!(tested.status(), 404);
 }
+
+#[tokio::test]
+async fn spec_117_an_admin_sets_a_model_price_and_the_listing_shows_it_as_custom() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
+    let member = serve(&pool, caller(&organization, &[])).await;
+    let client = reqwest::Client::new();
+    client
+        .post(format!("{admin}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "api_key": SECRET }))
+        .send()
+        .await
+        .unwrap();
+    let change = json!({
+        "provider": "anthropic",
+        "model": "claude-haiku-5-5",
+        "input_per_mtok_micros": 1_500_000,
+        "output_per_mtok_micros": 7_000_000,
+    });
+
+    let denied = client
+        .patch(format!("{member}/api/v1/models/price"))
+        .json(&change)
+        .send()
+        .await
+        .unwrap();
+    let before: Value = client
+        .get(format!("{member}/api/v1/models"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let set = client
+        .patch(format!("{admin}/api/v1/models/price"))
+        .json(&change)
+        .send()
+        .await
+        .unwrap();
+    let set_status = set.status();
+    let set: Value = set.json().await.unwrap();
+    let after: Value = client
+        .get(format!("{member}/api/v1/models"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    assert_eq!(denied.status(), 403);
+    assert_eq!(
+        before["models"][0]["price"]["output_per_mtok_micros"],
+        5_000_000
+    );
+    assert_eq!(before["models"][0]["price"]["custom"], false);
+    assert_eq!(set_status, 200, "{set}");
+    assert_eq!(set["price"]["custom"], true);
+    assert_eq!(set["updated_by"], "user-1");
+    assert_eq!(
+        after["models"][0]["price"]["input_per_mtok_micros"],
+        1_500_000
+    );
+    assert_eq!(
+        after["models"][0]["price"]["output_per_mtok_micros"],
+        7_000_000
+    );
+    assert_eq!(after["models"][0]["price"]["custom"], true);
+    let stored: i64 = sqlx::query_scalar(
+        "SELECT output_per_mtok_micros FROM model_prices WHERE organization_id = $1 AND model = 'claude-haiku-5-5'",
+    )
+    .bind(organization.id.0)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(stored, 7_000_000);
+}
+
+#[tokio::test]
+async fn spec_117_a_model_price_out_of_bounds_is_a_422_and_prices_never_cross_organizations() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let other = self::organization(&pool).await;
+    let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
+    let other_member = serve(&pool, caller(&other, &[])).await;
+    let client = reqwest::Client::new();
+    client
+        .post(format!("{other_member}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "api_key": SECRET }))
+        .send()
+        .await
+        .unwrap();
+    let other_admin = serve(&pool, caller(&other, &["matos-admin"])).await;
+    client
+        .post(format!("{other_admin}/api/v1/providers/anthropic/keys"))
+        .json(&json!({ "api_key": SECRET }))
+        .send()
+        .await
+        .unwrap();
+
+    let too_dear = client
+        .patch(format!("{admin}/api/v1/models/price"))
+        .json(&json!({
+            "provider": "anthropic", "model": "claude-haiku-5-5",
+            "input_per_mtok_micros": 1_000_000_000_001u64, "output_per_mtok_micros": 1,
+        }))
+        .send()
+        .await
+        .unwrap();
+    let unnamed = client
+        .patch(format!("{admin}/api/v1/models/price"))
+        .json(&json!({
+            "provider": "anthropic", "model": "  ",
+            "input_per_mtok_micros": 1, "output_per_mtok_micros": 1,
+        }))
+        .send()
+        .await
+        .unwrap();
+    client
+        .patch(format!("{admin}/api/v1/models/price"))
+        .json(&json!({
+            "provider": "anthropic", "model": "claude-haiku-5-5",
+            "input_per_mtok_micros": 9, "output_per_mtok_micros": 9,
+        }))
+        .send()
+        .await
+        .unwrap();
+    let elsewhere: Value = client
+        .get(format!("{other_admin}/api/v1/models"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    assert_eq!(too_dear.status(), 422);
+    assert_eq!(unnamed.status(), 422);
+    assert_eq!(
+        elsewhere["models"][0]["price"]["output_per_mtok_micros"],
+        5_000_000
+    );
+    assert_eq!(elsewhere["models"][0]["price"]["custom"], false);
+}
