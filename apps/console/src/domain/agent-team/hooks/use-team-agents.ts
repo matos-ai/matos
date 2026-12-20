@@ -5,6 +5,7 @@ import {
 	useQueryClient,
 } from '@tanstack/react-query'
 import { tanstackApi } from '#/api'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 
 function invalidatePath(client: QueryClient, path: string) {
@@ -75,7 +76,7 @@ export function useActiveRuns() {
 
 export function useCreateTeamAgent() {
 	const client = useQueryClient()
-	return useMutation({
+	return useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/team/agents').mutationOptions,
 		onSuccess: () => invalidatePath(client, '/api/v1/team/agents'),
 	})

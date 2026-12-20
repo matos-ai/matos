@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { tanstackApi } from '#/api'
 import type { Schemas } from '#/api/api.client'
+import { useIdempotentMutation } from '#/api/idempotency'
 import { useAccessToken } from '#/domain/identity/hooks/use-access-token'
 import {
 	cardWriteFilters,
@@ -94,7 +95,7 @@ export function useCard(cardId: string) {
 
 export function useCreateCard() {
 	const client = useQueryClient()
-	return useMutation({
+	return useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/cards').mutationOptions,
 		onSuccess: () => invalidateCards(client),
 	})
