@@ -15,6 +15,7 @@ use crate::{
     execute_card::CodeHostHandle,
     list_cards::CardsPath,
     response::{CardResponse, PriorityDto},
+    run_agent::checked_model,
 };
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -25,7 +26,8 @@ pub struct CreateCardRequest {
     pub client_id: Option<ClientId>,
     /// Normal when absent.
     pub priority: Option<PriorityDto>,
-    /// An active agent of the team registry.
+    /// An active agent of the team registry; the Généraliste when absent
+    /// and `model` is given.
     pub assignee_agent_id: Option<AgentId>,
     /// Makes the card a subtask; the nesting stops at three levels.
     pub parent_id: Option<CardId>,
@@ -40,6 +42,13 @@ pub struct CreateCardRequest {
     pub extra_repositories: Vec<String>,
     #[serde(default)]
     pub attachment_ids: Vec<Uuid>,
+    /// The model of the agent's first run only, in place of the agent's; its
+    /// harness follows from it. Without `assignee_agent_id`, the card goes
+    /// to the Généraliste. Refused with `model_not_available`, and nothing
+    /// is created, unless a harness whose provider the caller or the
+    /// organization connected serves it.
+    #[serde(default)]
+    pub model: Option<String>,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -60,7 +69,7 @@ pub struct CreatedCardResponse {
         (status = 201, description = "The new card, in the todo column; with an agent, the agent starts on it, writes off (each write asks for an approval), and `agent_run` says whether it did", body = CreatedCardResponse),
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Only a human may create a card by hand", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "An invalid title or description, an unknown or archived client, project or agent, a parent that is not in the organization, or a nesting over three levels", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "model_not_available (no harness with a connected provider serves `model`), an invalid title or description, an unknown or archived client, project or agent, a parent that is not in the organization, or a nesting over three levels", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
@@ -81,6 +90,17 @@ pub async fn handler(
         .iter()
         .map(|extra| extra.parse())
         .collect::<Result<Vec<RepositoryRef>, _>>()?;
+    let model = checked_model(&state, &caller, request.model).await?;
+    let assignee_agent = match (request.assignee_agent_id, &model) {
+        (None, Some(_)) => Some(
+            state
+                .usecase
+                .ensure_generalist(caller.organization.id)
+                .await?
+                .id,
+        ),
+        (assignee, _) => assignee,
+    };
     let card = state
         .usecase
         .create_task(
@@ -91,7 +111,7 @@ pub async fn handler(
                 priority: request.priority.map_or(Priority::Normal, Into::into),
                 client: request.client_id,
                 project: request.project_id,
-                assignee_agent: request.assignee_agent_id,
+                assignee_agent,
                 parent: request.parent_id,
                 repositories: repository
                     .iter()
@@ -122,6 +142,7 @@ pub async fn handler(
                 Handoff::Created {
                     repository,
                     extra_repositories,
+                    model,
                 },
             )
             .await

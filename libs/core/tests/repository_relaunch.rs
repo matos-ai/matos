@@ -196,6 +196,7 @@ async fn world(extras: bool) -> Option<World> {
             StartAgentRun {
                 expected_version: card.version,
                 allow_writes: true,
+                model: None,
             },
             target,
         )

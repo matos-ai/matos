@@ -14,6 +14,7 @@ use crate::{
             StartAgentRun, actor_of,
             delegated_access::{Delegator, delegated, delegated_connectors},
             ports::AgentTaskRepository,
+            run_model::{ModelRequest, RunModel},
         },
         approval::{
             Approval, ApprovalStatus, ApprovedCall, PlannedChange, SYSTEM_ACTOR, ToolGrant,
@@ -69,6 +70,8 @@ use crate::{
 #[derive(Debug, Clone)]
 pub struct StartedAgentRun {
     pub run_id: RunId,
+    /// The model chosen for this run, when it replaces the agent's.
+    pub model: Option<String>,
 }
 
 /// The agent an execution runs as, when a person started it from an agent.
@@ -203,6 +206,49 @@ async fn usable_connectors<'a>(
     Ok(delegated_connectors(own, card, &chain))
 }
 
+/// The providers whose key, the member's or the organization's, is enabled.
+async fn connected_providers(
+    keys: &mut PgProviderKeyRepository<'_, '_>,
+    organization_id: OrganizationId,
+    member: &str,
+) -> Result<Vec<ProviderKind>, CoreError> {
+    let own = keys
+        .list(
+            organization_id,
+            &KeyScope::Member {
+                subject: member.to_owned(),
+            },
+            None,
+        )
+        .await?;
+    let shared = keys
+        .list(organization_id, &KeyScope::Organization, None)
+        .await?;
+    let mut connected: Vec<ProviderKind> = own
+        .iter()
+        .chain(&shared)
+        .filter(|key| key.enabled)
+        .map(|key| key.kind)
+        .collect();
+    connected.sort_by_key(|kind| kind.as_str());
+    connected.dedup();
+    Ok(connected)
+}
+
+fn run_model_of(
+    requested: Option<&str>,
+    connected: &[ProviderKind],
+) -> Result<Option<RunModel>, AgentRunRefusal> {
+    requested
+        .map(|model| RunModel::try_from(ModelRequest { model, connected }))
+        .transpose()
+}
+
+struct VettedRun {
+    agent: CrewAgent,
+    model: Option<RunModel>,
+}
+
 fn holder_of(spent: &BudgetStatus, agent: &CrewAgent) -> String {
     match spent.budget.agent_id {
         None => "the organization".to_owned(),
@@ -222,6 +268,23 @@ impl MatosUseCase {
         let spend = budgets.spend(agent.organization_id, month).await?;
         let listed = budgets.list(agent.organization_id).await?;
         Ok(spent_budget(listed, &spend, agent.id))
+    }
+
+    /// The model a member asks for a run, refused unless a harness serves it
+    /// with a provider connected for them.
+    #[transactional()]
+    pub async fn check_run_model(
+        &self,
+        subject: Subject,
+        model: &str,
+    ) -> Result<Result<RunModel, AgentRunRefusal>, CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        let connected =
+            connected_providers(&mut keys, subject.organization_id, &subject.id).await?;
+        Ok(RunModel::try_from(ModelRequest {
+            model,
+            connected: &connected,
+        }))
     }
 
     pub async fn start_agent_run(
@@ -325,6 +388,7 @@ impl MatosUseCase {
         let command = StartAgentRun {
             expected_version: 0,
             allow_writes: false,
+            model: None,
         };
         Ok(self
             .store_agent_run(
@@ -416,17 +480,12 @@ impl MatosUseCase {
             return Err(CoreError::Conflict("the card's agent changed".into()));
         }
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
-        let member = KeyScope::Member {
-            subject: subject.id.clone(),
+        let connected = connected_providers(&mut keys, organization_id, &subject.id).await?;
+        let model = match run_model_of(command.model.as_deref(), &connected) {
+            Ok(model) => model,
+            Err(refusal) => return Ok(Err(refusal)),
         };
-        let own = keys.list(organization_id, &member, None).await?;
-        if own.iter().all(|key| !key.enabled)
-            && keys
-                .list(organization_id, &KeyScope::Organization, None)
-                .await?
-                .iter()
-                .all(|key| !key.enabled)
-        {
+        if connected.is_empty() {
             return Ok(Err(AgentRunRefusal::NoProvider));
         }
         let usable = mcp_connector_repository
@@ -469,7 +528,7 @@ impl MatosUseCase {
                 card_id,
                 agent_id: agent.id,
                 allow_writes: command.allow_writes,
-                model: None,
+                model: model.as_ref().map(RunModel::model_ref),
                 created_by: subject.id.clone(),
                 created_at: now,
             })
@@ -484,7 +543,10 @@ impl MatosUseCase {
                 .link_resumed(&approval, run.id, subject.id, now)
                 .await?;
         }
-        Ok(Ok(StartedAgentRun { run_id: run.id }))
+        Ok(Ok(StartedAgentRun {
+            run_id: run.id,
+            model: model.map(|model| model.as_str().to_owned()),
+        }))
     }
 
     /// The read-only half of `start_agent_repository_run`, so a handler can
@@ -582,6 +644,7 @@ impl MatosUseCase {
         let command = StartAgentRun {
             expected_version: 0,
             allow_writes: true,
+            model: None,
         };
         Ok(self
             .store_agent_repository_run(
@@ -611,7 +674,8 @@ impl MatosUseCase {
             .base_branch
             .clone()
             .ok_or_else(|| CoreError::Invalid("the base branch is unknown".into()))?;
-        let agent = match self
+        let allow_writes = command.allow_writes;
+        let VettedRun { agent, model } = match self
             .vet_repository_run(
                 &tx,
                 &subject,
@@ -626,7 +690,7 @@ impl MatosUseCase {
             )
             .await?
         {
-            Ok(agent) => agent,
+            Ok(vetted) => vetted,
             Err(refusal) => return Ok(Err(refusal)),
         };
         if applied
@@ -658,8 +722,8 @@ impl MatosUseCase {
                 organization_id,
                 card_id,
                 agent_id: agent.id,
-                allow_writes: command.allow_writes,
-                model: None,
+                allow_writes,
+                model: model.as_ref().map(RunModel::model_ref),
                 created_by: subject.id.clone(),
                 created_at: now,
             })
@@ -669,7 +733,10 @@ impl MatosUseCase {
                 .link_applied(&approval, run.id, subject.id)
                 .await?;
         }
-        Ok(Ok(StartedAgentRun { run_id: run.id }))
+        Ok(Ok(StartedAgentRun {
+            run_id: run.id,
+            model: model.map(|model| model.as_str().to_owned()),
+        }))
     }
 
     /// Everything a repository run of the card's agent needs, in the order a
@@ -682,7 +749,7 @@ impl MatosUseCase {
         command: StartAgentRun,
         target: &RepositoryTarget,
         vetting: Vetting,
-    ) -> Stored<CrewAgent> {
+    ) -> Stored<VettedRun> {
         let Vetting {
             check_version,
             authority,
@@ -741,6 +808,12 @@ impl MatosUseCase {
         if approved && !agent.autonomy().permits_approved_writes() {
             return Ok(Err(AgentRunRefusal::AgentReadOnly));
         }
+        let mut keys = PgProviderKeyRepository::new(tx, self.secrets.as_deref());
+        let connected = connected_providers(&mut keys, organization_id, &subject.id).await?;
+        let model = match run_model_of(command.model.as_deref(), &connected) {
+            Ok(model) => model,
+            Err(refusal) => return Ok(Err(refusal)),
+        };
         if let Some(spent) = self.spent_budget_of(tx, &agent).await? {
             return Ok(Err(AgentRunRefusal::BudgetSpent(holder_of(&spent, &agent))));
         }
@@ -783,20 +856,11 @@ impl MatosUseCase {
         }
         // The executor's default harness is Claude Code: an agent whose model
         // no harness accepts runs there.
-        let needed =
-            harness_of_agent(&agent.model).map_or(ProviderKind::Anthropic, Harness::provider);
-        let mut keys = PgProviderKeyRepository::new(tx, self.secrets.as_deref());
-        let member = KeyScope::Member {
-            subject: subject.id.clone(),
-        };
-        let own = keys.list(organization_id, &member, Some(needed)).await?;
-        let connected = own.iter().any(|key| key.enabled)
-            || keys
-                .list(organization_id, &KeyScope::Organization, Some(needed))
-                .await?
-                .iter()
-                .any(|key| key.enabled);
-        if !connected {
+        let needed = model.as_ref().map_or_else(
+            || harness_of_agent(&agent.model).map_or(ProviderKind::Anthropic, Harness::provider),
+            |model| model.harness().provider(),
+        );
+        if !connected.contains(&needed) {
             return Ok(Err(AgentRunRefusal::NoProvider));
         }
         if PgRunRepository::new(tx)
@@ -805,7 +869,7 @@ impl MatosUseCase {
         {
             return Err(CoreError::Conflict("execution_already_active".into()));
         }
-        Ok(Ok(agent))
+        Ok(Ok(VettedRun { agent, model }))
     }
 
     #[transactional()]
@@ -1250,6 +1314,7 @@ impl MatosUseCase {
         let command = StartAgentRun {
             expected_version: version,
             allow_writes: false,
+            model: None,
         };
         match self.start_agent_run(subject, card_id, command).await {
             Ok(started) => Ok(Some(started)),
@@ -1282,9 +1347,10 @@ impl MatosUseCase {
         let command = StartAgentRun {
             expected_version: version,
             allow_writes: false,
+            model: None,
         };
         let started = match self
-            .check_agent_repository_run(subject.clone(), *card_id, command, &target)
+            .check_agent_repository_run(subject.clone(), *card_id, command.clone(), &target)
             .await
         {
             Ok(()) => {

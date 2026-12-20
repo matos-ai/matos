@@ -231,6 +231,7 @@ impl MatosUseCase {
                             StartAgentRun {
                                 expected_version: card.version,
                                 allow_writes: source.allow_writes,
+                                model: None,
                             },
                         )
                         .await

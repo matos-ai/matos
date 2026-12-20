@@ -2,12 +2,15 @@
 //! creating a card for an agent, assigning one, or replying on its card.
 
 use matos_common::{CardId, CoreError, RunId};
-use matos_core::domain::{
-    agent_task::{ExtraRepositories, RepositoryTarget, StartAgentRun},
-    card::Column,
-    crew::CrewAgent,
-    execution::RepositoryRef,
-    run::{RunStatus, RunSubject},
+use matos_core::{
+    StartedAgentRun,
+    domain::{
+        agent_task::{ExtraRepositories, RepositoryTarget, StartAgentRun},
+        card::Column,
+        crew::CrewAgent,
+        execution::RepositoryRef,
+        run::{RunStatus, RunSubject},
+    },
 };
 use matos_github::GithubApps;
 use matos_handlers::{ApiError, AppState, Caller};
@@ -22,6 +25,7 @@ pub enum Handoff {
     Created {
         repository: Option<RepositoryRef>,
         extra_repositories: Vec<RepositoryRef>,
+        model: Option<String>,
     },
     Assigned,
     Replied,
@@ -39,14 +43,17 @@ pub struct AgentRunOutcome {
     pub skipped: Option<String>,
     /// French, for the person.
     pub message: Option<String>,
+    /// The model chosen for the run; null when it runs on the agent's.
+    pub model: Option<String>,
 }
 
 impl AgentRunOutcome {
-    fn started(run_id: RunId) -> Self {
+    fn started(started: StartedAgentRun) -> Self {
         Self {
-            run_id: Some(run_id),
+            run_id: Some(started.run_id),
             skipped: None,
             message: None,
+            model: started.model,
         }
     }
 
@@ -55,6 +62,7 @@ impl AgentRunOutcome {
             run_id: None,
             skipped: Some(code.to_owned()),
             message: Some(message.into()),
+            model: None,
         }
     }
 }
@@ -149,6 +157,10 @@ async fn try_hand_off(
     if !open {
         return Ok(None);
     }
+    let model = match &handoff {
+        Handoff::Created { model, .. } => model.clone(),
+        Handoff::Assigned | Handoff::Replied => None,
+    };
     let agent = state
         .usecase
         .get_crew_agent(subject.clone(), agent_id)
@@ -162,12 +174,13 @@ async fn try_hand_off(
                 StartAgentRun {
                     expected_version: card.version,
                     allow_writes: false,
+                    model,
                 },
             )
             .await
             .map_err(RunAgentError::from)
             {
-                Ok(started) => AgentRunOutcome::started(started.run_id),
+                Ok(started) => AgentRunOutcome::started(started),
                 Err(error) => outcome_of(card_id, error),
             },
         ));
@@ -202,6 +215,7 @@ async fn try_hand_off(
         Handoff::Created {
             repository,
             extra_repositories,
+            ..
         } => (repository, extra_repositories),
         _ => (None, Vec::new()),
     };
@@ -222,6 +236,7 @@ async fn try_hand_off(
     let command = StartAgentRun {
         expected_version: card.version,
         allow_writes: false,
+        model,
     };
     let started = match plan {
         Plan::Connectors => start_with_connectors(state, caller, card_id, command)
@@ -232,7 +247,7 @@ async fn try_hand_off(
         }
     };
     Ok(Some(match started {
-        Ok(started) => AgentRunOutcome::started(started.run_id),
+        Ok(started) => AgentRunOutcome::started(started),
         Err(error) => outcome_of(card_id, error),
     }))
 }

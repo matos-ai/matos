@@ -209,6 +209,7 @@ async fn world(allow_writes: bool) -> Option<World> {
             StartAgentRun {
                 expected_version: card.version,
                 allow_writes,
+                model: None,
             },
             RepositoryTarget::new("acme/web".parse().unwrap(), Some("main".into())).unwrap(),
         )

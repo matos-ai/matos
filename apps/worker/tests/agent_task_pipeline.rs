@@ -481,6 +481,7 @@ async fn world(options: Options, oauth: &OAuth) -> Option<World> {
             matos_core::domain::agent_task::StartAgentRun {
                 expected_version: card.version,
                 allow_writes: options.allow_writes,
+                model: None,
             },
         )
         .await;
@@ -1810,6 +1811,7 @@ async fn a_paused_agent_is_not_started() {
             matos_core::domain::agent_task::StartAgentRun {
                 expected_version: version,
                 allow_writes: false,
+                model: None,
             },
         )
         .await;

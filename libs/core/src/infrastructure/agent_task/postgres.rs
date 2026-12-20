@@ -23,14 +23,19 @@ impl AgentTaskRepository for PgAgentTaskRepository<'_> {
         let mut tx = self.tx.lock().await;
         sqlx::query!(
             r#"
-            INSERT INTO agent_tasks (run_id, organization_id, card_id, agent_id, allow_writes, created_by, created_at)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO agent_tasks (
+                run_id, organization_id, card_id, agent_id, allow_writes, provider, model,
+                created_by, created_at
+            )
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
             "#,
             task.run_id.0,
             task.organization_id.0,
             task.card_id.0,
             task.agent_id.0,
             task.allow_writes,
+            task.model.as_ref().map(|model| model.provider.as_str()),
+            task.model.as_ref().map(|model| model.model.as_str()),
             task.created_by,
             task.created_at,
         )
