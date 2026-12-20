@@ -148,6 +148,9 @@ spec:
   egress:
     {{- include "matos.egressDns" . | nindent 4 }}
     {{- include "matos.egressDependency" $np.external.iggy | nindent 4 }}
+    {{- if include "matos.analyticsObjectStore" . }}
+    {{- include "matos.s3EgressPeers" . | nindent 4 }}
+    {{- end }}
     {{- if .Values.config.otlpEndpoint }}
     {{- include "matos.egressDependency" $np.external.otlp | nindent 4 }}
     {{- end }}
@@ -217,6 +220,11 @@ spec:
         - podSelector:
             matchLabels:
               {{- include "matos.selectorLabels" (dict "root" $ "component" $component) | nindent 14 }}
+        {{- end }}
+        {{- if and .Values.exporter.enabled (include "matos.analyticsObjectStore" .) }}
+        - podSelector:
+            matchLabels:
+              {{- include "matos.selectorLabels" (dict "root" . "component" "exporter") | nindent 14 }}
         {{- end }}
         {{- if .Values.executor.enabled }}
         - podSelector:
