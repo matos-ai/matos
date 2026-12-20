@@ -11,6 +11,7 @@ use futures_util::{Stream, stream};
 use matos_common::{ConversationId, CoreError};
 use matos_core::domain::{
     authorization::Subject,
+    budget::{ReservationStatus, reservation::estimate},
     conversation::{
         CAPTAIN_AGENT, MessageStatus,
         service::TurnOutcome,
@@ -237,13 +238,74 @@ async fn run_turn<R, H, X>(
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
 {
+    let history_bytes: usize = turn.history.iter().map(|message| message.text.len()).sum();
+    let estimate = estimate(
+        &state
+            .prices
+            .price_of(turn.target.model.provider, &turn.target.model.model)
+            .pricing,
+        history_bytes,
+        turn.limits.max_output_tokens,
+    );
+    let mut reservation_id = None;
+    let held = match state
+        .usecase
+        .reserve_for_conversation(subject.organization_id, id, estimate)
+        .await
+    {
+        Ok(reservation) => {
+            reservation_id = Some(reservation.id);
+            match reservation.status {
+                ReservationStatus::Reserved => None,
+                _ => Some(Closing::BudgetSpent(
+                    "the monthly budget of the organization is spent".into(),
+                )),
+            }
+        }
+        Err(error) => {
+            tracing::warn!(%error, "the budget could not be read, the turn is refused");
+            Some(Closing::Failed(error))
+        }
+    };
+    let finished = if let Some(closing) = held {
+        Finished {
+            state: TurnState::default(),
+            status: MessageStatus::Failed,
+            closing,
+        }
+    } else {
+        run_worker(&state, &subject, id, &turn, &sender).await
+    };
+    let outcome = TurnOutcome {
+        content: finished.state.content(),
+        status: finished.status,
+        usage: finished.state.usage.clone(),
+        cost_micros: finished.state.cost_micros,
+        model: turn.target.model.clone(),
+        reservation_id,
+    };
+    close_turn(state, subject, id, leased_at, outcome, finished, sender).await
+}
+
+async fn run_worker<R, H, X>(
+    state: &ConversationsState<R, H, X>,
+    subject: &Subject,
+    id: ConversationId,
+    turn: &TurnRequest,
+    sender: &mpsc::Sender<Event>,
+) -> Finished
+where
+    R: CaptainRuntime + 'static,
+    H: CodeHost + 'static,
+    X: TokenExchanger + 'static,
+{
     let worker = tokio::spawn(execute(
         state.clone(),
         subject.clone(),
         turn.clone(),
         sender.clone(),
     ));
-    let finished = match worker.await {
+    match worker.await {
         Ok(finished) => finished,
         Err(join) => {
             tracing::error!(%join, conversation = %id, "the Captain's turn crashed");
@@ -253,14 +315,18 @@ async fn run_turn<R, H, X>(
                 closing: Closing::Failed(CoreError::Internal("the turn crashed".into())),
             }
         }
-    };
-    let outcome = TurnOutcome {
-        content: finished.state.content(),
-        status: finished.status,
-        usage: finished.state.usage.clone(),
-        cost_micros: finished.state.cost_micros,
-        model: turn.target.model.clone(),
-    };
+    }
+}
+
+async fn close_turn<R, H, X>(
+    state: ConversationsState<R, H, X>,
+    subject: Subject,
+    id: ConversationId,
+    leased_at: DateTime<Utc>,
+    outcome: TurnOutcome,
+    finished: Finished,
+    sender: mpsc::Sender<Event>,
+) {
     let stored = state
         .usecase
         .finish_conversation_turn(subject, id, leased_at, outcome)
@@ -305,30 +371,6 @@ where
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
 {
-    match state
-        .usecase
-        .spent_organization_budget(subject.organization_id)
-        .await
-    {
-        Ok(None) => {}
-        Ok(Some(_)) => {
-            return Finished {
-                state: TurnState::default(),
-                status: MessageStatus::Failed,
-                closing: Closing::BudgetSpent(
-                    "the monthly budget of the organization is spent".into(),
-                ),
-            };
-        }
-        Err(error) => {
-            tracing::warn!(%error, "the budget could not be read, the turn is refused");
-            return Finished {
-                state: TurnState::default(),
-                status: MessageStatus::Failed,
-                closing: Closing::Failed(error),
-            };
-        }
-    }
     let sink = ChannelSink(sender);
     let tools = ApiTools {
         usecase: state.usecase.clone(),

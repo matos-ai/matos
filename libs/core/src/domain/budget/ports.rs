@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{AgentId, CoreError, OrganizationId, RunId};
+use matos_common::{AgentId, ConversationId, CoreError, OrganizationId, RunId};
 use uuid::Uuid;
 
 use super::{Budget, BudgetOverride, BudgetReservation, BudgetSettings, Spend};
@@ -62,6 +62,13 @@ pub trait BudgetRepository: Send {
         estimate_micros: i64,
     ) -> impl Future<Output = Result<BudgetReservation, CoreError>> + Send;
 
+    fn reserve_for_conversation(
+        &mut self,
+        organization_id: OrganizationId,
+        conversation_id: ConversationId,
+        estimate_micros: i64,
+    ) -> impl Future<Output = Result<BudgetReservation, CoreError>> + Send;
+
     fn release(
         &mut self,
         id: Uuid,
@@ -83,7 +90,8 @@ pub trait BudgetRepository: Send {
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<u64, CoreError>> + Send;
 
-    /// Releases the reservations older than `before` whose run is over.
+    /// Releases the reservations older than `before` whose run is over, and
+    /// those of a conversation, whatever happened to its turn.
     fn release_stale(
         &mut self,
         before: DateTime<Utc>,

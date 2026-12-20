@@ -14,7 +14,7 @@ use matos_core::{
     domain::{
         agent::SecretToken,
         authorization::Subject,
-        budget::{BudgetSettings, Limit},
+        budget::{BudgetSettings, Limit, prices::PriceBook},
         conversation::{
             ProposedCard, ToolRecord,
             turn::{
@@ -46,6 +46,7 @@ const MEMBER_TOKEN: &str = "the-members-own-token-9f3a";
 enum Act {
     Event(TurnEvent),
     Usage(u64, u64),
+    Cost(i64),
     Wait,
     Fail(&'static str),
     Panic,
@@ -116,6 +117,7 @@ impl CaptainRuntime for FakeRuntime {
                     state.usage.input_tokens += input;
                     state.usage.output_tokens += output;
                 }
+                Act::Cost(micros) => state.cost_micros += micros,
                 Act::Wait => {
                     self.entered.notify_one();
                     self.gate.notified().await;
@@ -404,6 +406,7 @@ async fn serve_with_deadline(
         runtime.clone(),
         Arc::new(FakeHost),
         exchanger,
+        PriceBook::default(),
     )
     .with_deadline(deadline);
     let app: Router = router::<(), _, _, _>(state).layer(Extension(caller));
@@ -1236,6 +1239,158 @@ async fn a_turn_over_the_organization_budget_ends_with_budget_spent_without_call
     let answer = &stored["messages"][1];
     assert_eq!(answer["status"], "failed");
     assert_eq!(stored["messages"][0]["role"], "user");
+    let refused: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM budget_reservations WHERE conversation_id = $1::uuid AND status = 'refused'",
+    )
+    .bind(&id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(refused, 1);
+    let costs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM conversation_costs WHERE conversation_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(costs, 0);
+}
+
+async fn budget_of_cents(pool: &PgPool, organization: &Organization, cents: i64) {
+    usecase(pool)
+        .save_budgets(
+            Subject {
+                id: "admin-1".into(),
+                organization_id: organization.id,
+                actor: None,
+                is_admin: true,
+            },
+            BudgetSettings::new(Some(Limit::new(cents, None).unwrap()), vec![]).unwrap(),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_turn_under_the_budget_releases_its_reservation_and_records_its_cost() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    budget_of_cents(&pool, &organization, 100_000).await;
+    let runtime = FakeRuntime::scripted(
+        &pool,
+        vec![vec![
+            delta("Bonjour"),
+            Act::Usage(120, 30),
+            Act::Cost(4_500),
+        ]],
+    );
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    let events = events_of(&server.turn(&id, json!({})).await.text().await.unwrap());
+
+    assert_eq!(events.last().unwrap().0, "done");
+    let held: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM budget_reservations WHERE conversation_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(held, ["released"]);
+    let costs: Vec<(String, i64, i64, i64)> = sqlx::query_as(
+        "SELECT model, input_tokens, output_tokens, cost_micros FROM conversation_costs WHERE conversation_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(costs.len(), 1);
+    assert_eq!(costs[0].1, 120);
+    assert_eq!(costs[0].2, 30);
+    assert_eq!(costs[0].3, 4_500);
+    assert!(!costs[0].0.is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_that_called_no_model_records_no_cost_and_still_releases_its_reservation() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    budget_of_cents(&pool, &organization, 100_000).await;
+    let runtime = FakeRuntime::scripted(&pool, vec![vec![Act::Fail("provider down")]]);
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    server.turn(&id, json!({})).await.text().await.unwrap();
+
+    let held: Vec<String> = sqlx::query_scalar(
+        "SELECT status FROM budget_reservations WHERE conversation_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(held, ["released"]);
+    let costs: i64 = sqlx::query_scalar(
+        "SELECT count(*) FROM conversation_costs WHERE conversation_id = $1::uuid",
+    )
+    .bind(&id)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(costs, 0);
+}
+
+#[tokio::test]
+async fn the_turn_after_one_that_spent_the_rest_of_the_budget_is_refused() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    budget_of_cents(&pool, &organization, 1).await;
+    let runtime = FakeRuntime::scripted(
+        &pool,
+        vec![
+            vec![delta("Un"), Act::Usage(100, 10), Act::Cost(12_000)],
+            vec![delta("Deux")],
+        ],
+    );
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    let first = events_of(&server.turn(&id, json!({})).await.text().await.unwrap());
+    let second = events_of(
+        &server
+            .turn(&id, json!({ "message": "Encore" }))
+            .await
+            .text()
+            .await
+            .unwrap(),
+    );
+
+    assert_eq!(first.last().unwrap().0, "done");
+    assert_eq!(second.last().unwrap().1["code"], "budget_spent");
+    assert_eq!(server.runtime.requests().len(), 1);
 }
 
 #[tokio::test]

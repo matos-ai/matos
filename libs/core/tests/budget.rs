@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use chrono::Utc;
-use matos_common::{CoreError, OrganizationId, RunId, StepId, TranscriptId};
+use matos_common::{ConversationId, CoreError, OrganizationId, RunId, StepId, TranscriptId};
 use matos_core::{
     MatosUseCase,
     domain::{
@@ -168,6 +168,41 @@ impl World {
         .fetch_one(&self.pool)
         .await
         .unwrap()
+    }
+
+    async fn conversation(&self) -> Uuid {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO conversations (id, organization_id, owner_subject, title, input_tokens, output_tokens, cost_micros, created_at, updated_at) VALUES ($1, $2, 'user-1', 'Captain', 0, 0, 0, now(), now())",
+        )
+        .bind(id)
+        .bind(self.organization_id.0)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+        id
+    }
+
+    async fn conversation_cost(&self, conversation: Uuid, cost_micros: i64) {
+        sqlx::query(
+            "INSERT INTO conversation_costs (id, organization_id, conversation_id, owner_subject, model, input_tokens, output_tokens, cost_micros, created_at) VALUES ($1, $2, $3, 'user-1', 'm', 10, 5, $4, now())",
+        )
+        .bind(Uuid::now_v7())
+        .bind(self.organization_id.0)
+        .bind(conversation)
+        .bind(cost_micros)
+        .execute(&self.pool)
+        .await
+        .unwrap();
+    }
+
+    async fn spend_of(&self, agent: Option<Uuid>) -> i64 {
+        sqlx::query_scalar("SELECT budget_spend($1, $2, now())")
+            .bind(self.organization_id.0)
+            .bind(agent)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
     }
 
     async fn alert_levels(&self) -> Vec<i16> {
@@ -831,4 +866,73 @@ async fn without_a_budget_the_organization_budget_query_finds_nothing() {
         .await
         .unwrap();
     assert!(none.is_none());
+}
+
+#[tokio::test]
+async fn captain_costs_count_for_the_organization_budget_and_not_for_an_agent_budget() {
+    let Some(world) = setup().await else { return };
+    let conversation = world.conversation().await;
+    world.conversation_cost(conversation, 7_000).await;
+
+    assert_eq!(world.spend_of(None).await, 7_000);
+    assert_eq!(world.spend_of(Some(Uuid::now_v7())).await, 0);
+}
+
+#[tokio::test]
+async fn a_conversation_reservation_that_does_not_fit_is_refused_and_one_that_fits_is_held() {
+    let Some(world) = setup().await else { return };
+    world.limit(100, "admin-1").await;
+    let conversation = world.conversation().await;
+
+    let fits = world
+        .usecase
+        .reserve_for_conversation(
+            world.organization_id,
+            ConversationId(conversation),
+            DOLLAR / 2,
+        )
+        .await
+        .unwrap();
+    let over = world
+        .usecase
+        .reserve_for_conversation(world.organization_id, ConversationId(conversation), DOLLAR)
+        .await
+        .unwrap();
+
+    assert_eq!(fits.status, ReservationStatus::Reserved);
+    assert_eq!(over.status, ReservationStatus::Refused);
+}
+
+#[tokio::test]
+async fn the_sweep_releases_an_old_conversation_hold_and_keeps_a_recent_one() {
+    let Some(world) = setup().await else { return };
+    let conversation = world.conversation().await;
+    let old = world
+        .usecase
+        .reserve_for_conversation(world.organization_id, ConversationId(conversation), 1_000)
+        .await
+        .unwrap();
+    world
+        .usecase
+        .reserve_for_conversation(world.organization_id, ConversationId(conversation), 1_000)
+        .await
+        .unwrap();
+    let mut tx = world.pool.begin().await.unwrap();
+    sqlx::query("SET LOCAL session_replication_role = replica")
+        .execute(&mut *tx)
+        .await
+        .unwrap();
+    sqlx::query(
+        "UPDATE budget_reservations SET created_at = now() - interval '3 hours' WHERE id = $1",
+    )
+    .bind(old.id)
+    .execute(&mut *tx)
+    .await
+    .unwrap();
+    tx.commit().await.unwrap();
+
+    world.usecase.sweep_budgets(Utc::now()).await.unwrap();
+
+    assert_eq!(world.reservations("released").await, 1);
+    assert_eq!(world.reservations("reserved").await, 1);
 }

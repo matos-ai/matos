@@ -1,8 +1,10 @@
 use chrono::{DateTime, Utc};
 use matos_common::{ConversationId, CoreError};
+use uuid::Uuid;
 
 use super::{
-    Conversation, Message, MessageContent, MessageRole, MessageStatus, TURN_LEASE_SECS,
+    Conversation, ConversationCost, Message, MessageContent, MessageRole, MessageStatus,
+    TURN_LEASE_SECS,
     ports::{ConversationRepository, MessageRepository},
     title_of,
     turn::{ChatMessage, ChatRole, TurnError},
@@ -28,6 +30,7 @@ pub struct TurnOutcome {
     pub usage: Usage,
     pub cost_micros: i64,
     pub model: ModelRef,
+    pub reservation_id: Option<Uuid>,
 }
 
 #[derive(Debug, Clone)]
@@ -215,6 +218,24 @@ where
         if kept || outcome.status != MessageStatus::Complete {
             self.messages
                 .append(id, MessageRole::Assistant, &outcome.content, outcome.status)
+                .await?;
+        }
+        if outcome.usage.input_tokens > 0
+            || outcome.usage.output_tokens > 0
+            || outcome.cost_micros > 0
+        {
+            self.conversations
+                .record_cost(&ConversationCost {
+                    id: Uuid::now_v7(),
+                    organization_id: subject.organization_id,
+                    conversation_id: id,
+                    owner_subject: subject.id.clone(),
+                    model: outcome.model.model.clone(),
+                    input_tokens: i64::try_from(outcome.usage.input_tokens).unwrap_or(i64::MAX),
+                    output_tokens: i64::try_from(outcome.usage.output_tokens).unwrap_or(i64::MAX),
+                    cost_micros: outcome.cost_micros.max(0),
+                    created_at: Utc::now(),
+                })
                 .await?;
         }
         conversation.model = Some(outcome.model);
@@ -581,6 +602,10 @@ mod tests {
                 Box::pin(async { Ok(()) })
             });
         conversations
+            .expect_record_cost()
+            .times(1)
+            .returning(|_| Box::pin(async { Ok(()) }));
+        conversations
             .expect_end_turn()
             .times(1)
             .returning(|_, _| Box::pin(async { Ok(()) }));
@@ -607,6 +632,7 @@ mod tests {
                         provider: ProviderKind::Anthropic,
                         model: "m".into(),
                     },
+                    reservation_id: None,
                 },
             )
             .await

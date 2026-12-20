@@ -26,6 +26,19 @@ pub const MESSAGE_MAX_CHARS: usize = 20_000;
 pub const TURN_LEASE_SECS: i64 = 600;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConversationCost {
+    pub id: Uuid,
+    pub organization_id: OrganizationId,
+    pub conversation_id: ConversationId,
+    pub owner_subject: String,
+    pub model: String,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cost_micros: i64,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Conversation {
     pub id: ConversationId,
     pub organization_id: OrganizationId,

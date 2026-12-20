@@ -6,6 +6,7 @@ use super::MatosUseCase;
 use crate::{
     domain::{
         authorization::{AccessRequest, Action, ResourceKind, Subject, require},
+        budget::ports::BudgetRepository,
         conversation::{
             Conversation, Message,
             service::{ConversationService, StartedTurn, TurnOutcome, UpdateConversation},
@@ -127,7 +128,7 @@ impl MatosUseCase {
         }
     }
 
-    #[transactional(conversation, conversation_message, authz)]
+    #[transactional(conversation, conversation_message, budget, authz)]
     pub async fn finish_conversation_turn(
         &self,
         subject: Subject,
@@ -135,13 +136,21 @@ impl MatosUseCase {
         leased_at: DateTime<Utc>,
         outcome: TurnOutcome,
     ) -> Result<(), CoreError> {
+        let reservation_id = outcome.reservation_id;
+        let mut budget_repository = budget_repository;
         ConversationService::new(
             conversation_repository,
             conversation_message_repository,
             authz,
         )
         .finish_turn(subject, id, leased_at, outcome)
-        .await
+        .await?;
+        if let Some(reservation_id) = reservation_id {
+            budget_repository
+                .release(reservation_id, Utc::now())
+                .await?;
+        }
+        Ok(())
     }
 
     #[transactional(conversation, conversation_message, authz)]
