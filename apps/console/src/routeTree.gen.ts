@@ -23,6 +23,7 @@ import { Route as AppSourcesIndexRouteImport } from './routes/_app.sources.index
 import { Route as AppRoutinesIndexRouteImport } from './routes/_app.routines.index'
 import { Route as AppArtifactsIndexRouteImport } from './routes/_app.artifacts.index'
 import { Route as AppAgentsIndexRouteImport } from './routes/_app.agents.index'
+import { Route as AppTranscriptsNouveauRouteImport } from './routes/_app.transcripts.nouveau'
 import { Route as AppTasksNouvelleRouteImport } from './routes/_app.tasks.nouvelle'
 import { Route as AppTasksTaskIdRouteImport } from './routes/_app.tasks.$taskId'
 import { Route as AppSourcesNouvelleRouteImport } from './routes/_app.sources.nouvelle'
@@ -111,6 +112,11 @@ const AppArtifactsIndexRoute = AppArtifactsIndexRouteImport.update({
 const AppAgentsIndexRoute = AppAgentsIndexRouteImport.update({
   id: '/agents/',
   path: '/agents/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTranscriptsNouveauRoute = AppTranscriptsNouveauRouteImport.update({
+  id: '/transcripts/nouveau',
+  path: '/transcripts/nouveau',
   getParentRoute: () => AppRoute,
 } as any)
 const AppTasksNouvelleRoute = AppTasksNouvelleRouteImport.update({
@@ -247,6 +253,7 @@ export interface FileRoutesByFullPath {
   '/sources/nouvelle': typeof AppSourcesNouvelleRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/tasks/nouvelle': typeof AppTasksNouvelleRoute
+  '/transcripts/nouveau': typeof AppTranscriptsNouveauRoute
   '/agents/': typeof AppAgentsIndexRoute
   '/artifacts/': typeof AppArtifactsIndexRoute
   '/routines/': typeof AppRoutinesIndexRoute
@@ -282,6 +289,7 @@ export interface FileRoutesByTo {
   '/sources/nouvelle': typeof AppSourcesNouvelleRoute
   '/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/tasks/nouvelle': typeof AppTasksNouvelleRoute
+  '/transcripts/nouveau': typeof AppTranscriptsNouveauRoute
   '/agents': typeof AppAgentsIndexRoute
   '/artifacts': typeof AppArtifactsIndexRoute
   '/routines': typeof AppRoutinesIndexRoute
@@ -319,6 +327,7 @@ export interface FileRoutesById {
   '/_app/sources/nouvelle': typeof AppSourcesNouvelleRoute
   '/_app/tasks/$taskId': typeof AppTasksTaskIdRoute
   '/_app/tasks/nouvelle': typeof AppTasksNouvelleRoute
+  '/_app/transcripts/nouveau': typeof AppTranscriptsNouveauRoute
   '/_app/agents/': typeof AppAgentsIndexRoute
   '/_app/artifacts/': typeof AppArtifactsIndexRoute
   '/_app/routines/': typeof AppRoutinesIndexRoute
@@ -356,6 +365,7 @@ export interface FileRouteTypes {
     | '/sources/nouvelle'
     | '/tasks/$taskId'
     | '/tasks/nouvelle'
+    | '/transcripts/nouveau'
     | '/agents/'
     | '/artifacts/'
     | '/routines/'
@@ -391,6 +401,7 @@ export interface FileRouteTypes {
     | '/sources/nouvelle'
     | '/tasks/$taskId'
     | '/tasks/nouvelle'
+    | '/transcripts/nouveau'
     | '/agents'
     | '/artifacts'
     | '/routines'
@@ -427,6 +438,7 @@ export interface FileRouteTypes {
     | '/_app/sources/nouvelle'
     | '/_app/tasks/$taskId'
     | '/_app/tasks/nouvelle'
+    | '/_app/transcripts/nouveau'
     | '/_app/agents/'
     | '/_app/artifacts/'
     | '/_app/routines/'
@@ -545,6 +557,13 @@ declare module '@tanstack/react-router' {
       path: '/agents'
       fullPath: '/agents/'
       preLoaderRoute: typeof AppAgentsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/transcripts/nouveau': {
+      id: '/_app/transcripts/nouveau'
+      path: '/transcripts/nouveau'
+      fullPath: '/transcripts/nouveau'
+      preLoaderRoute: typeof AppTranscriptsNouveauRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/tasks/nouvelle': {
@@ -710,6 +729,7 @@ interface AppRouteChildren {
   AppSourcesNouvelleRoute: typeof AppSourcesNouvelleRoute
   AppTasksTaskIdRoute: typeof AppTasksTaskIdRoute
   AppTasksNouvelleRoute: typeof AppTasksNouvelleRoute
+  AppTranscriptsNouveauRoute: typeof AppTranscriptsNouveauRoute
   AppAgentsIndexRoute: typeof AppAgentsIndexRoute
   AppArtifactsIndexRoute: typeof AppArtifactsIndexRoute
   AppRoutinesIndexRoute: typeof AppRoutinesIndexRoute
@@ -744,6 +764,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppSourcesNouvelleRoute: AppSourcesNouvelleRoute,
   AppTasksTaskIdRoute: AppTasksTaskIdRoute,
   AppTasksNouvelleRoute: AppTasksNouvelleRoute,
+  AppTranscriptsNouveauRoute: AppTranscriptsNouveauRoute,
   AppAgentsIndexRoute: AppAgentsIndexRoute,
   AppArtifactsIndexRoute: AppArtifactsIndexRoute,
   AppRoutinesIndexRoute: AppRoutinesIndexRoute,

@@ -21,7 +21,7 @@ const STARTS: ReadonlyArray<Start> = [
 		gear: 'paper',
 		tilt: '-rotate-6',
 		line: 'left-[28%]',
-		link: { to: '/tasks/nouvelle' },
+		link: { to: '/transcripts/nouveau' },
 	},
 	{
 		title: 'Lancer un chantier',
