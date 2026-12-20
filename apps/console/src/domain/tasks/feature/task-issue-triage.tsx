@@ -48,7 +48,7 @@ function LaunchControl({ row, projectId, repository }: RowProps) {
 				<Link
 					to="/tasks/$taskId"
 					params={{ taskId: taskPathId(created) }}
-					className="text-primary"
+					className="text-primary-ink"
 				>
 					Ouvrir la tâche
 				</Link>

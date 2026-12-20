@@ -467,7 +467,7 @@ export function SeverityBadge({
 const INLINE =
 	/(\\[\\`*_{}[\]()#+\-.!|~<>])|(`[^`]+`)|(\*\*[^*]+\*\*|__[^_]+__)|(\*[^*\s][^*]*\*|_[^_\s][^_]*_)|(~~[^~]+~~)|(\[[^\]]+\]\([^)\s]+\))|(https?:\/\/[^\s<>()]*[^\s<>().,;:!?»"'])/
 
-const LINK_CLASS = 'text-primary underline-offset-2 hover:underline'
+const LINK_CLASS = 'text-primary-ink underline-offset-2 hover:underline'
 
 const INLINE_CODE: Readonly<Record<Variant, string>> = {
 	compact:

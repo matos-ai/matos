@@ -47,7 +47,7 @@ export function OverviewTab({ routine, agentName, projectName, now }: Props) {
 				key="agent"
 				to="/agents/$agentId/{-$tab}"
 				params={{ agentId: routine.agent_id }}
-				className="text-primary"
+				className="text-primary-ink"
 			>
 				{agentName ?? 'Agent inconnu'}
 			</Link>,

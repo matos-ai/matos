@@ -53,6 +53,7 @@ function AppLayout() {
 	useRealtime()
 	const [expanded, setExpanded] = usePersistedFlag(RAIL_STORAGE_KEY, true)
 	const canExpand = useMediaQuery('(min-width: 1024px)')
+	const mobile = !useMediaQuery('(min-width: 768px)')
 	const { pathname } = useLocation()
 	const navigate = useNavigate()
 	const { open, setOpen } = useCommandPalette()
@@ -161,7 +162,7 @@ function AppLayout() {
 			<TooltipProvider>
 				<div
 					className={cn(
-						'flex',
+						'flex flex-col md:flex-row',
 						fixedHeight ? 'relative h-dvh overflow-hidden' : 'min-h-dvh',
 					)}
 				>
@@ -169,6 +170,7 @@ function AppLayout() {
 						sections={NAV_SECTIONS}
 						expanded={expanded}
 						canExpand={canExpand}
+						mobile={mobile}
 						onExpandedChange={setExpanded}
 						onSearch={() => setOpen(true)}
 						onNewTask={newTask}

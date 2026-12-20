@@ -566,7 +566,7 @@ export function TaskPage({ pathId }: Props) {
 									<Link
 										to="/tasks/$taskId"
 										params={{ taskId: taskPathId(task.parentId) }}
-										className="text-primary"
+										className="text-primary-ink"
 									>
 										{parent?.shortId ?? task.parentId.slice(0, 8)}
 									</Link>

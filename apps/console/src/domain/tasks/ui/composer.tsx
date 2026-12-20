@@ -85,7 +85,7 @@ export function Composer({
 			}}
 			{...gestures}
 			className={cn(
-				'squircle rounded-[18px] border bg-card pt-3.5 pr-3.5 pb-3 pl-4 transition-colors focus-within:border-input',
+				'squircle rounded-[18px] border bg-card w-full min-w-0 pt-3.5 pr-3 pb-3 pl-3.5 transition sm:pr-3.5 sm:pl-4-colors focus-within:border-input',
 				className,
 			)}
 		>
@@ -111,7 +111,7 @@ export function Composer({
 						{model}
 					</span>
 				) : null}
-				<span className="ml-auto flex items-center gap-2">
+				<span className="ml-auto flex flex-wrap items-center justify-end gap-2">
 					{actions}
 					<button
 						type="submit"

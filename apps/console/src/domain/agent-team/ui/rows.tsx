@@ -54,7 +54,7 @@ export function Tag({ children }: { children: ReactNode }) {
 
 export function Live() {
 	return (
-		<span className="inline-flex items-center gap-[5px] text-[11px] text-primary before:size-1.5 before:animate-pulse before:rounded-full before:bg-primary">
+		<span className="inline-flex items-center gap-[5px] text-[11px] text-primary-ink before:size-1.5 before:animate-pulse before:rounded-full before:bg-primary">
 			en cours
 		</span>
 	)

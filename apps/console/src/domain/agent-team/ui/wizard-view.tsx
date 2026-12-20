@@ -182,7 +182,7 @@ function RepositoryPicker({
 			{state.kind === 'not_connected' ? (
 				<span className="font-normal">
 					GitHub n'est pas connecté à l'organisation.{' '}
-					<Link to="/settings/integrations/github" className="text-primary">
+					<Link to="/settings/integrations/github" className="text-primary-ink">
 						Connecter GitHub
 					</Link>
 				</span>
@@ -460,7 +460,7 @@ export function WizardView({
 							</>
 						)}
 						<p className="m-0 mt-2 text-xs text-muted-foreground">
-							<Link to="/providers" className="text-primary underline">
+							<Link to="/providers" className="text-primary-ink underline">
 								Gérer mes fournisseurs
 							</Link>
 						</p>

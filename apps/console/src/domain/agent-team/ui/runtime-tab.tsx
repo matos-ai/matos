@@ -159,7 +159,7 @@ export function RuntimeTab({
 					fournisseur change l'adaptateur qui exécute l'agent. La clé utilisée
 					est votre clé personnelle du fournisseur, sinon celle de
 					l'organisation.{' '}
-					<Link to="/providers" className="text-primary underline">
+					<Link to="/providers" className="text-primary-ink underline">
 						Gérer mes fournisseurs
 					</Link>
 				</p>
