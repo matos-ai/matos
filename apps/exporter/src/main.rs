@@ -1,4 +1,5 @@
 mod batcher;
+mod metrics;
 
 use std::time::{Duration, Instant};
 
@@ -10,7 +11,10 @@ use matos_bus_iggy::{IggyArgs, IggyEventBus, Offsets};
 use matos_events::Topic;
 use tokio::{net::TcpListener, sync::watch};
 
-use crate::batcher::Batcher;
+use crate::{
+    batcher::Batcher,
+    metrics::{ExporterMetrics, RunTracker},
+};
 
 const CONSUMER_GROUP: &str = "analytics-exporter";
 const POLL_BATCH: u32 = 200;
@@ -56,6 +60,7 @@ async fn main() -> anyhow::Result<()> {
         .context("connecting to iggy")?;
     let mut batcher = Batcher::new(args.flush_events, Duration::from_secs(args.flush_secs));
     let mut unflushed = Offsets::default();
+    let mut runs = RunTracker::default();
 
     let (stop, mut stopped) = watch::channel(false);
     tokio::spawn(async move {
@@ -97,7 +102,12 @@ async fn main() -> anyhow::Result<()> {
                 let idle = polled.envelopes.is_empty();
                 for envelope in &polled.envelopes {
                     match EventRecord::from_envelope(envelope) {
-                        Ok(Some(record)) => batcher.push(record, now),
+                        Ok(Some(record)) => {
+                            if let Some(measurement) = runs.observe(&record) {
+                                ExporterMetrics::run_finished(&measurement);
+                            }
+                            batcher.push(record, now);
+                        }
                         Ok(None) => {}
                         Err(error) => {
                             tracing::warn!(%error, event_id = %envelope.id, kind = %envelope.kind, "skipping malformed event");
@@ -170,6 +180,7 @@ async fn flush(batcher: &mut Batcher, writer: &ParquetEventWriter) -> bool {
                 files = files.len(),
                 "flushed to parquet"
             );
+            ExporterMetrics::events_written(records.len());
             for file in &files {
                 tracing::debug!(file = %file.display(), "parquet file written");
             }

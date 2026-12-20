@@ -215,5 +215,6 @@ pub fn router<C: Credentials>(proxy: Proxy<C>) -> Router {
         .route("/crates-index/{*path}", get(registry::crates_index::<C>))
         .route("/crates/{*path}", get(registry::crates::<C>))
         .route("/npm/{*path}", get(registry::npm::<C>))
+        .layer(axum::middleware::from_fn(matos_telemetry::http_metrics))
         .with_state(Arc::new(proxy))
 }

@@ -183,6 +183,7 @@ pub fn router<
                 .make_span_with(redacted_span)
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
+        .layer(axum::middleware::from_fn(matos_telemetry::http_metrics))
         .with_state(state))
 }
 

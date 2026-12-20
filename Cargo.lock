@@ -5195,6 +5195,7 @@ dependencies = [
  "matos-telemetry",
  "mockall",
  "object_store 0.14.2",
+ "opentelemetry",
  "reqwest 0.12.28",
  "serde",
  "serde_json",
@@ -5257,6 +5258,7 @@ dependencies = [
  "matos-bus-iggy",
  "matos-events",
  "matos-telemetry",
+ "opentelemetry",
  "serde_json",
  "tokio",
  "tracing",
@@ -6461,6 +6463,8 @@ dependencies = [
  "percent-encoding",
  "rand 0.9.5",
  "thiserror 2.0.21",
+ "tokio",
+ "tokio-stream",
 ]
 
 [[package]]
