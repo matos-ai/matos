@@ -1,9 +1,13 @@
 use axum::{Extension, Json, extract::State, http::StatusCode};
-use matos_common::{AgentId, CardId, ClientId, ProjectId};
-use matos_core::domain::{
-    attachment::AttachmentId,
-    card::{attributes::Priority, service::CreateTask},
-    execution::RepositoryRef,
+use matos_common::{CardId, ClientId, ProjectId};
+use matos_core::{
+    RouteCard,
+    domain::{
+        attachment::AttachmentId,
+        card::{Card, attributes::Priority, service::CreateTask},
+        execution::RepositoryRef,
+        routing::ports::TaskRouter,
+    },
 };
 use matos_handlers::{ApiError, AppState, Caller};
 use serde::{Deserialize, Serialize};
@@ -15,6 +19,7 @@ use crate::{
     execute_card::CodeHostHandle,
     list_cards::CardsPath,
     response::{CardResponse, PriorityDto},
+    routing::{AgentAssignee, RoutingResponse, TaskRouting},
     run_agent::checked_model,
 };
 
@@ -26,9 +31,12 @@ pub struct CreateCardRequest {
     pub client_id: Option<ClientId>,
     /// Normal when absent.
     pub priority: Option<PriorityDto>,
-    /// An active agent of the team registry; the Généraliste when absent
-    /// and `model` is given.
-    pub assignee_agent_id: Option<AgentId>,
+    /// An active agent of the team registry, or `auto`: the Routeur picks
+    /// one of the specialized agents the caller could pick by hand (the
+    /// Généraliste when it cannot). The Généraliste when absent and `model`
+    /// is given.
+    #[schema(value_type = Option<String>, example = "auto")]
+    pub assignee_agent_id: Option<AgentAssignee>,
     /// Makes the card a subtask; the nesting stops at three levels.
     pub parent_id: Option<CardId>,
     /// `owner/name`, one of the agent's repositories: where it works when it
@@ -57,6 +65,15 @@ pub struct CreatedCardResponse {
     pub card: CardResponse,
     /// With an agent: whether it started on the card.
     pub agent_run: Option<AgentRunOutcome>,
+    /// With `assignee_agent_id: "auto"`: the agent chosen and why.
+    pub routing: Option<RoutingResponse>,
+}
+
+fn task_of(card: &Card) -> &str {
+    match card.description.trim() {
+        "" => card.title.as_str(),
+        description => description,
+    }
 }
 
 #[utoipa::path(
@@ -66,18 +83,19 @@ pub struct CreatedCardResponse {
     tag = super::TAG,
     request_body = CreateCardRequest,
     responses(
-        (status = 201, description = "The new card, in the todo column; with an agent, the agent starts on it, writes off (each write asks for an approval), and `agent_run` says whether it did", body = CreatedCardResponse),
+        (status = 201, description = "The new card, in the todo column; with an agent, the agent starts on it, writes off (each write asks for an approval), and `agent_run` says whether it did; with `auto`, `routing` names the agent chosen and why", body = CreatedCardResponse),
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Only a human may create a card by hand", body = matos_handlers::errors::ApiErrorResponse),
         (status = 422, description = "model_not_available (no harness with a connected provider serves `model`), an invalid title or description, an unknown or archived client, project or agent, a parent that is not in the organization, or a nesting over three levels", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
-pub async fn handler(
+pub async fn handler<R: TaskRouter + 'static>(
     _: CardsPath,
     State(state): State<AppState>,
     Extension(caller): Extension<Caller>,
     Extension(CodeHostHandle(github)): Extension<CodeHostHandle>,
+    Extension(routing): Extension<TaskRouting<R>>,
     Json(request): Json<CreateCardRequest>,
 ) -> Result<(StatusCode, Json<CreatedCardResponse>), ApiError> {
     let repository = request
@@ -91,7 +109,10 @@ pub async fn handler(
         .map(|extra| extra.parse())
         .collect::<Result<Vec<RepositoryRef>, _>>()?;
     let model = checked_model(&state, &caller, request.model).await?;
+    let auto = request.assignee_agent_id == Some(AgentAssignee::Auto);
     let assignee_agent = match (request.assignee_agent_id, &model) {
+        (Some(AgentAssignee::Agent(agent)), _) => Some(agent),
+        (Some(AgentAssignee::Auto), _) | (None, None) => None,
         (None, Some(_)) => Some(
             state
                 .usecase
@@ -99,7 +120,6 @@ pub async fn handler(
                 .await?
                 .id,
         ),
-        (assignee, _) => assignee,
     };
     let card = state
         .usecase
@@ -128,6 +148,29 @@ pub async fn handler(
             },
         )
         .await?;
+    let (card, routed) = if auto {
+        let routed = state
+            .usecase
+            .route_card(
+                caller.subject(),
+                RouteCard {
+                    card_id: card.id,
+                    expected_version: card.version,
+                    task: task_of(&card).to_owned(),
+                    repositories: repository
+                        .iter()
+                        .chain(&extra_repositories)
+                        .cloned()
+                        .collect(),
+                },
+                routing.router.as_ref(),
+                &routing.prices,
+            )
+            .await?;
+        (routed.card, Some(routed.routing))
+    } else {
+        (card, None)
+    };
     let attachments = state
         .usecase
         .card_attachments(caller.subject(), card.id)
@@ -154,6 +197,7 @@ pub async fn handler(
         Json(CreatedCardResponse {
             card: CardResponse::from(card).with_attachments(&attachments),
             agent_run,
+            routing: routed.as_ref().map(RoutingResponse::from),
         }),
     ))
 }

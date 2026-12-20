@@ -249,9 +249,15 @@ async fn fixture_as(github: Github, actor: Option<&str>) -> Option<Fixture> {
         organization: organization.clone(),
         token: SecretToken::new("user-token"),
     };
-    let app = matos_handlers_cards::router(github)
-        .layer(Extension(caller))
-        .with_state(state);
+    let app = matos_handlers_cards::router(
+        github,
+        matos_handlers_cards::routing::TaskRouting::new(
+            matos_core::domain::routing::ports::MockTaskRouter::new(),
+            matos_core::domain::budget::prices::PriceBook::new(Vec::new()),
+        ),
+    )
+    .layer(Extension(caller))
+    .with_state(state);
     Some(Fixture {
         github_calls,
         pool,

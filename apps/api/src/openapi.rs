@@ -197,6 +197,7 @@ use utoipa::{
         cards::patch_card::handler,
         cards::comment_card::handler,
         cards::interrupt_card::handler,
+        cards::change_agent::handler,
         cards::execute_card::handler,
         cards::intervene_card::handler,
         cards::run_agent::handler,
@@ -1178,6 +1179,35 @@ mod tests {
         assert!(
             spec["components"]["schemas"]["RunAgentResponse"]["properties"]["run_id"].is_object()
         );
+    }
+
+    #[test]
+    fn card_creation_takes_auto_and_returns_the_routing() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let schemas = &spec["components"]["schemas"];
+        let assignee = &schemas["CreateCardRequest"]["properties"]["assignee_agent_id"];
+        assert_eq!(assignee["example"], "auto");
+        for schema in ["CreatedCardResponse", "CardDetailResponse"] {
+            assert!(
+                schemas[schema].to_string().contains("\"routing\""),
+                "{schema}"
+            );
+        }
+        for field in [
+            "agent_id",
+            "reason",
+            "fallback",
+            "router_model",
+            "changed_to_agent_id",
+        ] {
+            assert!(
+                schemas["RoutingResponse"]["properties"][field].is_object(),
+                "{field}"
+            );
+        }
+        let change = &spec["paths"]["/api/v1/cards/{card_id}/routing/change"]["post"];
+        assert_eq!(change["operationId"], "changeCardAgent");
+        assert!(schemas["ModelAssignmentsDto"]["properties"]["router"].is_object());
     }
 
     #[test]
