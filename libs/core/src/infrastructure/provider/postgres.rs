@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, ProviderKeyId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, RunId};
 use matos_macros::repository;
 use uuid::Uuid;
 
@@ -497,6 +497,29 @@ impl ProviderKeyRepository for PgProviderKeyRepository<'_, '_> {
             return Err(CoreError::NotFound);
         }
         Ok(())
+    }
+
+    async fn record_executor_key(
+        &mut self,
+        organization_id: OrganizationId,
+        run_id: RunId,
+        key: ProviderKeyId,
+    ) -> Result<(), CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            UPDATE run_steps SET provider_key_id = $3
+            WHERE organization_id = $1 AND run_id = $2 AND kind = 'execute'
+              AND provider_key_id IS DISTINCT FROM $3
+            "#,
+            organization_id.0,
+            run_id.0,
+            key.0,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|_| ())
+        .map_err(map_sqlx_error)
     }
 }
 

@@ -16,3 +16,7 @@ GRANT SELECT ON task_grants, provider_credentials, user_provider_credentials, pr
 
 GRANT INSERT, UPDATE ON budget_reservations TO matos_egress_proxy;
 GRANT SELECT (id, status) ON budget_reservations TO matos_egress_proxy;
+
+GRANT UPDATE (cooldown_until) ON provider_credentials, user_provider_credentials TO matos_egress_proxy;
+GRANT SELECT (organization_id, run_id, kind, provider_key_id), UPDATE (provider_key_id)
+    ON run_steps TO matos_egress_proxy;

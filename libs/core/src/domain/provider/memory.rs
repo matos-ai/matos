@@ -4,7 +4,7 @@ use std::{
 };
 
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, ProviderKeyId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, RunId};
 
 use super::{KeyScope, ProviderKey, ProviderKind, RoutingStrategy, ports::ProviderKeyRepository};
 
@@ -12,6 +12,7 @@ use super::{KeyScope, ProviderKey, ProviderKind, RoutingStrategy, ports::Provide
 pub struct MemoryKeys {
     pub keys: Arc<Mutex<Vec<ProviderKey>>>,
     pub strategies: Arc<Mutex<HashMap<(KeyScope, ProviderKind), RoutingStrategy>>>,
+    pub executor_keys: Arc<Mutex<HashMap<RunId, ProviderKeyId>>>,
 }
 
 fn poisoned<T>(_: PoisonError<T>) -> CoreError {
@@ -120,6 +121,19 @@ impl ProviderKeyRepository for MemoryKeys {
             .find(|key| key.id == id)
             .ok_or(CoreError::NotFound)?;
         key.last_used_at = Some(at);
+        Ok(())
+    }
+
+    async fn record_executor_key(
+        &mut self,
+        _: OrganizationId,
+        run_id: RunId,
+        key: ProviderKeyId,
+    ) -> Result<(), CoreError> {
+        self.executor_keys
+            .lock()
+            .map_err(poisoned)?
+            .insert(run_id, key);
         Ok(())
     }
 }

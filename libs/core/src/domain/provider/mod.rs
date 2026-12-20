@@ -4,6 +4,8 @@ pub(crate) mod memory;
 pub mod ports;
 pub mod service;
 
+use std::collections::HashMap;
+
 use chrono::{DateTime, Utc};
 use matos_common::{CoreError, OrganizationId, ProviderKeyId, UnavailableReason};
 use serde::{Deserialize, Serialize};
@@ -63,7 +65,13 @@ pub struct ModelAssignments {
     /// Always an Anthropic model; runs queued before it existed take the default.
     #[serde(default)]
     pub executor: ExecutorModel,
+    /// Models to try, in order, when every key of a role's provider is paused
+    /// or failing. Chat roles only.
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    pub fallbacks: HashMap<AgentRole, Vec<ModelRef>>,
 }
+
+pub const MAX_FALLBACKS: usize = 3;
 
 /// Priority of a key, from 0 (tried first) to 100.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -102,13 +110,24 @@ pub enum RoutingStrategy {
     #[default]
     Priority,
     RoundRobin,
+    MostRemaining,
+    Sticky,
 }
 
 impl RoutingStrategy {
+    pub const ALL: [RoutingStrategy; 4] = [
+        Self::Priority,
+        Self::RoundRobin,
+        Self::MostRemaining,
+        Self::Sticky,
+    ];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Priority => "priority",
             Self::RoundRobin => "round_robin",
+            Self::MostRemaining => "most_remaining",
+            Self::Sticky => "sticky",
         }
     }
 }
@@ -117,7 +136,7 @@ impl TryFrom<&str> for RoutingStrategy {
     type Error = CoreError;
 
     fn try_from(value: &str) -> Result<Self, Self::Error> {
-        [Self::Priority, Self::RoundRobin]
+        Self::ALL
             .into_iter()
             .find(|strategy| strategy.as_str() == value)
             .ok_or_else(|| CoreError::Invalid(format!("unknown routing strategy {value}")))
@@ -230,13 +249,27 @@ fn ordered(
         .iter()
         .filter(|key| key.enabled && key.cooldown_until.is_none_or(|until| until <= now))
         .collect();
-    ready.sort_by_key(|key| {
-        let recency = match strategy {
-            RoutingStrategy::Priority => None,
-            RoutingStrategy::RoundRobin => key.last_used_at,
-        };
-        (key.priority, recency, key.id.0)
-    });
+    match strategy {
+        RoutingStrategy::Priority => ready.sort_by_key(|key| (key.priority, key.id.0)),
+        RoutingStrategy::RoundRobin => {
+            ready.sort_by_key(|key| (key.priority, key.last_used_at, key.id.0));
+        }
+        RoutingStrategy::MostRemaining => {
+            ready.sort_by_key(|key| (key.last_used_at, key.priority, key.id.0));
+        }
+        RoutingStrategy::Sticky => {
+            ready.sort_by_key(|key| (key.priority, key.id.0));
+            let last = ready
+                .iter()
+                .enumerate()
+                .filter(|(_, key)| key.last_used_at.is_some())
+                .max_by_key(|(_, key)| key.last_used_at)
+                .map(|(index, _)| index);
+            if let Some(index) = last {
+                ready[..=index].rotate_right(1);
+            }
+        }
+    }
     ready
 }
 
@@ -267,6 +300,20 @@ pub fn candidates(
         .cloned()
         .map(ProviderAccess::from)
         .collect()
+}
+
+/// Whether the keys exist and every enabled one is paused at `now`.
+pub fn all_paused(
+    member: &[ProviderKey],
+    organization: &[ProviderKey],
+    now: DateTime<Utc>,
+) -> bool {
+    let mut enabled = member.iter().chain(organization).filter(|key| key.enabled);
+    let mut any = false;
+    enabled.all(|key| {
+        any = true;
+        key.cooldown_until.is_some_and(|until| until > now)
+    }) && any
 }
 
 impl ProviderKind {
@@ -348,6 +395,40 @@ impl ModelAssignments {
             .ok_or_else(|| CoreError::Invalid(format!("no model is assigned to {}", role.as_str())))
     }
 
+    pub fn fallbacks_for(&self, role: AgentRole) -> &[ModelRef] {
+        self.fallbacks.get(&role).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn check_fallbacks(&self) -> Result<(), CoreError> {
+        for (role, chain) in &self.fallbacks {
+            if matches!(
+                role,
+                AgentRole::Embeddings | AgentRole::Transcriber | AgentRole::Reader
+            ) {
+                return Err(CoreError::Invalid(format!(
+                    "the {} role has no fallback models",
+                    role.as_str()
+                )));
+            }
+            if chain.len() > MAX_FALLBACKS {
+                return Err(CoreError::Invalid(format!(
+                    "at most {MAX_FALLBACKS} fallback models per role"
+                )));
+            }
+            let primary = self.for_role(*role);
+            for (index, model) in chain.iter().enumerate() {
+                if primary == Some(model) || chain[..index].contains(model) {
+                    return Err(CoreError::Invalid(format!(
+                        "{} is already in the chain of the {} role",
+                        model.model,
+                        role.as_str()
+                    )));
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn check_transcriber(&self) -> Result<(), CoreError> {
         match &self.transcriber {
             Some(chosen) if chosen.provider == ProviderKind::Anthropic => Err(CoreError::Invalid(
@@ -386,6 +467,7 @@ impl ModelAssignments {
             integrator: None,
             router: None,
             executor: ExecutorModel::default(),
+            fallbacks: HashMap::new(),
         }
     }
 }
@@ -518,13 +600,13 @@ mod tests {
 
     #[test]
     fn strategies_round_trip_through_text() {
-        for strategy in [RoutingStrategy::Priority, RoutingStrategy::RoundRobin] {
+        for strategy in RoutingStrategy::ALL {
             assert_eq!(
                 RoutingStrategy::try_from(strategy.as_str()).unwrap(),
                 strategy
             );
         }
-        assert!(RoutingStrategy::try_from("sticky").is_err());
+        assert!(RoutingStrategy::try_from("random").is_err());
     }
 
     #[test]
@@ -564,6 +646,66 @@ mod tests {
             now,
         );
         assert_eq!(secrets(&list), ["never", "old", "recent", "lower"]);
+    }
+
+    #[test]
+    fn most_remaining_puts_the_least_recently_used_first_whatever_its_priority() {
+        let now = Utc::now();
+        let mut busy = org_key("busy", 0);
+        busy.last_used_at = Some(now - chrono::Duration::seconds(5));
+        let mut idle = org_key("idle", 3);
+        idle.last_used_at = Some(now - chrono::Duration::seconds(900));
+        let never = org_key("never", 9);
+        let mut paused = org_key("paused", 0);
+        paused.cooldown_until = Some(now + chrono::Duration::seconds(30));
+        let list = candidates(
+            Vec::new(),
+            RoutingStrategy::Priority,
+            vec![busy, idle, paused, never],
+            RoutingStrategy::MostRemaining,
+            now,
+        );
+        assert_eq!(secrets(&list), ["never", "idle", "busy"]);
+    }
+
+    #[test]
+    fn sticky_keeps_the_last_used_key_first_until_it_is_paused() {
+        let now = Utc::now();
+        let first = org_key("first", 0);
+        let mut current = org_key("current", 2);
+        current.last_used_at = Some(now - chrono::Duration::seconds(10));
+        let mut older = org_key("older", 1);
+        older.last_used_at = Some(now - chrono::Duration::seconds(600));
+        let keys = vec![first, current.clone(), older];
+        let sticky = |keys: Vec<ProviderKey>| {
+            candidates(
+                Vec::new(),
+                RoutingStrategy::Priority,
+                keys,
+                RoutingStrategy::Sticky,
+                now,
+            )
+        };
+        assert_eq!(
+            secrets(&sticky(keys.clone())),
+            ["current", "first", "older"]
+        );
+        let mut failed = current;
+        failed.cooldown_until = Some(now + chrono::Duration::seconds(60));
+        let keys = vec![keys[0].clone(), failed, keys[2].clone()];
+        assert_eq!(secrets(&sticky(keys)), ["older", "first"]);
+    }
+
+    #[test]
+    fn sticky_without_any_use_follows_the_priority() {
+        let list = candidates(
+            Vec::new(),
+            RoutingStrategy::Priority,
+            vec![org_key("b", 1), org_key("a", 0)],
+            RoutingStrategy::Sticky,
+            Utc::now(),
+        );
+        assert_eq!(secrets(&list), ["a", "b"]);
     }
 
     #[test]
@@ -688,6 +830,54 @@ mod tests {
             model: "mistral-ocr-latest".into(),
         });
         assignments
+    }
+
+    #[test]
+    fn a_fallback_chain_is_for_chat_roles_without_repeats_and_bounded() {
+        let other = |name: &str| ModelRef {
+            provider: ProviderKind::Mistral,
+            model: name.into(),
+        };
+        let mut assignments = ModelAssignments::defaults("chat", "embed");
+        assert_eq!(assignments.fallbacks_for(AgentRole::Writer), []);
+        assignments
+            .fallbacks
+            .insert(AgentRole::Writer, vec![other("a"), other("b")]);
+        assignments.check_fallbacks().unwrap();
+        assert_eq!(assignments.fallbacks_for(AgentRole::Writer).len(), 2);
+
+        let mut repeated = assignments.clone();
+        repeated
+            .fallbacks
+            .insert(AgentRole::Writer, vec![other("a"), other("a")]);
+        assert!(repeated.check_fallbacks().is_err());
+
+        let mut primary = assignments.clone();
+        primary
+            .fallbacks
+            .insert(AgentRole::Writer, vec![assignments.writer.clone()]);
+        assert!(primary.check_fallbacks().is_err());
+
+        let mut long = assignments.clone();
+        long.fallbacks.insert(
+            AgentRole::Judge,
+            (0..=MAX_FALLBACKS).map(|n| other(&n.to_string())).collect(),
+        );
+        assert!(long.check_fallbacks().is_err());
+
+        let mut embeddings = assignments;
+        embeddings
+            .fallbacks
+            .insert(AgentRole::Embeddings, vec![other("a")]);
+        assert!(embeddings.check_fallbacks().is_err());
+    }
+
+    #[test]
+    fn assignments_without_fallbacks_stay_as_they_were_stored() {
+        let stored = serde_json::to_value(ModelAssignments::defaults("chat", "embed")).unwrap();
+        assert!(stored.get("fallbacks").is_none());
+        let loaded: ModelAssignments = serde_json::from_value(stored).unwrap();
+        assert!(loaded.fallbacks.is_empty());
     }
 
     #[test]

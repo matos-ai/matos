@@ -281,6 +281,45 @@ impl MatosUseCase {
         Ok(target)
     }
 
+    /// The models to try for a role, in order: the role's own, then its
+    /// fallbacks. A model whose keys are all paused goes last, one with no
+    /// key at all is left out. Only the primary's own error surfaces, when
+    /// nothing at all can be tried.
+    pub async fn target_chain(
+        &self,
+        organization_id: OrganizationId,
+        primary: &ModelRef,
+        fallbacks: &[ModelRef],
+    ) -> Result<Vec<ModelTarget>, CoreError> {
+        let mut ready = Vec::new();
+        let mut paused = Vec::new();
+        let mut primary_error = None;
+        for (index, model) in std::iter::once(primary).chain(fallbacks).enumerate() {
+            let (accesses, all_paused) = self
+                .ordered_keys_state(organization_id, None, model.provider)
+                .await?;
+            let mut accesses = accesses.into_iter();
+            match target_of(model, accesses.next()) {
+                Ok(mut target) => {
+                    target.fallbacks = accesses.collect();
+                    if all_paused {
+                        paused.push(target);
+                    } else {
+                        ready.push(target);
+                    }
+                }
+                Err(error) if index == 0 => primary_error = Some(error),
+                Err(_) => {}
+            }
+        }
+        ready.extend(paused);
+        if ready.is_empty() {
+            return Err(primary_error
+                .unwrap_or_else(|| CoreError::Internal("no model can serve the role".into())));
+        }
+        Ok(ready)
+    }
+
     pub async fn embedding_target_for(
         &self,
         organization_id: OrganizationId,
@@ -427,6 +466,7 @@ pub(super) struct Failover<'a, T> {
     organization_id: OrganizationId,
     trail: &'a KeyTrail,
     hold: Option<Hold>,
+    alternates: &'a [ModelTarget],
     refused: std::sync::Mutex<Vec<(ProviderKeyId, UnavailableReason, Option<Duration>)>>,
     marked: std::sync::Mutex<Vec<ProviderKeyId>>,
 }
@@ -444,6 +484,7 @@ impl<'a, T> Failover<'a, T> {
             organization_id,
             trail,
             hold: None,
+            alternates: &[],
             refused: Default::default(),
             marked: Default::default(),
         }
@@ -451,6 +492,11 @@ impl<'a, T> Failover<'a, T> {
 
     pub(super) fn holding(mut self, hold: Hold) -> Self {
         self.hold = Some(hold);
+        self
+    }
+
+    pub(super) fn falling_back_to(mut self, alternates: &'a [ModelTarget]) -> Self {
+        self.alternates = alternates;
         self
     }
 
@@ -486,7 +532,17 @@ impl<'a, T> Failover<'a, T> {
         Fut: Future<Output = Result<V, CoreError>>,
     {
         let reservation = self.reserve(size).await?;
-        let outcome = self.attempt_keys(target, call).await;
+        let mut outcome = self.attempt_keys(target, &call).await;
+        for alternate in self.alternates {
+            if !matches!(outcome, Err(CoreError::Unavailable { .. })) {
+                break;
+            }
+            tracing::warn!(
+                model = %alternate.model.model,
+                "every key of the model failed, trying its fallback"
+            );
+            outcome = self.attempt_keys(alternate, &call).await;
+        }
         if outcome.is_err()
             && let Some(id) = reservation
             && let Err(error) = self.usecase.release_reservation(id).await
@@ -496,7 +552,7 @@ impl<'a, T> Failover<'a, T> {
         outcome
     }
 
-    async fn attempt_keys<V, F, Fut>(&self, target: &ModelTarget, call: F) -> Result<V, CoreError>
+    async fn attempt_keys<V, F, Fut>(&self, target: &ModelTarget, call: &F) -> Result<V, CoreError>
     where
         F: Fn(ModelTarget) -> Fut,
         Fut: Future<Output = Result<V, CoreError>>,
@@ -880,13 +936,32 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .await
     }
 
+    async fn chain(
+        &self,
+        context: &RunContext,
+        role: AgentRole,
+    ) -> Result<Vec<ModelTarget>, CoreError> {
+        let assignments = context
+            .run
+            .models
+            .as_ref()
+            .unwrap_or(&self.config.default_models);
+        self.usecase
+            .target_chain(
+                context.run.organization_id,
+                assignments.require_role(role)?,
+                assignments.fallbacks_for(role),
+            )
+            .await
+    }
+
     async fn dedup_targets(
         &self,
         context: &RunContext,
-    ) -> Result<(ModelTarget, ModelTarget), CoreError> {
+    ) -> Result<(ModelTarget, Vec<ModelTarget>), CoreError> {
         Ok((
             self.target(context, AgentRole::Embeddings).await?,
-            self.target(context, AgentRole::Judge).await?,
+            self.chain(context, AgentRole::Judge).await?,
         ))
     }
 
@@ -972,11 +1047,11 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .await?;
         let started = Instant::now();
         let trail = KeyTrail::default();
-        let prepared = match self.target(context, AgentRole::Extractor).await {
-            Ok(target) => self
+        let prepared = match self.chain(context, AgentRole::Extractor).await {
+            Ok(chain) => self
                 .detectable(context)
                 .await
-                .map(|catalog| (target, catalog)),
+                .map(|catalog| (chain, catalog)),
             Err(error) => Err(error),
         };
         let shown = prepared
@@ -985,7 +1060,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .and_then(|(_, catalog)| catalog.as_ref())
             .map(Catalog::shown);
         let extracted = match prepared {
-            Ok((target, catalog)) => {
+            Ok((chain, catalog)) => {
                 let prompt = context
                     .transcript
                     .metadata
@@ -998,7 +1073,8 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                         &trail,
                     )
                     .holding(self.hold(context, seq))
-                    .extract(&target, &prompt)
+                    .falling_back_to(&chain[1..])
+                    .extract(&chain[0], &prompt)
                     .await
                 })
                 .await
@@ -1180,7 +1256,8 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                     let organization_id = context.run.organization_id;
                     let runtime =
                         Failover::new(&self.usecase, &self.runtime, organization_id, &trail)
-                            .holding(self.hold(context, seq));
+                            .holding(self.hold(context, seq))
+                            .falling_back_to(&judge[1..]);
                     let embedder =
                         Failover::new(&self.usecase, &self.embedder, organization_id, &trail)
                             .holding(self.hold(context, seq));
@@ -1193,7 +1270,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                             embedder: &embedder,
                             vectors: &self.vectors,
                             embedding: &embedding,
-                            judge: &judge,
+                            judge: &judge[0],
                             organization_id: context.run.organization_id,
                             threshold: self.config.dedup_threshold,
                             gray_floor: self.config.dedup_gray_floor,
@@ -1248,9 +1325,9 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .await?;
         let started = Instant::now();
         let trail = KeyTrail::default();
-        let result = match self.target(context, AgentRole::Writer).await {
-            Ok(target) => {
-                self.write_attempts(context, seq, &target, &actions, &duplicates, &trail)
+        let result = match self.chain(context, AgentRole::Writer).await {
+            Ok(chain) => {
+                self.write_attempts(context, seq, &chain, &actions, &duplicates, &trail)
                     .await
             }
             Err(error) => Err(error),
@@ -1271,7 +1348,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         &self,
         context: &RunContext,
         seq: i32,
-        target: &ModelTarget,
+        chain: &[ModelTarget],
         actions: &[LocatedAction],
         duplicates: &[DuplicateAction],
         trail: &KeyTrail,
@@ -1304,8 +1381,9 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
                     trail,
                 )
                 .holding(self.hold(context, seq))
+                .falling_back_to(&chain[1..])
                 .write(
-                    target,
+                    &chain[0],
                     WriteRequest {
                         run_id: context.run.id,
                         transcript_id: context.transcript.id,

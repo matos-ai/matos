@@ -143,9 +143,32 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
         "DELETE FROM github_personal_tokens",
         "UPDATE github_personal_tokens SET active = FALSE",
         "SELECT count(*) FROM runs",
+        "UPDATE provider_credentials SET enabled = FALSE",
+        "UPDATE user_provider_credentials SET enabled = FALSE",
+        "UPDATE run_steps SET cost_micros = 0",
+        "SELECT cost_micros FROM run_steps",
     ] {
         assert!(
             sqlx::query(statement).execute(&pool).await.is_err(),
+            "{statement}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn spec_116_the_proxy_role_pauses_keys_and_records_the_executor_key_only() {
+    let Some(url) = database_url() else {
+        eprintln!("skipped: DATABASE_URL is unset");
+        return;
+    };
+    let proxy = as_proxy(&url).await;
+    for statement in [
+        "UPDATE provider_credentials SET cooldown_until = now() WHERE id = gen_random_uuid()",
+        "UPDATE user_provider_credentials SET cooldown_until = now() WHERE id = gen_random_uuid()",
+        "UPDATE run_steps SET provider_key_id = gen_random_uuid() WHERE organization_id = gen_random_uuid() AND run_id = gen_random_uuid() AND kind = 'execute'",
+    ] {
+        assert!(
+            sqlx::query(statement).execute(&proxy).await.is_ok(),
             "{statement}"
         );
     }

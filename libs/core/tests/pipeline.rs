@@ -28,7 +28,8 @@ use matos_core::{
         delegation::{DelegatedToken, ports::TokenExchanger},
         project::{Project, service::CreateProject},
         provider::{
-            KeyPriority, ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
+            AgentRole, KeyPriority, ModelAssignments, ModelRef, ModelTarget, ProviderAccess,
+            ProviderKind,
             keys::{AddKey, KeyOwner},
             service::PutProvider,
         },
@@ -1106,6 +1107,7 @@ fn claude_for_the_agents() -> ModelAssignments {
         integrator: None,
         router: None,
         executor: Default::default(),
+        fallbacks: Default::default(),
     }
 }
 
@@ -1860,6 +1862,124 @@ async fn a_bad_request_does_not_move_to_the_next_key() {
     assert_eq!(status(&pool, run_id).await, "failed");
     assert_eq!(*runtime.attempts.lock().unwrap(), [FIRST_KEY]);
     assert_eq!(step_keys(&pool, run_id, "extract").await, (None, None));
+}
+
+const OPENAI_KEY: &str = "sk-openai-fallback-0003";
+const FALLBACK_MODEL: &str = "gpt-5-mini";
+
+async fn fallback_run(
+    pause_first: bool,
+) -> Option<(
+    PgPool,
+    FakeRuntime,
+    Uuid,
+    (ProviderKeyId, ProviderKeyId),
+    Vec<String>,
+)> {
+    let (pool, usecase, organization_id) = setup().await?;
+    let usecase = usecase.with_secrets_cipher(SecretCipher::new(&[7u8; 32]).unwrap());
+    let first = add_key(&usecase, organization_id, FIRST_KEY, 0).await;
+    let fallback = usecase
+        .add_provider_key(AddKey {
+            subject: Subject {
+                id: "admin".into(),
+                organization_id,
+                actor: None,
+                is_admin: true,
+            },
+            owner: KeyOwner::Organization,
+            kind: ProviderKind::OpenAi,
+            label: "openai".into(),
+            secret: SecretToken::new(OPENAI_KEY),
+            base_url: None,
+            priority: KeyPriority::try_from(0).unwrap(),
+        })
+        .await
+        .unwrap()
+        .id;
+    if pause_first {
+        usecase
+            .cool_down_key(
+                organization_id,
+                first,
+                Utc::now() + chrono::Duration::minutes(10),
+            )
+            .await
+            .unwrap();
+    }
+    let submitted = submit(&usecase, organization_id).await;
+    let chain = vec![model(ProviderKind::OpenAi, FALLBACK_MODEL)];
+    let mut assignments = claude_for_the_agents();
+    for role in [AgentRole::Extractor, AgentRole::Judge, AgentRole::Writer] {
+        assignments.fallbacks.insert(role, chain.clone());
+    }
+    freeze_models(&pool, submitted.run_id.0, &assignments).await;
+    let runtime = FakeRuntime {
+        echo_model: true,
+        ..FakeRuntime::judging(false)
+    }
+    .refusing(FIRST_KEY, UnavailableReason::Overloaded, usize::MAX);
+    MeetingPipeline::new(
+        usecase.clone(),
+        runtime.clone(),
+        FakeExchanger,
+        FakeEmbedder::default(),
+        FakeVectors::knowing(CardId::new(), 0.5),
+        PipelineConfig {
+            max_attempts: 1,
+            ..config()
+        },
+    )
+    .with_retry_delay(Duration::from_millis(1))
+    .execute(submitted.run_id, None)
+    .await
+    .unwrap();
+    let models =
+        sqlx::query_scalar("SELECT model FROM run_steps WHERE run_id = $1 AND kind = 'extract'")
+            .bind(submitted.run_id.0)
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    Some((pool, runtime, submitted.run_id.0, (first, fallback), models))
+}
+
+#[tokio::test]
+async fn spec_116_4_when_every_key_of_a_provider_fails_the_next_model_of_the_role_serves() {
+    let Some((pool, runtime, run_id, (first, fallback), models)) = fallback_run(false).await else {
+        return;
+    };
+
+    assert_eq!(status(&pool, run_id).await, "succeeded");
+    assert_eq!(
+        runtime.attempts.lock().unwrap()[..2],
+        [FIRST_KEY, OPENAI_KEY]
+    );
+    assert_eq!(models, [FALLBACK_MODEL]);
+    let (used, skipped) = step_keys(&pool, run_id, "extract").await;
+    assert_eq!(used, Some(fallback.0));
+    assert_eq!(
+        skipped,
+        Some(serde_json::json!([{ "key_id": first.0, "reason": "overloaded" }]))
+    );
+}
+
+#[tokio::test]
+async fn spec_116_4_a_model_whose_keys_are_all_paused_is_not_called_while_a_fallback_can_serve() {
+    let Some((pool, runtime, run_id, (_, fallback), models)) = fallback_run(true).await else {
+        return;
+    };
+
+    assert_eq!(status(&pool, run_id).await, "succeeded");
+    assert!(
+        runtime
+            .attempts
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|secret| secret == OPENAI_KEY)
+    );
+    assert_eq!(models, [FALLBACK_MODEL]);
+    assert_eq!(step_keys(&pool, run_id, "write").await.0, Some(fallback.0));
 }
 
 async fn paused_status(pool: &PgPool, run_id: Uuid) -> (String, Option<String>) {

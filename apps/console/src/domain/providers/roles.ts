@@ -2,7 +2,7 @@ import type { Schemas } from '#/api/api.client'
 import type { ProviderKind } from '#/domain/providers/model'
 
 export type Assignments = Schemas.ModelAssignmentsDto
-export type RoleKey = keyof Assignments
+export type RoleKey = Exclude<keyof Assignments, 'fallbacks'>
 type Capability = 'chat' | 'embeddings' | 'transcription' | 'ocr'
 
 export interface RoleSpec {
@@ -86,6 +86,69 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 
 export type RoleDraft = Readonly<Record<RoleKey, string>>
 
+export const FALLBACK_ROLES = [
+	'captain',
+	'extractor',
+	'writer',
+	'judge',
+	'integrator',
+] as const satisfies ReadonlyArray<RoleKey>
+
+export type FallbackRole = (typeof FALLBACK_ROLES)[number]
+export type FallbackDraft = Readonly<
+	Partial<Record<FallbackRole, ReadonlyArray<string>>>
+>
+
+export function isFallbackRole(key: RoleKey): key is FallbackRole {
+	return (FALLBACK_ROLES as ReadonlyArray<string>).includes(key)
+}
+
+export function fallbackDraftOf(
+	assignments: Assignments | null | undefined,
+): FallbackDraft {
+	const draft: Partial<Record<FallbackRole, ReadonlyArray<string>>> = {}
+	for (const role of FALLBACK_ROLES) {
+		const chain = assignments?.fallbacks?.[role]
+		if (chain?.length) draft[role] = chain.map(encodeRef)
+	}
+	return draft
+}
+
+export function firstFallback(draft: FallbackDraft, role: FallbackRole) {
+	return draft[role]?.[0] ?? ''
+}
+
+/** Remplace le premier repli du rôle, sans toucher à la suite de la chaîne ; vide : le retire. */
+export function withFirstFallback(
+	draft: FallbackDraft,
+	role: FallbackRole,
+	value: string,
+): FallbackDraft {
+	const tail = (draft[role] ?? []).slice(1)
+	const chain = value ? [value, ...tail] : tail
+	return { ...draft, [role]: chain }
+}
+
+export function sameFallbacks(a: FallbackDraft, b: FallbackDraft): boolean {
+	return FALLBACK_ROLES.every(
+		(role) => (a[role] ?? []).join(',') === (b[role] ?? []).join(','),
+	)
+}
+
+export function fallbacksOf(
+	draft: FallbackDraft,
+): Record<string, Schemas.ModelRefDto[]> {
+	const chains: Record<string, Schemas.ModelRefDto[]> = {}
+	for (const role of FALLBACK_ROLES) {
+		const chain = (draft[role] ?? []).flatMap((value) => {
+			const ref = decodeRef(value)
+			return ref ? [ref] : []
+		})
+		if (chain.length) chains[role] = chain
+	}
+	return chains
+}
+
 const SEPARATOR = '|'
 
 export function encodeRef(ref: Schemas.ModelRefDto): string {
@@ -120,7 +183,10 @@ export function missingRoles(draft: RoleDraft): RoleSpec[] {
 	)
 }
 
-export function assignmentsOf(draft: RoleDraft): Assignments | null {
+export function assignmentsOf(
+	draft: RoleDraft,
+	fallbacks?: FallbackDraft,
+): Assignments | null {
 	const ref = (key: RoleKey) => decodeRef(draft[key])
 	const extractor = ref('extractor')
 	const judge = ref('judge')
@@ -138,6 +204,7 @@ export function assignmentsOf(draft: RoleDraft): Assignments | null {
 		reader: ref('reader'),
 		transcriber: ref('transcriber'),
 		...(draft.executor ? { executor: draft.executor } : {}),
+		...(fallbacks ? { fallbacks: fallbacksOf(fallbacks) } : {}),
 	}
 }
 
