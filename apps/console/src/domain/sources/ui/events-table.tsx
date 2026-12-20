@@ -45,7 +45,7 @@ export function EventsTable({ events }: Props) {
 									<Link
 										to="/tasks/$taskId"
 										params={{ taskId: taskPathId(event.card_id) }}
-										className="font-mono text-[12px] text-primary"
+										className="font-mono text-[12px] text-link"
 									>
 										{shortTaskId(event.card_id)}
 									</Link>
