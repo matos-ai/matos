@@ -26,7 +26,7 @@ export function PageHeader({
 					{meta}
 				</div>
 				{description ? (
-					<p className="m-0 mt-2 text-[13px] text-muted-foreground">
+					<p className="m-0 mt-2 text-[15px] text-muted-foreground">
 						{description}
 					</p>
 				) : null}

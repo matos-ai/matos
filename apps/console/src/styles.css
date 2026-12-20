@@ -52,6 +52,7 @@
   --signal-success-soft: color-mix(in srgb, #1f9a50 12%, #ffffff);
   --signal-danger: #c8414a;
   --signal-danger-soft: color-mix(in srgb, #c8414a 11%, #ffffff);
+  --signal-danger-ink: #b3261e;
   --signal-attention: #d49a2a;
   --signal-attention-ink: #8a6008;
   --signal-attention-foreground: #16181d;
@@ -126,6 +127,7 @@
   --signal-success-soft: color-mix(in srgb, #3fb76a 16%, #1c1c1a);
   --signal-danger: #e8737a;
   --signal-danger-soft: color-mix(in srgb, #dc5860 18%, #1c1c1a);
+  --signal-danger-ink: #f0959a;
   --signal-attention: #d49a2a;
   --signal-attention-ink: #e3b04b;
   --signal-attention-foreground: #16181d;
@@ -190,6 +192,7 @@
   --color-signal-success-soft: var(--signal-success-soft);
   --color-signal-danger: var(--signal-danger);
   --color-signal-danger-soft: var(--signal-danger-soft);
+  --color-signal-danger-ink: var(--signal-danger-ink);
   --color-signal-attention: var(--signal-attention);
   --color-signal-attention-ink: var(--signal-attention-ink);
   --color-signal-attention-foreground: var(--signal-attention-foreground);

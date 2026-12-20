@@ -5,6 +5,7 @@ import type { Schemas } from '#/api/api.client'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
 import { SectionTitle } from '#/components/layout/section-title'
+import { TabNav } from '#/components/layout/tab-nav'
 import { hueOf } from '#/domain/agent-team/agent-identity'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { formatCost, formatTokens } from '#/domain/dashboard/format'
@@ -53,7 +54,6 @@ import {
 import { DailyChart } from '#/domain/metrics/ui/daily-chart'
 import { type Indicator, Indicators } from '#/domain/metrics/ui/indicators'
 import { MetricsFilters } from '#/domain/metrics/ui/metrics-filters'
-import { MetricsTabs } from '#/domain/metrics/ui/metrics-tabs'
 import { RangePicker } from '#/domain/metrics/ui/range-picker'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
 
@@ -394,7 +394,9 @@ export function MetricsPage({ tab }: Props) {
 				}
 			/>
 			<div className="flex flex-wrap items-center justify-between gap-3">
-				<MetricsTabs
+				<TabNav
+					variant="segmented"
+					className="mb-0"
 					label="Vues des métriques"
 					tabs={METRICS_TABS.map((item) => ({
 						label: item.label,

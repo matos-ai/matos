@@ -4,7 +4,7 @@ import { cn } from '#/lib/utils'
 
 const PILL_TONES: Record<SevTone, string> = {
 	ok: 'bg-signal-success-soft text-signal-success',
-	crit: 'bg-signal-danger-soft text-[color-mix(in_srgb,var(--signal-danger)_75%,var(--foreground))]',
+	crit: 'bg-signal-danger-soft text-signal-danger-ink',
 	warn: 'bg-signal-attention-soft text-signal-attention-ink',
 	info: 'bg-signal-neutral-soft text-foreground',
 	vio: 'bg-violet/12 text-violet',

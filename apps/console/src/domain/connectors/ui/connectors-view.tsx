@@ -1,4 +1,3 @@
-import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import type { Schemas } from '#/api/api.client'
 import { InlineAlert } from '#/components/layout/inline-alert'
@@ -6,6 +5,7 @@ import { Notice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
 import { SectionTitle } from '#/components/layout/section-title'
+import { TabNav } from '#/components/layout/tab-nav'
 import { Button } from '#/components/ui/button'
 import { CONNECTOR_TABS, type ConnectorTab } from '#/domain/connectors/tabs'
 import {
@@ -66,24 +66,19 @@ export function ConnectorsView({
 				</InlineAlert>
 			) : null}
 			<Notice message={notice} className="mb-3" />
-			<nav
-				aria-label="Connecteurs"
-				className="mb-6 flex w-fit gap-0.5 rounded-[9px] bg-secondary p-0.5"
-			>
-				{CONNECTOR_TABS.map((t) => (
-					<Link
-						key={t.slug}
-						to="/connectors/{-$tab}"
-						params={{ tab: t.slug }}
-						aria-current={t.slug === tab ? 'page' : undefined}
-						className="squircle inline-flex min-h-[30px] items-center rounded-[7px] px-3 text-[13px] font-medium text-muted-foreground transition-colors duration-150 hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-raised"
-					>
-						{counts[t.slug] === undefined
+			<TabNav
+				variant="segmented"
+				className="mb-6"
+				label="Connecteurs"
+				tabs={CONNECTOR_TABS.map((t) => ({
+					label:
+						counts[t.slug] === undefined
 							? t.label
-							: `${t.label} · ${counts[t.slug]}`}
-					</Link>
-				))}
-			</nav>
+							: `${t.label} · ${counts[t.slug]}`,
+					current: t.slug === tab,
+					link: { to: '/connectors/{-$tab}', params: { tab: t.slug } },
+				}))}
+			/>
 			{error ? (
 				<div className="grid gap-2">
 					<InlineAlert tone="danger">

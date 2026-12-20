@@ -22,7 +22,7 @@ const OUTCOME: Record<SourceEventStatus, { label: string; tone: string }> = {
 	},
 	failed: {
 		label: 'En échec',
-		tone: 'bg-signal-danger/5 text-signal-danger',
+		tone: 'bg-signal-danger-soft text-signal-danger-ink',
 	},
 }
 

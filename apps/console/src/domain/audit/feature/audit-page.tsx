@@ -3,6 +3,7 @@ import type { Schemas } from '#/api/api.client'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
+import { TabNav } from '#/components/layout/tab-nav'
 import { Button } from '#/components/ui/button'
 import { FormSelect } from '#/components/ui/form-select'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
@@ -20,9 +21,8 @@ import {
 	describeOverrideError,
 	RUN_STATUSES,
 } from '#/domain/audit/model'
-import type { AuditTab } from '#/domain/audit/tabs'
+import { AUDIT_TABS, type AuditTab } from '#/domain/audit/tabs'
 import { ActivityList } from '#/domain/audit/ui/activity-list'
-import { AuditTabs } from '#/domain/audit/ui/audit-tabs'
 import { BudgetsList } from '#/domain/audit/ui/budgets-list'
 import { CostsPanel } from '#/domain/audit/ui/costs-panel'
 import { RunsTable } from '#/domain/audit/ui/runs-table'
@@ -238,9 +238,15 @@ export function AuditPage({ tab }: Props) {
 				title="Audit"
 				description="Chaque écriture d'un agent, la décision de la politique, le jeton utilisé et le coût."
 			/>
-			<div className="mb-6">
-				<AuditTabs />
-			</div>
+			<TabNav
+				variant="segmented"
+				className="mb-6"
+				label="Sections de l'audit"
+				tabs={AUDIT_TABS.map((item) => ({
+					label: item.label,
+					link: { to: '/audit/{-$tab}', params: { tab: item.slug } },
+				}))}
+			/>
 			<AuditTabContent tab={tab} />
 		</Page>
 	)
