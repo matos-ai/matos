@@ -171,6 +171,8 @@ pub(super) struct Quality {
 pub(super) struct PushedBranch {
     pub(super) repository: Option<String>,
     pub(super) sha: String,
+    pub(super) files: Vec<String>,
+    pub(super) more: u64,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -584,10 +586,19 @@ impl StreamReader {
                 });
                 self.dirty = true;
             }
-            TaskLine::Matos(marker @ TaskMarker::Pushed { sha, repository }) => {
+            TaskLine::Matos(
+                marker @ TaskMarker::Pushed {
+                    sha,
+                    repository,
+                    files,
+                    more,
+                },
+            ) => {
                 self.pushed.push(PushedBranch {
                     repository: repository.clone(),
                     sha: sha.clone(),
+                    files: files.clone(),
+                    more: *more,
                 });
                 self.digest.marker = Some(marker.clone());
                 self.dirty = true;
@@ -816,6 +827,9 @@ mod tests {
             Some(TaskMarker::Pushed {
                 sha: "3f9c2a7d1e5b48a6c0d7e9f1a2b3c4d5e6f70812".into(),
                 repository: None,
+
+                files: vec![],
+                more: 0,
             })
         );
     }
@@ -878,6 +892,9 @@ mod tests {
             Some(TaskMarker::Pushed {
                 sha: "3f9c2a7d1e5b48a6c0d7e9f1a2b3c4d5e6f70812".into(),
                 repository: None,
+
+                files: vec![],
+                more: 0,
             })
         );
         assert_eq!(digest.cached_usage().fresh_input, 6_500);
@@ -914,6 +931,9 @@ mod tests {
             Some(TaskMarker::Pushed {
                 sha: "3f9c2a7d1e5b48a6c0d7e9f1a2b3c4d5e6f70812".into(),
                 repository: None,
+
+                files: vec![],
+                more: 0,
             })
         );
         assert_eq!(digest.cached_usage().fresh_input, 800);
@@ -952,6 +972,9 @@ mod tests {
             Some(TaskMarker::Pushed {
                 sha: "3f9c2a7d1e5b48a6c0d7e9f1a2b3c4d5e6f70812".into(),
                 repository: None,
+
+                files: vec![],
+                more: 0,
             })
         );
         assert_eq!(digest.cached_usage().fresh_input, 1_200);
@@ -1563,6 +1586,9 @@ mod tests {
         reader.accept(&TaskLine::Matos(TaskMarker::Pushed {
             sha: "abc".into(),
             repository: None,
+
+            files: vec![],
+            more: 0,
         }));
         assert_eq!(reader.contribution().as_deref(), Some("feat: x (***)"));
         assert_eq!(reader.plan(), None);
@@ -1571,6 +1597,9 @@ mod tests {
             Some(&TaskMarker::Pushed {
                 sha: "abc".into(),
                 repository: None,
+
+                files: vec![],
+                more: 0,
             })
         );
     }
@@ -1606,6 +1635,9 @@ mod tests {
         reader.accept(&TaskLine::Matos(TaskMarker::Pushed {
             sha: "abc".into(),
             repository: None,
+
+            files: vec![],
+            more: 0,
         }));
         assert_eq!(
             reader.quality("acme/api", true),
@@ -1620,6 +1652,9 @@ mod tests {
             Some(&TaskMarker::Pushed {
                 sha: "abc".into(),
                 repository: None,
+
+                files: vec![],
+                more: 0,
             })
         );
         reader.accept(&TaskLine::Matos(TaskMarker::GuardBlocked {
@@ -1659,26 +1694,49 @@ mod tests {
     }
 
     #[test]
+    fn the_pushed_files_travel_with_their_branch() {
+        let mut reader = StreamReader::new(Harness::ClaudeCode, Redactor::new(""));
+        reader.accept(&TaskLine::Matos(TaskMarker::Pushed {
+            sha: "aaa".into(),
+            repository: None,
+            files: vec!["a.rs".into()],
+            more: 4,
+        }));
+        assert_eq!(reader.pushed()[0].files, ["a.rs"]);
+        assert_eq!(reader.pushed()[0].more, 4);
+    }
+
+    #[test]
     fn every_pushed_marker_is_kept_in_order_and_the_last_one_stays_the_marker() {
         let mut reader = StreamReader::new(Harness::ClaudeCode, Redactor::new(""));
         reader.accept(&TaskLine::Matos(TaskMarker::Pushed {
             sha: "aaa".into(),
             repository: None,
+
+            files: vec![],
+            more: 0,
         }));
         reader.accept(&TaskLine::Matos(TaskMarker::Pushed {
             sha: "bbb".into(),
             repository: Some("acme/sdk".into()),
+
+            files: vec![],
+            more: 0,
         }));
         assert_eq!(
             reader.pushed(),
             [
                 PushedBranch {
                     repository: None,
-                    sha: "aaa".into()
+                    sha: "aaa".into(),
+                    files: vec![],
+                    more: 0,
                 },
                 PushedBranch {
                     repository: Some("acme/sdk".into()),
-                    sha: "bbb".into()
+                    sha: "bbb".into(),
+                    files: vec![],
+                    more: 0,
                 }
             ]
         );

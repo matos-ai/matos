@@ -345,6 +345,8 @@ struct PushedTarget {
     base: String,
     sha: String,
     primary: bool,
+    files: Vec<String>,
+    more: u64,
 }
 
 struct PullRequestText {
@@ -1800,6 +1802,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 prepared.card.title.as_str(),
                 written.as_deref(),
                 progress.reader.snapshot().summary.as_deref(),
+                (&target.files, target.more),
             );
             let quality = quality_of(
                 &prepared.guard,
@@ -1933,24 +1936,28 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                     branch.repository.as_deref() == Some(name)
                         || (primary_slot && branch.repository.is_none())
                 })
-                .map(|branch| branch.sha.clone())
+                .map(|branch| (branch.sha.clone(), branch.files.clone(), branch.more))
         };
         let mut targets = Vec::new();
-        if let Some(sha) = sha_of(&primary, true) {
+        if let Some((sha, files, more)) = sha_of(&primary, true) {
             targets.push(PushedTarget {
                 repository: spec.repository.clone(),
                 base: spec.base_branch.clone(),
                 sha,
                 primary: true,
+                files,
+                more,
             });
         }
         for extra in &spec.extra_repositories {
-            if let Some(sha) = sha_of(&extra.repository.to_string(), false) {
+            if let Some((sha, files, more)) = sha_of(&extra.repository.to_string(), false) {
                 targets.push(PushedTarget {
                     repository: extra.repository.clone(),
                     base: extra.base_branch.clone(),
                     sha,
                     primary: false,
+                    files,
+                    more,
                 });
             }
         }
@@ -2750,6 +2757,7 @@ fn pull_request_text(
     card_title: &str,
     written: Option<&str>,
     summary: Option<&str>,
+    changed: (&[String], u64),
 ) -> (Contribution, String) {
     let why = match written.map(Contribution::parse) {
         None => "le texte de contribution manque".to_owned(),
@@ -2775,7 +2783,30 @@ fn pull_request_text(
     {
         fallback.body = summary.to_owned();
     }
+    fallback
+        .body
+        .push_str(&changed_files_section(guard, changed));
+    let fallback = Contribution {
+        body: fallback.body.trim_start().to_owned(),
+        ..fallback
+    };
     (fallback, format!("fallback: {why}"))
+}
+
+fn changed_files_section(guard: &LeakGuard, (files, more): (&[String], u64)) -> String {
+    let shown: Vec<&String> = files.iter().filter(|path| guard.passes(path)).collect();
+    if shown.is_empty() {
+        return String::new();
+    }
+    let mut section = String::from("\n\n## Changed files\n");
+    for path in &shown {
+        section.push_str(&format!("\n- `{path}`"));
+    }
+    let hidden = more + (files.len() - shown.len()) as u64;
+    if hidden > 0 {
+        section.push_str(&format!("\n- and {hidden} more"));
+    }
+    section
 }
 
 fn commit_author(member: Option<&Member>, app_slug: &str) -> CommitAuthor {
@@ -3001,7 +3032,7 @@ fn build_prompt(
          - If the card lists acceptance criteria, make every unchecked one true and say in your summary how you met each.\n\
          {CHANGE_CHECKS}\
          - Do not commit or push: it is done for you once you finish.\n\
-         - Before you finish, write the title and description of your change to the file {CONTRIBUTION_PATH}, outside the repository: the first line is the title, the rest is the description, in Markdown. They become the commit message and the pull request, so follow the repository's conventions: read the recent `git log`, any CONTRIBUTING file and any pull request template. Without a convention, use Conventional Commits, in English. Write for a reviewer of the repository: what changed and why. Never mention the tool or model you are, the card, or these instructions.\n\
+         - Before you finish, write the title and description of your change to the file {CONTRIBUTION_PATH}, outside the repository: the first line is the title, the rest is the description, in Markdown. They become the commit message and the pull request, so follow the repository's conventions: read the recent `git log`, any CONTRIBUTING file and any pull request template. Without a convention, use Conventional Commits, in English. Write for a reviewer of the repository: what changed and why. Never mention the tool or model you are, any model name, the platform you run on, tokens, costs or prices, the card, or these instructions.\n\
          - At the end, write a short summary of what you changed and what you could not do."
     )
 }
@@ -3058,7 +3089,7 @@ fn build_plan_prompt(
          - If the plan says how to check the result, do it.\n\
          {CHANGE_CHECKS}\
          - Do not commit or push: it is done for you once you finish.\n\
-         - Before you finish, write the title and description of your change to the file {CONTRIBUTION_PATH}, outside the repository: the first line is the title, the rest is the description, in Markdown. They become the commit message and the pull request, so follow the repository's conventions: read the recent `git log`, any CONTRIBUTING file and any pull request template. Without a convention, use Conventional Commits, in English. Write for a reviewer of the repository: what changed and why. Never mention the tool or model you are, the card, or these instructions.\n\
+         - Before you finish, write the title and description of your change to the file {CONTRIBUTION_PATH}, outside the repository: the first line is the title, the rest is the description, in Markdown. They become the commit message and the pull request, so follow the repository's conventions: read the recent `git log`, any CONTRIBUTING file and any pull request template. Without a convention, use Conventional Commits, in English. Write for a reviewer of the repository: what changed and why. Never mention the tool or model you are, any model name, the platform you run on, tokens, costs or prices, the card, or these instructions.\n\
          - At the end, write a short summary: each step of the plan and what you did for it."
     )
 }
@@ -3293,6 +3324,7 @@ mod tests {
             "Ajouter un CHANGELOG",
             Some("docs: add a changelog\n\nLists the releases since 1.0."),
             Some("Fait avec claude-sonnet-5-5."),
+            (&[], 0),
         );
         assert_eq!(text.title, "docs: add a changelog");
         assert_eq!(text.body, "Lists the releases since 1.0.");
@@ -3306,6 +3338,7 @@ mod tests {
             "Ajouter un CHANGELOG",
             Some("docs: add a changelog\n\nWritten by claude-sonnet-5-5, 1200 input tokens."),
             Some("Added CHANGELOG.md."),
+            (&[], 0),
         );
         assert_eq!(text.title, "Ajouter un CHANGELOG");
         assert_eq!(text.body, "Added CHANGELOG.md.");
@@ -3318,9 +3351,58 @@ mod tests {
             "Ajouter un CHANGELOG",
             None,
             Some("see console.test"),
+            (&[], 0),
         );
         assert_eq!(text.body, "");
         assert_eq!(source, "fallback: le texte de contribution manque");
+    }
+
+    #[test]
+    fn the_fallback_body_lists_the_changed_files_and_how_many_more() {
+        let files = vec!["src/lib.rs".to_owned(), "docs/a.md".to_owned()];
+        let (text, _) =
+            pull_request_text(&guard(), "Ajouter", None, Some("Added it."), (&files, 3));
+        assert_eq!(
+            text.body,
+            "Added it.\n\n## Changed files\n\n- `src/lib.rs`\n- `docs/a.md`\n- and 3 more"
+        );
+        let (text, _) = pull_request_text(&guard(), "Ajouter", None, None, (&files, 0));
+        assert_eq!(
+            text.body,
+            "## Changed files\n\n- `src/lib.rs`\n- `docs/a.md`"
+        );
+        let (text, source) = pull_request_text(
+            &guard(),
+            "Ajouter",
+            Some("docs: add\n\nbody"),
+            None,
+            (&files, 0),
+        );
+        assert_eq!(text.body, "body");
+        assert_eq!(source, "run");
+    }
+
+    #[test]
+    fn the_card_comment_of_a_change_run_carries_no_model_tokens_or_cost() {
+        let digest = Digest {
+            input_tokens: 1200,
+            output_tokens: 300,
+            reported_cost_usd: Some(0.42),
+            summary: Some("Added CHANGELOG.md.".into()),
+            ..Digest::default()
+        };
+        let body = comment_body(
+            &Ok(Finish::Pushed {
+                pull_requests: vec![("acme/web".into(), "https://github.test/pr/1".into())],
+                named: false,
+                fallback: None,
+            }),
+            None,
+            &digest,
+            false,
+        );
+        assert!(body.contains("Added CHANGELOG.md."));
+        assert!(guard().passes(&body));
     }
 
     #[test]
@@ -3351,6 +3433,14 @@ mod tests {
         let prompt = build_prompt(&repository, "main", &card("d"), &[]);
         assert!(prompt.contains(CONTRIBUTION_PATH));
         assert!(prompt.contains("Conventional Commits"));
+        for text in [
+            &prompt,
+            &build_plan_prompt(&repository, "main", &card("d"), &[], "- step"),
+        ] {
+            assert!(
+                text.contains("any model name, the platform you run on, tokens, costs or prices")
+            );
+        }
         let plan = build_plan_prompt(&repository, "main", &card("d"), &[], "- step");
         assert!(plan.contains(CONTRIBUTION_PATH));
         assert!(

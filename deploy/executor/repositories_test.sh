@@ -125,8 +125,8 @@ check "two changed repositories succeed" 0 "$rc"
 check "the primary is pushed" yes "$(pushed app)"
 check "the changed extra is pushed" yes "$(pushed sdk)"
 check "the unchanged extra is not pushed" no "$(pushed lib)"
-check "one pushed marker for the primary" 1 "$(count '"event":"pushed","sha":"[0-9a-f]*"}')"
-check "one pushed marker for the extra with its repository" 1 "$(count '"event":"pushed","sha":"[0-9a-f]*","repository":"acme/sdk"}')"
+check "one pushed marker for the primary" 1 "$(count '"event":"pushed","sha":"[0-9a-f]*","files":\["app.txt"\],"more":0}')"
+check "one pushed marker for the extra with its repository" 1 "$(count '"event":"pushed","sha":"[0-9a-f]*","repository":"acme/sdk","files":\["sdk.txt"\],"more":0}')"
 check "no pushed marker for the unchanged one" 0 "$(count 'acme/lib')"
 check "no no_changes marker" 0 "$(count no_changes)"
 check "the extra quality marker names the repository" 1 "$(count '"event":"quality","lint":"not_run","repository":"acme/sdk"')"
@@ -199,7 +199,22 @@ extra_bases=()
 echo changed >"$COMPANION_WORKSPACE/repo/app.txt"
 publish
 check "without extras the primary is pushed as before" yes "$(pushed app)"
-check "the pushed marker is the historic shape" 1 "$(count '^{"type":"matos","event":"pushed","sha":"[0-9a-f]*"}$')"
+check "the pushed marker lists the changed file" 1 "$(count '^{"type":"matos","event":"pushed","sha":"[0-9a-f]*","files":\["app.txt"\],"more":0}$')"
+setup
+unset EXTRA_REPOSITORIES
+extra_repos=()
+extra_paths=()
+extra_files=()
+extra_lines=()
+extra_allow=()
+extra_bases=()
+GUARD_MAX_FILES=200
+mkdir -p "$COMPANION_WORKSPACE/repo/src"
+for n in $(seq 1 53); do echo x >"$COMPANION_WORKSPACE/repo/src/f$n.txt"; done
+publish
+check "a long file list is capped at fifty" 50 "$(printf '%s\n' "$out" | grep -o '"src/f[0-9]*.txt"' | wc -l | tr -d ' ')"
+check "the cap reports how many more" 1 "$(count '"more":3}$')"
+GUARD_MAX_FILES=50
 setup
 unset EXTRA_REPOSITORIES
 extra_repos=()

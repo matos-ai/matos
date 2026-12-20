@@ -721,6 +721,60 @@ async fn an_audit_proposing_a_plan_waits_for_a_member_then_applying_it_runs_the_
 }
 
 #[tokio::test]
+async fn a_plan_approved_by_another_member_runs_for_that_member() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+    let organization_id = world.card.organization_id;
+    audit_with_plan(&world).await;
+    let approval_id = pending_plan(&world).await;
+    let (asker,): (String,) = sqlx::query_as("SELECT initiated_by FROM runs WHERE id = $1")
+        .bind(world.run_id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(asker, "user-1");
+
+    let decider = Subject {
+        id: "user-2".into(),
+        organization_id,
+        actor: None,
+        is_admin: true,
+    };
+    world
+        .usecase
+        .put_user_provider(PutUserProvider {
+            subject: decider.clone(),
+            kind: ProviderKind::Anthropic,
+            secret: Some(SecretToken::new("sk-ant-api03-ijklmnop5678")),
+            base_url: None,
+            default_model: "claude-haiku-5-5".into(),
+            is_default: None,
+        })
+        .await
+        .unwrap();
+    let decided = world
+        .usecase
+        .decide_approval(
+            &MockCodeHost::new(),
+            decider,
+            approval_id,
+            Verdict::Approve,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(decided.resume_error, None);
+    let change_run = decided.approval.resumed_run_id.unwrap();
+    let (initiated_by,): (String,) = sqlx::query_as("SELECT initiated_by FROM runs WHERE id = $1")
+        .bind(change_run.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap();
+    assert_eq!(initiated_by, "user-2");
+}
+
+#[tokio::test]
 async fn a_refused_plan_starts_nothing_and_says_so_on_the_card() {
     let Some(world) = world(false).await else {
         return;

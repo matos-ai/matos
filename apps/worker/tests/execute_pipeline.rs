@@ -2539,6 +2539,8 @@ fn both_pushed_lines() -> Vec<TaskLine> {
     markers.push(TaskLine::Matos(TaskMarker::Pushed {
         sha: API_SHA.into(),
         repository: Some("acme/api".into()),
+        files: vec![],
+        more: 0,
     }));
     let mut lines = lines_of(SAMPLE);
     let pushed = lines.pop().unwrap();
@@ -2847,6 +2849,8 @@ async fn a_pushed_repository_the_run_does_not_list_fails_the_run_before_any_pull
     lines.push(TaskLine::Matos(TaskMarker::Pushed {
         sha: API_SHA.into(),
         repository: Some("acme/other".into()),
+        files: vec![],
+        more: 0,
     }));
     lines.push(pushed);
     let runner = deleting(runner_ending(&seen, lines, TaskOutcome::Succeeded));

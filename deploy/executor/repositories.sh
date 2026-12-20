@@ -186,6 +186,24 @@ primary_label() {
   fi
 }
 
+PUSHED_FILES_MAX=50
+
+pushed_files_json() {
+  local listed total
+  listed="$(git -c core.quotepath=false diff --name-only --no-renames --no-ext-diff "$1" HEAD)"
+  total="$(printf '%s' "$listed" | grep -c . || true)"
+  printf ',"files":[%s],"more":%s' \
+    "$(printf '%s\n' "$listed" | grep . | head -n "$PUSHED_FILES_MAX" | guard_json_lines | paste -sd, -)" \
+    "$((total > PUSHED_FILES_MAX ? total - PUSHED_FILES_MAX : 0))"
+}
+
+guard_json_lines() {
+  local line
+  while IFS= read -r line; do
+    printf '"%s"\n' "$(printf '%s' "$line" | guard_json)"
+  done
+}
+
 publish_stage() {
   git reset -q --soft "$1"
   git add -A
@@ -282,9 +300,9 @@ publish_changes() {
     emit_report "$(dirname "$CONTRIBUTION_PATH")/contribution/${labels[$i]%%/*}__${labels[$i]#*/}.md" \
       contribution "${labels[$i]}" || true
     if [ "$i" -eq 0 ]; then
-      marker pushed ",\"sha\":\"$(git rev-parse HEAD)\""
+      marker pushed ",\"sha\":\"$(git rev-parse HEAD)\"$(pushed_files_json "${bases[$i]}")"
     else
-      marker pushed ",\"sha\":\"$(git rev-parse HEAD)\",\"repository\":\"${labels[$i]}\""
+      marker pushed ",\"sha\":\"$(git rev-parse HEAD)\",\"repository\":\"${labels[$i]}\"$(pushed_files_json "${bases[$i]}")"
     fi
   done
   cd "$primary_dir"
