@@ -64,10 +64,10 @@ describe('decisionOutcome', () => {
 		const outcome = decisionOutcome('approve', {
 			...call,
 			resumed_run_id: null,
-			resume_error: "l'agent assigné est en pause",
+			resume_error: 'the assigned agent is paused',
 		})
 		expect(outcome.tone).toBe('info')
-		expect(outcome.message).toMatch(/n'a pas été relancée : l'agent assigné/)
+		expect(outcome.message).toMatch(/n'a pas été relancée : the assigned agent/)
 		expect(outcome.cardId).toBe('card-1')
 	})
 

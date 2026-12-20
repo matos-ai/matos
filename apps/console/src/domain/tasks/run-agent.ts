@@ -181,13 +181,40 @@ function keyed(
 
 function reasonOf(message: string | undefined): string | undefined {
 	if (!message) return undefined
-	const at = message.indexOf(' : ')
-	const reason = at === -1 ? message : message.slice(at + 3)
+	const at = message.indexOf(': ')
+	const reason = at === -1 ? message : message.slice(at + 2)
 	return reason.trim() || undefined
 }
 
 export const WRITES_REFUSED =
 	"Cet agent n'a pas le droit d'écrire sans validation : son autonomie est « Sur validation » ou « Lecture seule ». Relance sans les écritures, ou demande à un administrateur de passer l'agent en « Autonome » (onglet Permissions de l'agent)."
+
+const REFUSAL_STATUS: Readonly<Record<string, number>> = {
+	not_connected: 409,
+	no_provider: 409,
+	github_not_connected: 409,
+	executor_disabled: 409,
+	agent_identity_not_active: 409,
+	budget_spent: 409,
+	card_without_agent: 422,
+	agent_archived: 422,
+	agent_paused: 422,
+	agent_without_connector: 422,
+	repository_not_granted: 422,
+	too_many_repositories: 422,
+	agent_read_only: 422,
+}
+
+/** Ce que la personne lit pour un refus de lancement connu ; `undefined` sinon. */
+export function describeRefusal(
+	code: string | null | undefined,
+	message?: string | null,
+): string | undefined {
+	const status = code ? REFUSAL_STATUS[code] : undefined
+	if (!status) return undefined
+	return describeRunError({ status, code, message: message ?? undefined })
+		.message
+}
 
 export function describeRunError(
 	error: unknown,
@@ -203,15 +230,14 @@ export function describeRunError(
 	if (status === 409) {
 		if (is('not_connected')) {
 			return info(
-				message ?? "Un connecteur de l'agent n'est pas connecté.",
+				"Un connecteur de l'agent n'est pas connecté.",
 				false,
 				'not_connected',
 			)
 		}
 		if (is('no_provider')) {
 			return info(
-				message ??
-					'Aucun fournisseur LLM connecté. Connectez-en un pour lancer cet agent.',
+				'Aucun fournisseur LLM connecté. Connectez-en un pour lancer cet agent.',
 				false,
 				'no_provider',
 			)
@@ -268,6 +294,10 @@ export function describeRunError(
 				)
 			case 'too_many_repositories':
 				return info(TOO_MANY_REPOSITORIES)
+			case 'agent_read_only':
+				return info(
+					"L'agent est plafonné à la lecture seule : il n'écrit rien, même avec une validation.",
+				)
 			case 'invalid':
 				return info(
 					'Le dépôt ou la branche de base est invalide : vérifie le nom de la branche.',

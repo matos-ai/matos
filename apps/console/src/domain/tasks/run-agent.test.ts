@@ -138,9 +138,9 @@ describe('describeRunError', () => {
 			/déjà en cours/,
 		],
 		[
-			error(409, 'no_provider', 'Aucun fournisseur Anthropic'),
+			error(409, 'no_provider', 'no LLM provider is connected'),
 			'no_provider',
-			/Aucun fournisseur Anthropic/,
+			/Aucun fournisseur LLM connecté/,
 		],
 		[
 			error(409, 'agent_identity_not_active'),
@@ -150,6 +150,12 @@ describe('describeRunError', () => {
 		[error(409, 'budget_spent'), 'message', /budget mensuel/],
 		[error(422, 'agent_paused'), 'message', /en pause/],
 		[error(422, 'agent_archived'), 'message', /archivé/],
+		[error(422, 'agent_read_only'), 'message', /lecture seule/],
+		[
+			error(409, 'not_connected', 'connector mestier is not connected'),
+			'not_connected',
+			/Un connecteur de l'agent n'est pas connecté/,
+		],
 		[
 			error(422, 'agent_without_connector'),
 			'agent_repositories',
@@ -167,11 +173,11 @@ describe('describeRunError', () => {
 			error(
 				409,
 				'executor_disabled',
-				'les exécutions sur un dépôt sont désactivées : EXECUTOR_NAMESPACE manquant',
+				'repository runs are disabled: EXECUTOR_NAMESPACE is not set',
 			),
 		)
 		expect(info.message).toBe(
-			'Les exécutions sur un dépôt sont désactivées sur ce serveur : EXECUTOR_NAMESPACE manquant.',
+			'Les exécutions sur un dépôt sont désactivées sur ce serveur : EXECUTOR_NAMESPACE is not set.',
 		)
 	})
 
