@@ -65,8 +65,25 @@ describe('model roles', () => {
 			...ASSIGNMENTS,
 			integrator: null,
 			reader: null,
+			router: null,
 			transcriber: null,
 		})
+	})
+
+	it('assigns the Routeur, a chat role that may stay without a model', () => {
+		const router = spec('router')
+		expect(router.label).toBe('Routeur')
+		expect(router.capability).toBe('chat')
+		expect(router.unset).toBeDefined()
+		const draft = {
+			...draftOf(ASSIGNMENTS),
+			router: 'anthropic|claude-haiku-5-5',
+		}
+		expect(assignmentsOf(draft)?.router).toEqual({
+			provider: 'anthropic',
+			model: 'claude-haiku-5-5',
+		})
+		expect(missingRoles(draftOf(ASSIGNMENTS))).toEqual([])
 	})
 
 	it('omits the executor when none is chosen', () => {

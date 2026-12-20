@@ -223,6 +223,7 @@ describe('OrganizationProvidersPage', () => {
 					captain: null,
 					integrator: null,
 					reader: null,
+					router: null,
 					transcriber: null,
 					executor: 'claude-sonnet-5-5',
 				},
