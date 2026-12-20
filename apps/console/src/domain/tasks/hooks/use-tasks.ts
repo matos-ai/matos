@@ -136,23 +136,67 @@ function cachedClient(
 	return null
 }
 
+const CARD_UPDATE_SCOPE = 'card-update'
+
 export function useUpdateCard() {
 	const client = useQueryClient()
 	const base = tanstackApi.mutation(
 		'patch',
 		'/api/v1/cards/{card_id}',
 	).mutationOptions
+	const updates = optimistic<Parameters<typeof base.mutationFn>[0]>(client, {
+		filters: (vars) => cardWriteFilters(vars.path.card_id),
+		update: (data, vars, key) =>
+			mapCard(data, key, vars.path.card_id, (card) =>
+				applyCardPatch(card, vars.body, (id) => cachedClient(client, id)),
+			),
+		invalidate: invalidateCards,
+	})
 	return useMutation({
 		...base,
-		...optimistic<Parameters<typeof base.mutationFn>[0]>(client, {
-			filters: (vars) => cardWriteFilters(vars.path.card_id),
-			update: (data, vars, key) =>
-				mapCard(data, key, vars.path.card_id, (card) =>
-					applyCardPatch(card, vars.body, (id) => cachedClient(client, id)),
-				),
-			invalidate: invalidateCards,
-		}),
+		...updates,
+		scope: { id: CARD_UPDATE_SCOPE },
+		mutationFn: (vars) =>
+			base.mutationFn({
+				...vars,
+				body: {
+					...vars.body,
+					expected_version:
+						cachedVersion(client, vars.path.card_id) ??
+						vars.body.expected_version,
+				},
+			}),
+		onSuccess: (card, vars) =>
+			setCachedVersion(client, vars.path.card_id, card.version),
 	})
+}
+
+function cachedVersion(
+	client: QueryClient,
+	cardId: string,
+): number | undefined {
+	let version: number | undefined
+	for (const [key, data] of client.getQueriesData(cardWriteFilters(cardId))) {
+		mapCard(data, key, cardId, (card) => {
+			version = Math.max(version ?? card.version, card.version)
+			return card
+		})
+	}
+	return version
+}
+
+function setCachedVersion(
+	client: QueryClient,
+	cardId: string,
+	version: number,
+) {
+	for (const [key] of client.getQueriesData(cardWriteFilters(cardId))) {
+		client.setQueryData(key, (data: unknown) =>
+			data === undefined
+				? data
+				: mapCard(data, key, cardId, (card) => ({ ...card, version })),
+		)
+	}
 }
 
 export function useMoveCard() {

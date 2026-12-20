@@ -231,6 +231,17 @@ describe('TaskDetails', () => {
 			expect(onPatch).toHaveBeenCalledWith({ due_date: '2027-01-15' })
 		})
 
+		it('keeps the due date while a date is half typed', async () => {
+			const onPatch = withCard({ due_date: '2026-12-31' })
+			const input = await screen.findByLabelText('Échéance')
+			Object.defineProperty(input, 'validity', {
+				value: { badInput: true },
+				configurable: true,
+			})
+			fireEvent.change(input, { target: { value: '' } })
+			expect(onPatch).not.toHaveBeenCalled()
+		})
+
 		it('adds and removes labels within the limits', async () => {
 			const onPatch = withCard({ labels: ['a', 'b'] })
 			const user = userEvent.setup()

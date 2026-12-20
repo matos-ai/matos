@@ -241,9 +241,11 @@ export function TaskDetails({
 					<DateInput
 						aria-label="Échéance"
 						value={card.due_date ?? ''}
-						onChange={(event) =>
-							onPatch({ due_date: event.target.value || null })
-						}
+						onChange={(event) => {
+							if (event.target.validity.badInput) return
+							const due = event.target.value || null
+							if (due !== (card.due_date ?? null)) onPatch({ due_date: due })
+						}}
 						wrapperClassName="w-44"
 					/>
 				</Row>

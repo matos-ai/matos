@@ -94,6 +94,38 @@ describe('useUpdateCard', () => {
 		await waitFor(() => expect(invalidate).toHaveBeenCalled())
 	})
 
+	it('sends a second edit after the first, with the version the first returned', async () => {
+		const { wrapper, fetchMock } = setup({})
+		fetchMock
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify(card(ID, { version: 8 })), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				}),
+			)
+			.mockResolvedValueOnce(
+				new Response(JSON.stringify(card(ID, { version: 9 })), {
+					status: 200,
+					headers: { 'Content-Type': 'application/json' },
+				}),
+			)
+		const { result } = renderHook(() => useUpdateCard(), { wrapper })
+		const edit = (priority: 'high' | 'low') => ({
+			path: { card_id: ID },
+			body: { priority, expected_version: 7 },
+		})
+		await act(async () => {
+			await Promise.all([
+				result.current.mutateAsync(edit('high')),
+				result.current.mutateAsync(edit('low')),
+			])
+		})
+		const versions = fetchMock.mock.calls.map(
+			([, init]) => JSON.parse(String(init?.body)).expected_version,
+		)
+		expect(versions).toEqual([3, 8])
+	})
+
 	it('rolls back and invalidates on error', async () => {
 		const { client, wrapper, fetchMock, invalidate } = setup({
 			[`PATCH /api/v1/cards/${ID}`]: { status: 500, body: { code: 'x' } },
