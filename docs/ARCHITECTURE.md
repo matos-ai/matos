@@ -222,7 +222,7 @@ Modes (`ExecutionMode`) :
 
 Autres mécanismes du conteneur :
 
-- Garde de poussée (`PushGuard`, `libs/core/src/domain/execution/guard.rs`, `deploy/executor/guard.sh`) : chemins refusés par défaut (`.github/workflows/`, `deploy/`, `.env*`, clés, `.matos.toml`...), `allow_paths` et plafonds de fichiers et de lignes réglés par le `.matos.toml` du dépôt, recherche de secrets. Après formatage, un fichier bloqué empêche tout push (marqueur `guard_blocked`).
+- Garde de poussée (`PushGuard`, `libs/core/src/domain/execution/guard.rs`, `deploy/executor/guard.sh`) : chemins refusés par défaut (`.github/workflows/`, `deploy/`, `.env*`, clés, `.matos.toml`...), `allow_paths` et plafonds de fichiers et de lignes réglés par le `.matos.toml` du dépôt, recherche de secrets. Le `[commands]` du `.matos.toml` (`setup`, `test`, `lint`) remplace la devinette de l'agent : voir la spec de l'exécuteur. Après formatage, un fichier bloqué empêche tout push (marqueur `guard_blocked`).
 - Marqueurs : le conteneur écrit des lignes `{"type":"matos",...}` (cloné, poussé, rapport, qualité, instantané) que le worker distingue des lignes du harnais.
 - Dépôts : `.matos.toml` peut déclarer des compagnons en lecture seule ; au lancement, jusqu'à 4 dépôts supplémentaires modifiables (`extra_repositories`), tous dans `repository_grants` de l'agent. Chaque dépôt modifié reçoit la même branche et sa propre pull request ; si la garde en bloque un, rien n'est poussé. Une `RepositoryTarget` par dépôt, voir la spec multi-dépôts.
 - Contexte d'issues : un run d'audit reçoit les issues GitHub du dépôt dans un `Secret` monté en lecture seule, et peut rendre un tri (`triage.json`).
