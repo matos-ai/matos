@@ -81,6 +81,13 @@ struct Args {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
+    if std::env::args().nth(1).as_deref() == Some("openapi") {
+        println!(
+            "{}",
+            openapi::document().context("serializing the OpenAPI document")?
+        );
+        return Ok(());
+    }
     dotenvy::dotenv().ok();
     let args = Args::parse();
     let _telemetry = matos_telemetry::init("matos-api", &args.log, &args.observability)?;

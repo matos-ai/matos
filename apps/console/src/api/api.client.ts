@@ -80,11 +80,6 @@ export namespace Schemas {
     alert_threshold_percent?: (number | null) | undefined;
     monthly_limit_cents: number;
   };
-  export type MemberLimitRequest = {
-    alert_threshold_percent?: (number | null) | undefined;
-    member_subject: string;
-    monthly_limit_cents: number;
-  };
   export type AgentResponse = {
     agent: string;
     cost_micros: number;
@@ -147,7 +142,6 @@ export namespace Schemas {
   };
   export type ArtifactResponse = ArtifactSummaryResponse & Partial<{ content: string | null }>;
   export type AttachmentLimitResponse = { max_bytes: number };
-  export type CurrencyResponse = { currency: string; usd_rate: number; usd_rate_updated_at?: (string | null) | undefined };
   export type AttachmentResponse = {
     created_at: string;
     id: string;
@@ -170,6 +164,13 @@ export namespace Schemas {
     type: string;
   };
   export type AuditEventListResponse = { items: Array<AuditEventResponse>; next_cursor?: (string | null) | undefined };
+  export type AuditSummaryResponse = {
+    approvals_decided: number;
+    approvals_pending_created: number;
+    approvals_rejected: number;
+    runs_read_only: number;
+    runs_total: number;
+  };
   export type AuthorizeMcpConnectorResponse = { authorization_url: string };
   export type BudgetOverrideResponse = {
     budget_id: string;
@@ -273,7 +274,17 @@ export namespace Schemas {
     routing?: (null | RoutingResponse) | undefined;
     runs: Array<RunResponse>;
   };
+  export type CardFlowResponse = {
+    decision_delay_median_seconds?: (number | null) | undefined;
+    finished: number;
+    finished_first_time: number;
+    proposed: number;
+    proposed_rejected: number;
+    proposed_validated: number;
+  };
   export type CardListResponse = { items: Array<CardResponse> };
+  export type ChangeAgentRequest = { agent_id: AgentId };
+  export type ChangedAgentResponse = { agent_run?: (null | AgentRunOutcome) | undefined; routing: RoutingResponse };
   export type ChatToolCallResponse = {
     arguments: string;
     latency_ms: number;
@@ -397,8 +408,6 @@ export namespace Schemas {
   };
   export type CostTotals = { cost_micros: number; input_tokens: number; output_tokens: number };
   export type CostsResponse = { rows: Array<CostRowResponse>; total: CostTotals };
-  export type ChangeAgentRequest = { agent_id: AgentId };
-  export type ChangedAgentResponse = { agent_run?: (null | AgentRunOutcome) | undefined; routing: RoutingResponse };
   export type CreateCardRequest = {
     assignee_agent_id?: (string | null) | undefined;
     attachment_ids?: Array<string> | undefined;
@@ -512,6 +521,11 @@ export namespace Schemas {
   export type CreatedCardResponse = CardResponse &
     Partial<{ agent_run: null | AgentRunOutcome; routing: null | RoutingResponse }>;
   export type CreatedConversationResponse = { id: ConversationId };
+  export type CurrencyResponse = {
+    currency: string;
+    usd_rate: number;
+    usd_rate_updated_at?: (string | null) | undefined;
+  };
   export type DaySpendResponse = { cost_micros: number; day: string; input_tokens: number; output_tokens: number };
   export type DayCostsResponse = { from: string; rows: Array<DaySpendResponse>; to: string; total: SpentResponse };
   export type DecideApprovalRequest = { decision: ApprovalDecisionDto; note?: (string | null) | undefined };
@@ -848,6 +862,11 @@ export namespace Schemas {
     token_expires_at?: (string | null) | undefined;
     username?: (string | null) | undefined;
   };
+  export type MemberLimitRequest = {
+    alert_threshold_percent?: (number | null) | undefined;
+    member_subject: string;
+    monthly_limit_cents: number;
+  };
   export type MemberResponse = {
     email?: (string | null) | undefined;
     last_seen_at: string;
@@ -876,19 +895,6 @@ export namespace Schemas {
     input_per_mtok_micros?: (number | null) | undefined;
     output_per_mtok_micros?: (number | null) | undefined;
   };
-  export type UpdateModelPriceRequest = {
-    input_per_mtok_micros: number;
-    model: string;
-    output_per_mtok_micros: number;
-    provider: ProviderKindDto;
-  };
-  export type ModelPriceResponse = {
-    model: string;
-    price: PriceResponse;
-    provider: ProviderKindDto;
-    updated_at: string;
-    updated_by: string;
-  };
   export type ModelResponse = {
     capabilities: CapabilitiesResponse;
     context_window?: (number | null) | undefined;
@@ -899,26 +905,13 @@ export namespace Schemas {
   };
   export type ModelCatalogResponse = { errors: Array<ProviderErrorResponse>; models: Array<ModelResponse> };
   export type ModelSpendResponse = { cost_micros: number; input_tokens: number; model: string; output_tokens: number };
-  export type ModelCostsResponse = {
-    from: string;
-    rows: Array<ModelSpendResponse>;
-    to: string;
-    total: SpentResponse;
-  };
-  export type AuditSummaryResponse = {
-    approvals_decided: number;
-    approvals_pending_created: number;
-    approvals_rejected: number;
-    runs_read_only: number;
-    runs_total: number;
-  };
-  export type CardFlowResponse = {
-    decision_delay_median_seconds?: (number | null) | undefined;
-    finished: number;
-    finished_first_time: number;
-    proposed: number;
-    proposed_rejected: number;
-    proposed_validated: number;
+  export type ModelCostsResponse = { from: string; rows: Array<ModelSpendResponse>; to: string; total: SpentResponse };
+  export type ModelPriceResponse = {
+    model: string;
+    price: PriceResponse;
+    provider: ProviderKindDto;
+    updated_at: string;
+    updated_by: string;
   };
   export type MoveCardRequest = { expected_version: number; to: ColumnDto };
   export type NotificationSettingsResponse = {
@@ -1165,6 +1158,12 @@ export namespace Schemas {
   }>;
   export type UpdateKeyRequest = Partial<{ enabled: boolean | null; label: string | null; priority: number | null }>;
   export type UpdateMcpConnectorRequest = Partial<{ archived: boolean | null; name: string | null }>;
+  export type UpdateModelPriceRequest = {
+    input_per_mtok_micros: number;
+    model: string;
+    output_per_mtok_micros: number;
+    provider: ProviderKindDto;
+  };
   export type UpdateProjectRequest = Partial<{
     aliases: Array<string> | null;
     archived: boolean | null;
@@ -1279,6 +1278,20 @@ export namespace Endpoints {
     parameters: never;
     responses: { 200: Array<Schemas.AgentResponse>; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
+  export type get_GetCardFlow = {
+    method: "GET";
+    path: "/api/v1/analytics/cards";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ from: string; to: string }>;
+    };
+    responses: {
+      200: Schemas.CardFlowResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_GetCosts = {
     method: "GET";
     path: "/api/v1/analytics/costs";
@@ -1323,6 +1336,21 @@ export namespace Endpoints {
       422: Schemas.ApiErrorResponse;
     };
   };
+  export type get_ListModelCosts = {
+    method: "GET";
+    path: "/api/v1/analytics/costs/models";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ from: string; to: string; agent_id: string; card_id: string }>;
+    };
+    responses: {
+      200: Schemas.ModelCostsResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_ListProjectCosts = {
     method: "GET";
     path: "/api/v1/analytics/costs/projects";
@@ -1350,35 +1378,6 @@ export namespace Endpoints {
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
-    };
-  };
-  export type get_ListModelCosts = {
-    method: "GET";
-    path: "/api/v1/analytics/costs/models";
-    requestFormat: "json";
-    parameters: {
-      query: Partial<{ from: string; to: string; agent_id: string; card_id: string }>;
-    };
-    responses: {
-      200: Schemas.ModelCostsResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-      404: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
-    };
-  };
-  export type get_GetCardFlow = {
-    method: "GET";
-    path: "/api/v1/analytics/cards";
-    requestFormat: "json";
-    parameters: {
-      query: Partial<{ from: string; to: string }>;
-    };
-    responses: {
-      200: Schemas.CardFlowResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
     };
   };
@@ -1562,20 +1561,6 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
-  export type get_GetAuditSummary = {
-    method: "GET";
-    path: "/api/v1/audit/summary";
-    requestFormat: "json";
-    parameters: {
-      query: Partial<{ from: string; to: string }>;
-    };
-    responses: {
-      200: Schemas.AuditSummaryResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
-    };
-  };
   export type get_ListAuditEvents = {
     method: "GET";
     path: "/api/v1/audit/events";
@@ -1596,6 +1581,20 @@ export namespace Endpoints {
     responses: {
       200: Schemas.AuditEventListResponse;
       400: Schemas.ApiErrorResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type get_GetAuditSummary = {
+    method: "GET";
+    path: "/api/v1/audit/summary";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ from: string; to: string }>;
+    };
+    responses: {
+      200: Schemas.AuditSummaryResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
@@ -1877,24 +1876,6 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
-  export type post_ChangeCardAgent = {
-    method: "POST";
-    path: "/api/v1/cards/{card_id}/routing/change";
-    requestFormat: "json";
-    parameters: {
-      path: { card_id: string };
-
-      body: Schemas.ChangeAgentRequest;
-    };
-    responses: {
-      200: Schemas.ChangedAgentResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-      404: Schemas.ApiErrorResponse;
-      409: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
-    };
-  };
   export type post_InterruptCard = {
     method: "POST";
     path: "/api/v1/cards/{card_id}/interrupt";
@@ -1942,6 +1923,24 @@ export namespace Endpoints {
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
       409: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_ChangeCardAgent = {
+    method: "POST";
+    path: "/api/v1/cards/{card_id}/routing/change";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string };
+
+      body: Schemas.ChangeAgentRequest;
+    };
+    responses: {
+      200: Schemas.ChangedAgentResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      409: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
     };
   };
   export type get_ListClients = {
@@ -2686,22 +2685,15 @@ export namespace Endpoints {
     parameters: never;
     responses: { 200: Schemas.ModelCatalogResponse; 401: Schemas.ApiErrorResponse; 403: Schemas.ApiErrorResponse };
   };
-  export type get_GetOrganizationCurrency = {
-    method: "GET";
-    path: "/api/v1/organization/currency";
-    requestFormat: "json";
-    parameters: never;
-    responses: { 200: Schemas.CurrencyResponse; 401: Schemas.ApiErrorResponse };
-  };
-  export type put_SetOrganizationCurrency = {
-    method: "PUT";
-    path: "/api/v1/organization/currency";
+  export type patch_UpdateModelPrice = {
+    method: "PATCH";
+    path: "/api/v1/models/price";
     requestFormat: "json";
     parameters: {
-      body: Schemas.SetCurrencyRequest;
+      body: Schemas.UpdateModelPriceRequest;
     };
     responses: {
-      200: Schemas.CurrencyResponse;
+      200: Schemas.ModelPriceResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
@@ -2723,6 +2715,27 @@ export namespace Endpoints {
     };
     responses: {
       200: Schemas.AttachmentLimitResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type get_GetOrganizationCurrency = {
+    method: "GET";
+    path: "/api/v1/organization/currency";
+    requestFormat: "json";
+    parameters: never;
+    responses: { 200: Schemas.CurrencyResponse; 401: Schemas.ApiErrorResponse };
+  };
+  export type put_SetOrganizationCurrency = {
+    method: "PUT";
+    path: "/api/v1/organization/currency";
+    requestFormat: "json";
+    parameters: {
+      body: Schemas.SetCurrencyRequest;
+    };
+    responses: {
+      200: Schemas.CurrencyResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
@@ -2851,20 +2864,6 @@ export namespace Endpoints {
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
-    };
-  };
-  export type patch_UpdateModelPrice = {
-    method: "PATCH";
-    path: "/api/v1/models/price";
-    requestFormat: "json";
-    parameters: {
-      body: Schemas.UpdateModelPriceRequest;
-    };
-    responses: {
-      200: Schemas.ModelPriceResponse;
-      401: Schemas.ApiErrorResponse;
-      403: Schemas.ApiErrorResponse;
-      422: Schemas.ApiErrorResponse;
     };
   };
   export type patch_UpdateProviderKey = {
@@ -3575,7 +3574,7 @@ export namespace Endpoints {
     parameters: {
       path: { token: string };
     };
-    responses: { 202: Schemas.RoutineRunResponse; 404: Schemas.ApiErrorResponse };
+    responses: { 202: Schemas.RoutineRunResponse; 404: Schemas.ApiErrorResponse; 429: Schemas.ApiErrorResponse };
   };
   export type post_ReceiveSlackInteraction = {
     method: "POST";
