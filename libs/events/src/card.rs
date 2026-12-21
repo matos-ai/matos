@@ -76,6 +76,16 @@ pub struct CardRerouted {
     pub author: CardAuthor,
 }
 
+/// The automatic relaunches of a card's agent are spent: the member who
+/// started its run takes over.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CardHandedBack {
+    pub card_id: Uuid,
+    pub organization_id: Uuid,
+    pub member_subject: String,
+    pub reason: String,
+}
+
 macro_rules! card_event {
     ($event:ty, $kind:literal) => {
         impl DomainEvent for $event {
@@ -99,3 +109,4 @@ card_event!(CardMoved, "card.moved");
 card_event!(CardCommented, "card.commented");
 card_event!(CardRouted, "card.routed");
 card_event!(CardRerouted, "card.rerouted");
+card_event!(CardHandedBack, "card.handed_back");

@@ -10,7 +10,7 @@ use matos_events::{
     DomainEvent, EventEnvelope,
     approval::ApprovalRequested,
     budget::BudgetAlerted,
-    card::{CardCommented, CardUpdated},
+    card::{CardCommented, CardHandedBack, CardUpdated},
     inbox::InboxItemCreated,
     routine::RoutineRunSkipped,
     run::RunFinished,
@@ -159,6 +159,19 @@ pub fn agent_commented(
     })
 }
 
+/// The member hears a card's automatic relaunches are spent.
+pub fn card_handed_back(event: &CardHandedBack, card: &CardFacts) -> Notification {
+    Notification {
+        member_subject: event.member_subject.clone(),
+        kind: InboxKind::Card,
+        title: format!("À reprendre : « {} »", card.title),
+        body: event.reason.clone(),
+        link: Some(card_link(event.card_id)),
+        card_id: Some(CardId(event.card_id)),
+        run_id: None,
+    }
+}
+
 pub fn source_failed(event: &SourceEventProcessed, source: &OwnedFacts) -> Option<Notification> {
     (event.status == "failed").then(|| Notification {
         member_subject: source.created_by.clone(),
@@ -265,6 +278,14 @@ impl<'a, F: InboxFeed, E: EventEmitter> InboxProjection<'a, F, E> {
             },
             CardCommented::KIND => match open::<CardCommented>(envelope) {
                 Some(event) => self.comment(organization_id, &event).await?,
+                None => None,
+            },
+            CardHandedBack::KIND => match open::<CardHandedBack>(envelope) {
+                Some(event) => self
+                    .feed
+                    .card(organization_id, event.card_id)
+                    .await?
+                    .map(|card| card_handed_back(&event, &card)),
                 None => None,
             },
             SourceEventProcessed::KIND => match open::<SourceEventProcessed>(envelope) {
@@ -400,6 +421,29 @@ mod tests {
             subject: subject.into(),
             actor: actor.map(str::to_owned),
         }
+    }
+
+    #[test]
+    fn a_card_handed_back_reaches_its_member_with_the_reason() {
+        let card_id = Uuid::now_v7();
+        let notification = card_handed_back(
+            &CardHandedBack {
+                card_id,
+                organization_id: Uuid::now_v7(),
+                member_subject: "user-2".into(),
+                reason: "Deux tentatives automatiques ont échoué, à toi de reprendre.".into(),
+            },
+            &card(),
+        );
+        assert_eq!(notification.member_subject, "user-2");
+        assert_eq!(notification.kind, InboxKind::Card);
+        assert_eq!(notification.title, "À reprendre : « Facture »");
+        assert_eq!(
+            notification.body,
+            "Deux tentatives automatiques ont échoué, à toi de reprendre."
+        );
+        assert_eq!(notification.link, Some(format!("/tasks/{card_id}")));
+        assert_eq!(notification.card_id, Some(CardId(card_id)));
     }
 
     #[test]
