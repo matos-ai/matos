@@ -118,6 +118,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/console/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      - name: API client matches openapi/matos.json
+        run: pnpm gen:api && git diff --exit-code -- src/api
       - run: pnpm check
       - run: pnpm exec tsc --noEmit
       - run: pnpm test

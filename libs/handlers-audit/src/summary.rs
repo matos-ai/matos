@@ -25,6 +25,7 @@ pub struct SummaryQuery {
 }
 
 #[derive(Debug, Serialize, ToSchema)]
+#[schema(as = AuditSummaryResponse)]
 pub struct SummaryResponse {
     pub approvals_decided: i64,
     pub approvals_rejected: i64,

@@ -630,6 +630,10 @@ use utoipa::{
 )]
 pub struct ApiDoc;
 
+pub fn document() -> anyhow::Result<String> {
+    Ok(ApiDoc::openapi().to_pretty_json()?)
+}
+
 struct BearerAuth;
 
 impl Modify for BearerAuth {
@@ -688,6 +692,17 @@ fn idempotency_key_parameter() -> Parameter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_committed_spec_is_current() {
+        let committed: serde_json::Value =
+            serde_json::from_str(include_str!("../../../openapi/matos.json")).unwrap();
+        let current: serde_json::Value = serde_json::from_str(&document().unwrap()).unwrap();
+        assert!(
+            committed == current,
+            "openapi/matos.json is stale: run `cargo run -p matos-api -- openapi > openapi/matos.json`"
+        );
+    }
 
     #[test]
     fn every_write_operation_documents_the_idempotency_key() {
