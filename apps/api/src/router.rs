@@ -1,10 +1,13 @@
 use anyhow::Context;
 use axum::{Json, Router, http::HeaderValue, middleware, routing::get};
 use matos_analytics::Analytics;
-use matos_core::domain::{
-    agent::SecretToken, conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
-    document::ports::DocumentReaderFactory, provider::ports::ModelCatalog,
-    routing::ports::TaskRouter, transcription::ports::TranscriberFactory,
+use matos_core::{
+    domain::{
+        agent::SecretToken, conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
+        document::ports::DocumentReaderFactory, provider::ports::ModelCatalog,
+        routing::ports::TaskRouter, transcription::ports::TranscriberFactory,
+    },
+    infrastructure::notification::SlackInteractivity,
 };
 use matos_handlers::{
     AppState,
@@ -62,6 +65,8 @@ pub struct AttachmentAdapters {
 }
 
 pub struct Adapters<T, D, R, X, Q> {
+    /// `None` when the Slack App is not configured: its hook answers 404.
+    pub slack: Option<SlackInteractivity>,
     pub intake: IntakeAdapters<T, D>,
     pub captain: CaptainAdapters<R, X>,
     pub router: Q,
@@ -107,6 +112,7 @@ pub fn router<
 
     let github_hook =
         matos_handlers_cards::hooks_router(github.apps.clone(), adapters.github_hook.secret);
+    let github_apps = github.apps.clone();
     let protected = Router::new()
         .merge(matos_handlers_identity::router())
         .merge(matos_handlers_runs::router())
@@ -186,6 +192,10 @@ pub fn router<
         .merge(matos_handlers_sources::hooks_router())
         .merge(matos_handlers_routines::hooks_router())
         .merge(github_hook)
+        .merge(matos_handlers_approvals::slack_router(
+            github_apps,
+            adapters.slack,
+        ))
         .merge(realtime)
         .route(
             "/api-docs/openapi.json",
