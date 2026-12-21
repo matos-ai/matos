@@ -9,8 +9,9 @@ Aligné sur mestier (un crate `core` hexagonal). Les adapters lourds sont isolé
 ```
 apps/
   api/                 axum : API REST de la console, OpenAPI, WebSocket temps réel, lecture des coûts
-  worker/              relais outbox → Iggy, orchestrateur des runs, indexeur des cartes (LanceDB)
-  mcp-kanban/          rmcp : serveur MCP Kanban, seul outil des agents
+  worker/              relais outbox → Iggy, orchestrateur des runs, indexeur des cartes (LanceDB), balayages (approbations, budgets, routines)
+  mcp-kanban/          rmcp : serveur MCP Kanban, outil des agents de la boucle Rig
+  egress-proxy/        proxy de sortie des exécutions : jeton de tâche, filtrage, clés, budget
   exporter/            événements de run (Iggy) → Parquet
   console/             React 19 + TanStack (même stack que mestier/webapp)
 libs/
@@ -20,22 +21,21 @@ libs/
   macros/              #[transactional], #[repository]
   telemetry/           init OTel (spans), propagation traceparent, signal d'arrêt
   auth/                vérification JWT FerrisKey multi-realm, token exchange RFC 8693
+  github/              client GitHub (App, dépôts, issues, pull requests)
+  integrations/        actions d'intégrations externes (MCP, n8n, Odoo)
   core/
-    domain/            organization, transcript, run (+ étapes), card, agent, similarity, authorization, event
-    application/       MatosUseCase (méthodes #[transactional]) et MeetingPipeline
-    infrastructure/    postgres (repositories, outbox, relais), autorisation locale auditée, coffre de délégations
+    domain/            organization, transcript, run (+ étapes), card, agent, crew, execution, approval, budget, routine, worksite, routing, provider, project, authorization, event, ...
+    application/       MatosUseCase (méthodes #[transactional]), MeetingPipeline, ExecutePipeline, pipelines d'agents
+    infrastructure/    postgres (repositories, outbox, relais), autorisation, coffre de délégations
+  runner-kube/         adapter TaskRunner : Job Kubernetes par exécution
   handlers/            AppState, ApiError, middleware d'authentification
-  handlers-identity/   GET /api/v1/me
-  handlers-runs/       transcripts, runs, timeline
-  handlers-cards/      Kanban et validation humaine
-  handlers-realtime/   WebSocket /api/v1/realtime
-  handlers-analytics/  coûts et agents
+  handlers-*/          routes HTTP par domaine : identity, runs, cards (+ chantiers), realtime, analytics, audit (coûts, budgets), approvals, routines, providers, team, clients, conversations, inbox, integrations, skills, sources, artifacts, attachments, transcriptions, mcp
   bus-iggy/            adapter EventBus (Iggy)
   runtime-rig/         adapter AgentRuntime et Embedder ; seul crate qui dépend de Rig
   vector-lancedb/      adapter VectorStore (LanceDB)
   analytics/           écriture Parquet et requêtes DataFusion
 migrations/            sqlx, réversibles
-deploy/                Terraform FerrisKey, init Postgres, chart Helm
+deploy/                Terraform FerrisKey, init Postgres, chart Helm, image de l'Exécutant, cluster kind
 ```
 
 Dépendances : `apps → handlers-* → core ← {bus-iggy, runtime-rig, vector-lancedb, auth}`. Les ports vivent dans `core/domain` ; les adapters les implémentent ; seuls les binaires connaissent les types concrets (alias de type, comme `MestierAuthorizer` dans mestier). Le port `Analytics` vit dans `libs/analytics` : c'est un côté lecture qui n'écrit aucune donnée métier.
@@ -188,7 +188,151 @@ sequenceDiagram
 - Rapports de coût sur une période : `GET /api/v1/analytics/costs/{projects,agents,tasks,users,days}` (`days` : dépense par jour UTC) (`libs/handlers-audit`, autorisation `Action::AuditRead`). Ils lisent Postgres (`run_steps`, jointures runs, cartes, projets), sur `[from, to[` (30 jours par défaut), filtrables par `agent_id` et `card_id` (404 si l'id n'est pas de l'organisation). `/api/v1/analytics/costs` continue de lire le Parquet.
 - Timeline : `GET /api/v1/runs/{id}/timeline` (étapes, appels d'outils, décisions du PDP, totaux) ; page `/runs/$runId` dans la console, avec un lien vers la trace Jaeger.
 
-## 6. Observabilité
+## 6. Exécutant
+
+Spec : `docs/specs/2026-10-claude-code-executor.md`, avec `docs/specs/2026-11-executions-multi-depots.md`, `docs/specs/2026-11-contexte-issues-et-tri.md` et `docs/specs/2026-11-identite-github-des-membres.md`.
+
+Sur une carte en « À faire », un clic humain confie le travail à un agent de code. Le run n'a qu'un step `Execute`, traité par `ExecutePipeline` (`libs/core/src/application/execute_pipeline.rs`) dans le worker. Le code tourne dans un Job Kubernetes jetable ; le worker, hors du conteneur, prépare, lit le flux, pousse la vérification et ouvre la pull request. L'Exécutant n'a ni client FerrisKey ni jeton utilisateur : `matos-agent-executor` n'est que l'`actor` des décisions et des commentaires que le worker écrit pour lui.
+
+| Élément | Où | Rôle |
+|---|---|---|
+| `TaskRunner` | `libs/core/src/domain/execution/ports.rs` | Port : `start`, `attach`, `follow`, `delete`. |
+| `KubeTaskRunner` | `libs/runner-kube` | Adapter : construit le Job (`manifest.rs`), un `Secret` par run avec `MATOS_TASK_TOKEN`, un `Secret` de contexte (`context_secret_name`), lit les logs du pod (`logs.rs`). Le nom du Job dérive de l'id du run, ce qui permet la reprise. |
+| Image et scripts | `deploy/executor/` | `Dockerfile`, `entrypoint.sh` et ses scripts : `repositories.sh`, `companions.sh`, `toolchain.sh`, `attachments.sh`, `guard.sh`, `checkpoint.sh`, `harness.sh`. Chaque script a son `*_test.sh`. |
+| `TaskGrant` | table `task_grants` | Autorisation d'une exécution (dépôt, branche, modèle, compagnons, dépôts modifiables, identité Git). Le proxy la lit. |
+
+Le pod ne joint que le proxy de sortie (§7). Il reçoit un jeton de tâche, jamais la clé du fournisseur ni un jeton GitHub. Durée (`EXECUTOR_DEADLINE_SECS`) et tours (`EXECUTOR_MAX_TURNS`) sont bornés ; `EXECUTOR_CONCURRENCY` borne les exécutions simultanées par worker, les autres restent `queued`. Les ressources du pod se règlent par `EXECUTOR_CPU_LIMIT`, `EXECUTOR_MEMORY_LIMIT` et `EXECUTOR_STORAGE_LIMIT`.
+
+Harnais (`Harness`, `libs/core/src/domain/execution/harness.rs`) : `claude-code` (défaut), `codex`, `antigravity`, `mistral-vibe`. Chaque harnais a ses modèles, et une image dédiée sauf Claude Code (`EXECUTOR_IMAGE`, `EXECUTOR_CODEX_IMAGE`, `EXECUTOR_ANTIGRAVITY_IMAGE`, `EXECUTOR_MISTRAL_VIBE_IMAGE`). `deploy/executor/harness.sh` isole ce qui change d'un harnais à l'autre.
+
+Modes (`ExecutionMode`) :
+
+| Mode | Effet |
+|---|---|
+| `change` | L'agent modifie le clone, le script commite et pousse la branche `matos/<12 derniers hex de l'id du run>`, le worker ouvre une pull request en brouillon. |
+| `audit` | Lecture seule : rien n'est poussé, le conteneur émet un rapport (`REPORT_MAX_BYTES`, vérifié par somme SHA-256). Un plan écrit par l'agent devient une approbation `repository_change` (§8) ; l'appliquer lance un run `change`. |
+
+Autres mécanismes du conteneur :
+
+- Garde de poussée (`PushGuard`, `libs/core/src/domain/execution/guard.rs`, `deploy/executor/guard.sh`) : chemins refusés par défaut (`.github/workflows/`, `deploy/`, `.env*`, clés, `.matos.toml`...), `allow_paths` et plafonds de fichiers et de lignes réglés par le `.matos.toml` du dépôt, recherche de secrets. Après formatage, un fichier bloqué empêche tout push (marqueur `guard_blocked`).
+- Marqueurs : le conteneur écrit des lignes `{"type":"matos",...}` (cloné, poussé, rapport, qualité, instantané) que le worker distingue des lignes du harnais.
+- Dépôts : `.matos.toml` peut déclarer des compagnons en lecture seule ; au lancement, jusqu'à 4 dépôts supplémentaires modifiables (`extra_repositories`), tous dans `repository_grants` de l'agent. Chaque dépôt modifié reçoit la même branche et sa propre pull request ; si la garde en bloque un, rien n'est poussé. Une `RepositoryTarget` par dépôt, voir la spec multi-dépôts.
+- Contexte d'issues : un run d'audit reçoit les issues GitHub du dépôt dans un `Secret` monté en lecture seule, et peut rendre un tri (`triage.json`).
+- Identité Git : le membre qui a lancé le run (jeton personnel, sinon autorisation GitHub App), sinon l'App ; décision prise par le worker dans `task_grants.git_identity`. Le run n'échoue jamais pour ça.
+- Instantanés (`checkpoint.sh`) : après chaque écriture de l'agent, l'arbre est figé sous `refs/matos/checkpoints/<n>` sans toucher à HEAD ni à l'index, puis sort par marqueurs, est réassemblé par le worker et rangé dans `execution_checkpoints` (diff plafonné par étape et par exécution). `GET /api/v1/runs/{run_id}/checkpoints` et `.../{seq}` les servent. Hook par étape pour Claude Code, un instantané par tour pour Codex, un seul instantané final pour Antigravity et Mistral Vibe. Aucun instantané ne sort par git.
+- Fin du run : le worker révoque le jeton de tâche, vérifie que la branche existe au SHA annoncé, ouvre la pull request (jamais deux fois : l'URL est écrite dans le step avant toute reprise) et écrit le commentaire final sur la carte (`comment_card_as_executor`). Une exécution reprise se rattache au Job existant ; elle ne lance jamais un second Job.
+
+Les tokens et coûts du flux du harnais sont indicatifs ; le coût qui compte pour les budgets est celui que mesure le proxy (§9).
+
+## 7. Proxy de sortie
+
+Spec : `docs/specs/2026-10-claude-code-executor.md` (invariants 3 à 6), `docs/specs/2026-12-gouvernance-et-routage.md` (PR 2 et 3). Code : `apps/egress-proxy/src`.
+
+Seul point de sortie réseau du conteneur. Il remplace le jeton de tâche par la vraie clé ou le vrai jeton, et filtre ce qui passe. Il ne décide rien d'autre : son autorisateur est `DenyAll` (§3).
+
+| Module | Rôle |
+|---|---|
+| `auth.rs` | Accepte un jeton de tâche seulement pour une exécution `running` et non expirée (`task_grants`), révoqué à la fin du run. |
+| `anthropic.rs`, `openai.rs`, `google.rs`, `mistral.rs` | Valident la requête au modèle de l'exécution : routes et méthodes autorisées, modèle de la grant, plafonds de sortie et de taille, pas d'outils ni de sources que le fournisseur irait chercher lui-même. Les octets validés sont relayés tels quels. |
+| `git.rs`, `pktline.rs` | Clone et fetch du dépôt de l'exécution et de ses compagnons (lecture seule) ; push seulement vers `refs/heads/<branche de la grant>` des dépôts modifiables, jamais de suppression de ref. `check_push` lit les commandes `git-receive-pack`. |
+| `registry.rs` | Registres de paquets en `GET`/`HEAD`, hôtes amont fixes (crates, npm, chaîne d'outils Rust). |
+| `credentials.rs` | Port vers Postgres : grants, clés de fournisseur, réservations. Le rôle SQL `matos_egress_proxy` n'a que des droits ciblés. |
+| `failover.rs` | Plusieurs clés par fournisseur (organisation ou membre), stratégie `priority` ou `round_robin`. Une clé refusée ou limitée est mise en pause (60 s par défaut, 15 min pour un refus) et le proxy passe à la suivante ; la clé utilisée est enregistrée avec l'étape. |
+| `budget.rs`, `usage.rs` | Réservation avant l'appel et règlement avec l'usage lu dans la réponse (§9). |
+
+Le proxy sert plusieurs fournisseurs (`ProviderKind` : Anthropic, Mistral, OpenAI, Google, compatible OpenAI) selon le harnais.
+
+## 8. Approbations
+
+Spec : `docs/specs/2026-12-gouvernance-et-routage.md` (PR 4). Code : `libs/core/src/domain/approval`, `libs/handlers-approvals`, `apps/worker/src/approvals.rs`.
+
+Un agent qui veut écrire sans autorisation laisse une `Approval` en attente au lieu d'agir. Types (`ApprovalKind`) : `tool_call`, `agent_action`, `repository_change` (plan d'un run d'audit), `issue_proposal`. Un humain décide (`POST /api/v1/approvals/{approval_id}/decide`) ; approuver relance le run avec une autorisation pour cet appel exact, ou applique le plan (`OnApprove` : `resume_run`, `apply_plan`, `record_only`).
+
+- Expiration : une approbation en attente passe `expired` après 7 jours ; un balayage du worker (toutes les 60 s) le fait et émet `ApprovalDecided`.
+- Pré-approbation (`ApprovalEnvelope`, `GET`/`POST /api/v1/approval-envelopes`, `DELETE /api/v1/approval-envelopes/{envelope_id}`) : accord d'avance pour les écritures d'un agent, limité à une liste d'outils (`ToolPattern`), un nombre d'appels (1 à 100) et 24 h au plus (`EnvelopeLimits`). Un appel couvert laisse une approbation `approved` décidée par `envelope:<id>`. Un membre n'en crée que pour ses propres runs ; un admin pour tous.
+- Plafond d'autonomie (`Autonomy`, dans la configuration de l'agent) : `read_only` (aucune écriture), `ask` (jamais de `allow_writes` ; chaque écriture passe par une approbation) ou `auto` (défaut). Appliqué par les politiques Cedar de `deploy/ferriskey/authz/` sur `card.execute` et `agent.run`.
+- Écart connu : l'Exécutant ne crée que des plans, pas d'approbations d'outil ; l'avis d'un second modèle sur une approbation est reporté.
+
+## 9. Budgets
+
+Spec : `docs/specs/2026-12-gouvernance-et-routage.md` (PR 3). Code : `libs/core/src/domain/budget`, `apps/egress-proxy/src/budget.rs`, `apps/worker/src/budgets.rs`, `libs/handlers-audit/src/budgets.rs`.
+
+Un budget (`Budget`, table `budgets`) est mensuel, en centimes, avec trois portées : l'organisation, un agent ou un membre (`member_subject`, une seule portée par ligne). La dépense d'un mois vaut `run_steps.cost_micros` plus les réservations ouvertes, calculée par une seule fonction SQL (`budget_spend`).
+
+```
+appel au modèle
+  → réservation (estimation : octets/4 jetons d'entrée + plafond de sortie)
+      trigger SECURITY DEFINER, verrou consultatif par organisation
+      refusée : 402 du proxy, aucun appel au fournisseur, run Paused
+  → appel
+  → règlement : coût réel lu dans la réponse (usage.rs) remplace l'estimation
+  → fin d'étape : réservations restantes libérées avec le coût de l'étape
+```
+
+- Réservation avant chaque appel : celle du proxy (Exécutant) et celle du worker (pipelines et tâches d'agent, dans `Failover::attempt`). Une réservation refusée est enregistrée `refused` (`budget_reservations`), pas levée en erreur.
+- Règlement : le proxy lit l'usage de la réponse (flux ou document) et remplace l'estimation par le coût réel (`actual_micros`). Si le règlement échoue, l'estimation reste retenue.
+- Prix par modèle : table `model_prices`, réglable par `PATCH /api/v1/models/price`, lue par `PriceBook`. Un modèle sans prix est estimé et facturé au prix le plus cher connu, jamais à 0 ; l'étape porte `price_estimated`.
+- Alertes : une par budget, par mois et par niveau (80 % et 100 %), dans la boîte des admins (`budget_alerts`, balayage toutes les 60 s).
+- Dépassement : à 100 % le run passe `Paused` (`RunStatus::Paused`). Une dérogation d'admin (`POST /api/v1/budgets/{budget_id}/overrides`, `BudgetOverride`, valable jusqu'à la fin du mois) le relance à l'étape arrêtée.
+- Sans budget configuré, toute réservation est accordée.
+
+## 10. Routines
+
+Pas de spec dédiée. Code : `libs/core/src/domain/routine`, `libs/handlers-routines`, `apps/worker/src/scheduler.rs`. Tables `routines`, `routine_triggers`, `routine_runs`.
+
+Une routine (`Routine`) est un travail récurrent d'un agent : chaque passage crée une carte assignée à l'agent et lance son run, au nom du créateur de la routine. Elle a un prompt, un agent, un projet optionnel, un modèle de titre (`{nom} · {date}` par défaut), un fuseau et `allow_writes`.
+
+- Déclencheurs (`TriggerKind`) : `Planning` (`Schedule`, dont une expression cron à cinq champs) ou `Webhook` (jeton, seul son hachage est gardé ; appel sur `/hooks/routines/{token}`, 60 par minute au plus, rotation par `.../rotate-token`).
+- Si un passage tombe alors qu'une carte précédente est ouverte (`IfOpen`) : `skip`, `queue` ou `always`. Si des passages ont été manqués (`IfMissed`) : `skip`, `run_once` ou `run_all`.
+- `RoutineScheduler` (worker) se réveille toutes les 30 s, réclame les déclencheurs échus en `FOR UPDATE SKIP LOCKED` et les replanifie dans la même transaction : plusieurs workers ne lancent jamais un passage deux fois.
+- Un passage (`RoutineRun`) a une origine (`planning`, `manual`, `webhook`) et un statut (`pending`, `queued`, `created`, `skipped`, `failed`). `POST /api/v1/routines/{routine_id}/launch` en lance un à la main.
+- Les budgets et le plafond d'autonomie (§8, §9) s'appliquent aux runs d'une routine comme aux autres.
+
+## 11. Chantiers
+
+Spec : `docs/specs/2026-11-espaces-de-travail.md`. Code : `libs/core/src/domain/worksite`, `libs/handlers-cards/src/worksites.rs`.
+
+Un chantier est une carte confiée à l'Exécutant, avec le run qui la traite. Il n'y a pas d'entité de plus : la page Chantiers de la console garde un projet courant, mémorisé côté navigateur.
+
+- `POST /api/v1/projects/{project_id}/worksites` lance un lot depuis un prompt libre (une carte) ou depuis des issues GitHub (une carte par issue, liée par la table `worksite_issues`). Un lot de N issues crée N cartes et N runs dans une seule transaction.
+- Une issue ne devient une carte qu'une fois (409 `issue_already_imported`) ; les issues sont lues avec le jeton d'installation limité au dépôt choisi (permission `issues`).
+- Seul un humain lance un chantier, depuis un dialogue qui couvre le dépôt choisi et la liste affichée. Le dépôt doit être autorisé par l'installation GitHub.
+- Le parallélisme n'a pas de limite par projet : au-delà de `EXECUTOR_CONCURRENCY`, les runs restent `queued`.
+
+## 12. Flux : carte → exécution → pull request
+
+```
+Carte « À faire »
+  │  clic humain (POST /api/v1/cards/{id}/executions)
+  ▼
+API : PDP card.execute (plafond d'autonomie), une exécution active par carte,
+      carte → « En cours », Run(Queued) + outbox, dans une transaction
+  │  Iggy → worker
+  ▼
+Worker : réclame le run (FOR UPDATE SKIP LOCKED, EXECUTOR_CONCURRENCY)
+  │  choisit l'identité Git, rafraîchit les jetons
+  │  crée la TaskGrant + le jeton de tâche (hachage en base)
+  │  lance le Job (runner-kube) : Secret de tâche, Secret de contexte
+  ▼
+Pod executor : clone par le proxy, branche matos/<id>
+  │  harnais (claude-code | codex | antigravity | mistral-vibe)
+  │    chaque appel modèle → proxy : validation, bascule de clé,
+  │                          réservation de budget, règlement (402 si refusé → Paused)
+  │    instantané après chaque écriture
+  │  garde de poussée, formatage, lint, commit, push par le proxy
+  │  marqueurs {"type":"matos",...} sur la sortie
+  ▼
+Worker : lit les logs, ToolCalls et coût du step, révoque le jeton de tâche
+  │  vérifie refs/heads/<branche> au SHA annoncé
+  │  ouvre la pull request en brouillon (membre, sinon GitHub App)
+  │  commentaire final sur la carte (comment_card_as_executor)
+  ▼
+Run Succeeded → événements Iggy → WebSocket → console (timeline, diff par étape)
+```
+
+En mode `audit`, le flux s'arrête avant le push : le rapport (et un éventuel plan, soumis à approbation) remplace la pull request.
+
+## 13. Observabilité
 
 - `telemetry` exporte les **spans** en OTLP/gRPC quand `OTLP_ENDPOINT` est défini ; les logs restent sur stderr. Jaeger (A6) n'accepte que des traces. Métriques et logs OTLP arriveront avec un collecteur, si le besoin apparaît : les coûts viennent de DataFusion, pas de métriques OTel.
 - Une seule trace par run, de l'API au MCP en passant par le worker : le `traceparent` voyage dans l'enveloppe Iggy, puis dans l'en-tête HTTP des appels MCP (vérifié : 45 spans sur 3 services pour un run réel).
@@ -199,7 +343,7 @@ sequenceDiagram
   - **coûts par projet, agent, tâche et utilisateur** sur une période depuis Postgres (`run_steps` joint aux runs, cartes et projets), pas depuis le Parquet.
 - Dev local : collecteur OTel + un backend de traces (A6).
 
-## 7. Dev local
+## 14. Dev local
 
 `docker-compose.yml` : `postgres:17`, `apache/iggy:0.9.0`, FerrisKey (API + migrations + console, figés sur un build de `main`), `ollama`, `jaeger`. Ports dans la plage 4000–4199 pour ne pas entrer en conflit avec mestier et FerrisKey en local (voir `README.md`).
 
@@ -207,7 +351,7 @@ sequenceDiagram
 
 Iggy 0.9 sous Docker Desktop : `IGGY_SHARDING_CPU_ALLOCATION=1`, sinon le serveur échoue à fixer la mémoire des shards sur un nœud NUMA.
 
-## 8. Décisions d'architecture
+## 15. Décisions d'architecture
 
 Ces choix ne sont couverts par aucun des repos de référence. Chacun a été présenté avec deux options ; la recommandation a été retenue, sauf mention contraire dans la colonne de droite.
 
