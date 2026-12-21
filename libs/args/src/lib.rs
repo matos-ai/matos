@@ -381,7 +381,7 @@ pub struct ObservabilityArgs {
     pub otlp_endpoint: Option<String>,
 }
 
-#[derive(Debug, Clone, Args)]
+#[derive(Clone, Args)]
 pub struct GithubArgs {
     #[arg(
         id = "github_api_base",
@@ -398,6 +398,27 @@ pub struct GithubArgs {
         default_value = "https://github.com"
     )]
     pub web_base: String,
+
+    /// The secret of the GitHub App webhook, `POST /api/v1/github/webhook`,
+    /// which answers 404 while it is unset.
+    #[arg(
+        id = "github_webhook_secret",
+        long = "github-webhook-secret",
+        env = "GITHUB_WEBHOOK_SECRET",
+        hide_env_values = true,
+        value_parser = NonEmptyStringValueParser::new()
+    )]
+    pub webhook_secret: Option<String>,
+}
+
+impl fmt::Debug for GithubArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("GithubArgs")
+            .field("api_base", &self.api_base)
+            .field("web_base", &self.web_base)
+            .field("webhook_secret", &masked(&self.webhook_secret))
+            .finish()
+    }
 }
 
 #[derive(Debug, Clone, Args)]
@@ -818,6 +839,17 @@ mod tests {
         let github = GithubCli::parse_from(["bin"]).github;
         assert_eq!(github.api_base, "https://api.github.com");
         assert_eq!(github.web_base, "https://github.com");
+        assert_eq!(github.webhook_secret, None);
+    }
+
+    #[test]
+    fn the_webhook_secret_is_read_and_never_shown() {
+        let github =
+            GithubCli::parse_from(["bin", "--github-webhook-secret", "s3cr3t-hook"]).github;
+        assert_eq!(github.webhook_secret.as_deref(), Some("s3cr3t-hook"));
+        let shown = format!("{github:?}");
+        assert!(!shown.contains("s3cr3t-hook"), "{shown}");
+        assert!(GithubCli::try_parse_from(["bin", "--github-webhook-secret", ""]).is_err());
     }
 
     #[derive(Parser)]
