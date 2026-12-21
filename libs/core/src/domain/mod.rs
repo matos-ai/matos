@@ -24,6 +24,7 @@ pub mod integration;
 pub mod label;
 pub mod mcp;
 pub mod member;
+pub mod notification;
 pub mod organization;
 pub mod project;
 pub mod provider;
