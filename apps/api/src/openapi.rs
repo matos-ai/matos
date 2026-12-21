@@ -70,8 +70,8 @@ use matos_handlers_identity::{
     default_agent::{DefaultAgentResponse, SetDefaultAgentRequest},
     list_members::{MemberListResponse, MemberResponse},
     me::{MeOrganization, MeResponse},
-    tokens::{CreateTokenRequest, CreatedTokenResponse, TokenListResponse, TokenResponse},
     notifications::{NotificationSettingsResponse, UpdateNotificationSettingsRequest},
+    tokens::{CreateTokenRequest, CreatedTokenResponse, TokenListResponse, TokenResponse},
 };
 use matos_handlers_inbox as inbox;
 use matos_handlers_integrations::{
