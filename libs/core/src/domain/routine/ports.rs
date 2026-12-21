@@ -1,9 +1,9 @@
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, RoutineId, RoutineTriggerId};
+use matos_common::{CoreError, OrganizationId, RoutineId, RoutineRunId, RoutineTriggerId};
 
 use super::{
     Routine, RoutineListing, RoutineRun, RoutineRunView, Trigger,
-    github::{GithubRoutineEvent, Settlement},
+    github::{GithubRoutineEvent, PendingReply, Settlement},
 };
 use crate::domain::source::TokenHash;
 
@@ -115,6 +115,27 @@ pub trait RoutineRunRepository: Send {
         limit: i64,
         offset: i64,
     ) -> impl Future<Output = Result<(Vec<RoutineRunView>, i64), CoreError>> + Send;
+
+    /// Locks, skipping those another worker holds, up to `limit` GitHub
+    /// passages started after `not_before` whose trigger replies, whose run
+    /// ended or never started, not replied yet, tried fewer than
+    /// `REPLY_ATTEMPTS` times and not claimed since `stale_before`; marks them
+    /// claimed at `now`.
+    fn claim_replies(
+        &mut self,
+        now: DateTime<Utc>,
+        stale_before: DateTime<Utc>,
+        not_before: DateTime<Utc>,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<PendingReply>, CoreError>> + Send;
+
+    /// Records the posted comment, or why it was not posted: a failure frees
+    /// the passage for another attempt.
+    fn settle_reply(
+        &mut self,
+        id: RoutineRunId,
+        outcome: Result<DateTime<Utc>, String>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
 
     /// Fails the passages still `pending` since before `before`; returns how many.
     fn fail_stale(

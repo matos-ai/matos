@@ -2,6 +2,7 @@ use std::time::Duration;
 
 use chrono::Utc;
 use matos_core::MatosUseCase;
+use matos_github::GithubApps;
 use tokio::sync::watch;
 
 const TICK_EVERY: Duration = Duration::from_secs(30);
@@ -15,11 +16,23 @@ const BATCH: i64 = 20;
 /// several workers can run it side by side without running a passage twice.
 pub struct RoutineScheduler {
     usecase: MatosUseCase,
+    /// Comments the issues and pull requests of GitHub passages; `None`
+    /// when the GitHub client could not be built.
+    github: Option<GithubApps>,
+    console_url: Option<String>,
 }
 
 impl RoutineScheduler {
-    pub fn new(usecase: MatosUseCase) -> Self {
-        Self { usecase }
+    pub fn new(
+        usecase: MatosUseCase,
+        github: Option<GithubApps>,
+        console_url: Option<String>,
+    ) -> Self {
+        Self {
+            usecase,
+            github,
+            console_url,
+        }
     }
 
     pub async fn run(self, mut stopped: watch::Receiver<bool>) {
@@ -31,7 +44,33 @@ impl RoutineScheduler {
             tokio::select! {
                 _ = stopped.wait_for(|stop| *stop) => break,
                 _ = every.tick() => self.drain().await,
-                _ = github.tick() => self.drain_github().await,
+                _ = github.tick() => {
+                    self.drain_github().await;
+                    self.drain_replies().await;
+                }
+            }
+        }
+    }
+
+    async fn drain_replies(&self) {
+        let Some(github) = &self.github else {
+            return;
+        };
+        loop {
+            match self
+                .usecase
+                .reply_github_passages(github, self.console_url.as_deref(), Utc::now(), BATCH)
+                .await
+            {
+                Ok(claimed) => {
+                    if i64::try_from(claimed).unwrap_or(i64::MAX) < BATCH {
+                        return;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(%error, "the GitHub replies tick failed");
+                    return;
+                }
             }
         }
     }

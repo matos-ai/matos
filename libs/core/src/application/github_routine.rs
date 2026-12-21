@@ -6,10 +6,14 @@ use serde_json::Value;
 use super::MatosUseCase;
 use crate::domain::{
     crew::ports::CrewRepository,
+    execution::ports::CodeHost,
     routine::{
         RoutineRun, TriggerKind,
-        github::{GithubRoutineEvent, GithubSignal, Settlement, granted, installation_of, matches},
-        ports::{GithubRoutineEventRepository, RoutineRepository},
+        github::{
+            GithubRoutineEvent, GithubSignal, PendingReply, Settlement, granted, installation_of,
+            matches, parse_subject, reply_body,
+        },
+        ports::{GithubRoutineEventRepository, RoutineRepository, RoutineRunRepository},
         service::{GithubTriggered, Job, RoutineScheduler},
     },
 };
@@ -18,6 +22,10 @@ use crate::domain::{
 const CLAIM_TIMEOUT: Duration = Duration::minutes(15);
 /// Settled deliveries are kept this long, to see what became of them.
 const EVENT_RETENTION: Duration = Duration::days(7);
+/// A claimed comment not settled after this was interrupted (worker stopped).
+const REPLY_CLAIM_TIMEOUT: Duration = Duration::minutes(10);
+/// A run that ends later than this after its passage gets no comment.
+const REPLY_MAX_AGE: Duration = Duration::days(7);
 
 /// The passages one GitHub delivery started or skipped in an organization.
 struct Passages {
@@ -152,6 +160,84 @@ impl MatosUseCase {
             }
         }
         Ok(passages)
+    }
+
+    /// Comments the issue or pull request of each GitHub passage whose run
+    /// ended, or never started, when its trigger replies. Returns how many
+    /// passages it claimed; a failed comment is tried again on a later tick.
+    pub async fn reply_github_passages<G: CodeHost>(
+        &self,
+        github: &G,
+        console_url: Option<&str>,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<usize, CoreError> {
+        let replies = self.claim_github_replies(now, limit).await?;
+        for reply in &replies {
+            let posted = self.post_reply(github, console_url, reply).await;
+            if let Err(error) = &posted {
+                tracing::warn!(
+                    routine_run_id = %reply.routine_run_id.0,
+                    attempt = reply.attempts + 1,
+                    %error,
+                    "the GitHub comment of a routine passage failed"
+                );
+            }
+            self.settle_github_reply(reply, posted.map(|()| self::now()))
+                .await?;
+        }
+        Ok(replies.len())
+    }
+
+    async fn post_reply<G: CodeHost>(
+        &self,
+        github: &G,
+        console_url: Option<&str>,
+        reply: &PendingReply,
+    ) -> Result<(), String> {
+        let (repository, number) = parse_subject(&reply.subject)
+            .ok_or_else(|| format!("sujet illisible : {}", reply.subject))?;
+        let installation = self
+            .github_installation_for(reply.organization_id)
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| "GitHub n'est plus connecté à l'organisation".to_owned())?;
+        let link = console_url
+            .map(|base| format!("{}/tasks/{}", base.trim_end_matches('/'), reply.card_id.0));
+        github
+            .comment_issue(
+                reply.organization_id,
+                installation.installation_id,
+                &repository,
+                number,
+                &reply_body(reply, link.as_deref()),
+            )
+            .await
+            .map_err(|error| error.to_string())
+    }
+
+    #[transactional(routine_run)]
+    async fn claim_github_replies(
+        &self,
+        now: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<PendingReply>, CoreError> {
+        let mut routine_run_repository = routine_run_repository;
+        routine_run_repository
+            .claim_replies(now, now - REPLY_CLAIM_TIMEOUT, now - REPLY_MAX_AGE, limit)
+            .await
+    }
+
+    #[transactional(routine_run)]
+    async fn settle_github_reply(
+        &self,
+        reply: &PendingReply,
+        outcome: Result<DateTime<Utc>, String>,
+    ) -> Result<(), CoreError> {
+        let mut routine_run_repository = routine_run_repository;
+        routine_run_repository
+            .settle_reply(reply.routine_run_id, outcome)
+            .await
     }
 
     #[transactional(github_routine_event)]

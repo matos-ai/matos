@@ -284,7 +284,19 @@ async fn main() -> anyhow::Result<()> {
             price_book(),
         ),
     );
-    let routines = RoutineScheduler::new(usecase.clone());
+    let routines = RoutineScheduler::new(
+        usecase.clone(),
+        GithubApps::new(
+            usecase.clone(),
+            GithubBases {
+                api_base: args.github.api_base.clone(),
+                web_base: args.github.web_base.clone(),
+            },
+        )
+        .map_err(|error| tracing::warn!(%error, "GitHub routine passages get no comment"))
+        .ok(),
+        args.console_url.clone(),
+    );
     let identities = match args.provisioner.provisioner(&args.exchange)? {
         Some(provisioner) => Some(IdentitySweeper::new(usecase.clone(), provisioner)),
         None => {

@@ -2,6 +2,7 @@
 
 use chrono::{SubsecRound, Utc};
 use matos_common::{OrganizationId, RoutineId};
+use matos_core::domain::execution::ports::MockCodeHost;
 use matos_core::{
     MatosUseCase,
     domain::{
@@ -10,11 +11,13 @@ use matos_core::{
         authorization::Subject,
         card::attributes::Priority,
         crew::{CrewAgent, service::CreateAgent},
+        provider::ProviderKind,
         routine::{
             IfMissed, IfOpen,
             github::GithubTriggerSpec,
             service::{AddTrigger, CreateRoutine},
         },
+        user_provider::service::PutUserProvider,
     },
     infrastructure::{
         agent_identity::postgres::PgAgentIdentityRepository, crypto::SecretCipher, postgres,
@@ -22,13 +25,15 @@ use matos_core::{
 };
 use serde_json::{Value, json};
 use sqlx::PgPool;
+use std::sync::{Arc, Mutex as StdMutex};
 use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const BATCH: i64 = 1_000;
 
-/// A tick claims every organization's deliveries: the tests take turns.
-static TICKS: Mutex<()> = Mutex::const_new(());
+/// A tick claims every organization's deliveries and replies: the tests
+/// take turns, start to end.
+static SERIAL: Mutex<()> = Mutex::const_new(());
 
 fn database_url() -> Option<String> {
     match std::env::var("DATABASE_URL") {
@@ -137,13 +142,23 @@ impl Fixture {
         if_open: IfOpen,
         github: GithubTriggerSpec,
     ) -> RoutineId {
+        self.named("Review", agent, if_open, github).await
+    }
+
+    async fn named(
+        &self,
+        name: &str,
+        agent: &CrewAgent,
+        if_open: IfOpen,
+        github: GithubTriggerSpec,
+    ) -> RoutineId {
         let routine = self
             .usecase
             .create_routine(
                 self.subject(),
                 CreateRoutine {
                     slug: None,
-                    name: "Review".into(),
+                    name: name.into(),
                     prompt: "Relis la pull request.".into(),
                     agent_id: agent.id,
                     project_id: None,
@@ -192,7 +207,6 @@ impl Fixture {
         .execute(&self.pool)
         .await
         .unwrap();
-        let _turn = TICKS.lock().await;
         self.usecase
             .tick_github_events(Utc::now().trunc_subsecs(6), BATCH)
             .await
@@ -264,6 +278,7 @@ fn pull_request(repository: &str, number: i64, action: &str, association: &str) 
 
 #[tokio::test]
 async fn an_opened_pull_request_starts_the_review_routine_on_its_repository() {
+    let _serial = SERIAL.lock().await;
     let Some(fixture) = fixture().await else {
         return;
     };
@@ -302,6 +317,7 @@ async fn an_opened_pull_request_starts_the_review_routine_on_its_repository() {
 
 #[tokio::test]
 async fn a_bot_or_an_outside_contributor_starts_nothing() {
+    let _serial = SERIAL.lock().await;
     let Some(fixture) = fixture().await else {
         return;
     };
@@ -344,6 +360,7 @@ async fn a_bot_or_an_outside_contributor_starts_nothing() {
 
 #[tokio::test]
 async fn if_open_holds_per_pull_request_not_per_routine() {
+    let _serial = SERIAL.lock().await;
     let Some(fixture) = fixture().await else {
         return;
     };
@@ -382,6 +399,7 @@ async fn if_open_holds_per_pull_request_not_per_routine() {
 
 #[tokio::test]
 async fn a_repository_the_agent_may_not_use_skips_the_passage() {
+    let _serial = SERIAL.lock().await;
     let Some(fixture) = fixture().await else {
         return;
     };
@@ -409,6 +427,7 @@ async fn a_repository_the_agent_may_not_use_skips_the_passage() {
 
 #[tokio::test]
 async fn a_disabled_trigger_or_another_event_matches_nothing() {
+    let _serial = SERIAL.lock().await;
     let Some(fixture) = fixture().await else {
         return;
     };
@@ -429,6 +448,217 @@ async fn a_disabled_trigger_or_another_event_matches_nothing() {
         fixture.settled(&delivery).await.1.as_deref(),
         Some("aucune routine ne correspond")
     );
+}
+
+type Posted = Arc<StdMutex<Vec<(i64, String, u64, String)>>>;
+
+fn recording_host() -> (MockCodeHost, Posted) {
+    let posted: Posted = Arc::default();
+    let mut host = MockCodeHost::new();
+    let sink = Arc::clone(&posted);
+    host.expect_comment_issue()
+        .returning(move |_, installation, repository, number, body| {
+            sink.lock().unwrap().push((
+                installation,
+                repository.to_string(),
+                number,
+                body.to_owned(),
+            ));
+            Box::pin(async { Ok(()) })
+        });
+    (host, posted)
+}
+
+impl Fixture {
+    async fn provider(&self) {
+        self.usecase
+            .put_user_provider(PutUserProvider {
+                subject: self.subject(),
+                kind: ProviderKind::Anthropic,
+                secret: Some(SecretToken::new("sk-ant-api03-abcdefgh1234")),
+                base_url: None,
+                default_model: "claude-sonnet-5-5".into(),
+                is_default: None,
+            })
+            .await
+            .unwrap();
+    }
+
+    async fn reply(&self, host: &MockCodeHost) -> usize {
+        self.usecase
+            .reply_github_passages(host, Some("https://matos.example/"), Utc::now(), BATCH)
+            .await
+            .unwrap()
+    }
+
+    /// Ends the passage's run with a last answer, or leaves a refused one alone.
+    async fn finish(&self, routine: RoutineId) -> Option<Uuid> {
+        let run_id: Option<Uuid> =
+            sqlx::query_scalar("SELECT run_id FROM routine_runs WHERE routine_id = $1")
+                .bind(routine.0)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        let run_id = run_id?;
+        sqlx::query("UPDATE runs SET status = 'succeeded', finished_at = now() WHERE id = $1")
+            .bind(run_id)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        for (seq, text, parent) in [
+            (1, "Je regarde.", None),
+            (2, "Réponse finale : RAS @alice.", None),
+            (3, "texte d'un sous-agent", Some("call-1")),
+        ] {
+            let mut payload = json!({"text": text, "truncated": false});
+            if let Some(parent) = parent {
+                payload["parent"] = json!(parent);
+            }
+            sqlx::query(
+                "INSERT INTO run_events (run_id, organization_id, seq, kind, payload)
+                 VALUES ($1, $2, $3, 'assistant_text', $4)",
+            )
+            .bind(run_id)
+            .bind(self.organization_id.0)
+            .bind(seq as i64)
+            .bind(payload)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+        Some(run_id)
+    }
+}
+
+#[tokio::test]
+async fn the_issue_or_pull_request_gets_one_comment_when_the_run_ends() {
+    let _serial = SERIAL.lock().await;
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let agent = fixture.agent(&["acme/api"]).await;
+    fixture.provider().await;
+    let routine = fixture
+        .routine(&agent, IfOpen::Always, trigger("pull_request_opened"))
+        .await;
+    fixture
+        .deliver(
+            "pull_request",
+            pull_request("acme/api", 12, "opened", "MEMBER"),
+        )
+        .await;
+    let card = fixture.passages(routine).await[0].card_id.unwrap();
+    assert!(
+        fixture.finish(routine).await.is_some(),
+        "the agent run started"
+    );
+    let (host, posted) = recording_host();
+
+    fixture.reply(&host).await;
+    fixture.reply(&host).await;
+
+    let posted: Vec<_> = posted
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(installation, ..)| *installation == fixture.installation_id)
+        .cloned()
+        .collect();
+    assert_eq!(posted.len(), 1, "{posted:?}");
+    let (installation, repository, number, body) = &posted[0];
+    assert_eq!(*installation, fixture.installation_id);
+    assert_eq!((repository.as_str(), *number), ("acme/api", 12));
+    assert!(
+        body.starts_with("**Review** · terminé\n\nRéponse finale : RAS @\u{200B}alice.\n\n"),
+        "{body}"
+    );
+    assert!(body.ends_with(&format!(
+        "[Voir la tâche dans Matos](https://matos.example/tasks/{card})"
+    )));
+    let replied: bool =
+        sqlx::query_scalar("SELECT replied_at IS NOT NULL FROM routine_runs WHERE routine_id = $1")
+            .bind(routine.0)
+            .fetch_one(&fixture.pool)
+            .await
+            .unwrap();
+    assert!(replied);
+}
+
+#[tokio::test]
+async fn a_failed_comment_is_tried_three_times_and_a_silent_trigger_never_comments() {
+    let _serial = SERIAL.lock().await;
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let agent = fixture.agent(&["acme/api"]).await;
+    let loud = fixture
+        .routine(&agent, IfOpen::Always, trigger("issue_opened"))
+        .await;
+    let quiet = fixture
+        .named(
+            "Review muette",
+            &agent,
+            IfOpen::Always,
+            GithubTriggerSpec {
+                reply: false,
+                ..trigger("pull_request_opened")
+            },
+        )
+        .await;
+    let issue = json!({
+        "action": "opened",
+        "repository": {"full_name": "acme/api"},
+        "sender": {"login": "alice", "type": "User"},
+        "issue": {
+            "number": 7,
+            "title": "Bug",
+            "html_url": "https://github.com/acme/api/issues/7",
+            "user": {"login": "alice", "type": "User"},
+            "author_association": "MEMBER",
+        },
+    });
+    fixture.deliver("issues", issue).await;
+    fixture
+        .deliver(
+            "pull_request",
+            pull_request("acme/api", 8, "opened", "MEMBER"),
+        )
+        .await;
+    fixture.finish(loud).await;
+    fixture.finish(quiet).await;
+    let attempts = Arc::new(StdMutex::new(Vec::new()));
+    let mut failing = MockCodeHost::new();
+    let sink = Arc::clone(&attempts);
+    failing
+        .expect_comment_issue()
+        .returning(move |_, installation, repository, number, _| {
+            sink.lock()
+                .unwrap()
+                .push((installation, format!("{repository}#{number}")));
+            Box::pin(async { Err(matos_common::CoreError::Invalid("github_down".into())) })
+        });
+
+    for _ in 0..5 {
+        fixture.reply(&failing).await;
+    }
+
+    let mine: Vec<String> = attempts
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(installation, _)| *installation == fixture.installation_id)
+        .map(|(_, subject)| subject.clone())
+        .collect();
+    assert_eq!(mine, vec!["acme/api#7"; 3]);
+    let (tries, error): (i16, Option<String>) = sqlx::query_as(
+        "SELECT reply_attempts, reply_error FROM routine_runs WHERE routine_id = $1",
+    )
+    .bind(loud.0)
+    .fetch_one(&fixture.pool)
+    .await
+    .unwrap();
+    assert_eq!(tries, 3);
+    assert!(error.unwrap().contains("github_down"));
 }
 
 /// Stands in for the worker's sweep: an agent runs only once FerrisKey holds

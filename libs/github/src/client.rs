@@ -1106,11 +1106,63 @@ impl GithubClient {
         Ok(created.html_url)
     }
 
+    /// Comments an issue or a pull request. Tries `issues: write`, then
+    /// `pull_requests: write`, which an App created before it asked for the
+    /// first still has: that one only comments pull requests.
+    pub async fn comment_issue(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: u64,
+        body: &str,
+    ) -> Result<(), GithubError> {
+        let token = match self
+            .issues_token(installation_id, repository, "write")
+            .await
+        {
+            Err(GithubError::MissingPermission("issues")) => {
+                self.permission_token(
+                    installation_id,
+                    repository,
+                    json!({"pull_requests": "write"}),
+                )
+                .await?
+            }
+            other => other?,
+        };
+        Self::send(
+            self.request(
+                self.http
+                    .post(self.url(&format!(
+                        "/repos/{}/{}/issues/{number}/comments",
+                        repository.owner(),
+                        repository.name()
+                    )))
+                    .header(AUTHORIZATION, format!("Bearer {}", token.token.expose()))
+                    .json(&json!({ "body": body })),
+            ),
+        )
+        .await
+        .map_err(missing_issues_permission)?;
+        Ok(())
+    }
+
     async fn issues_token(
         &self,
         installation_id: i64,
         repository: &RepositoryRef,
         access: &str,
+    ) -> Result<InstallationToken, GithubError> {
+        self.permission_token(installation_id, repository, json!({"issues": access}))
+            .await
+            .map_err(missing_issues_permission)
+    }
+
+    async fn permission_token(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        permissions: Value,
     ) -> Result<InstallationToken, GithubError> {
         let jwt = jwt::sign(
             self.app.app_id,
@@ -1126,12 +1178,11 @@ impl GithubClient {
                     .bearer_auth(jwt)
                     .json(&json!({
                         "repositories": [repository.name()],
-                        "permissions": {"issues": access},
+                        "permissions": permissions,
                     })),
             ),
         )
-        .await
-        .map_err(missing_issues_permission)?;
+        .await?;
         let issued: TokenResponse = Self::decode(response).await?;
         Ok(InstallationToken {
             token: SecretToken::new(issued.token),
@@ -1610,6 +1661,8 @@ mod tests {
         thread_status: Option<u16>,
         comment_status: Option<u16>,
         comment_calls: usize,
+        refuse_issues_token: bool,
+        posted_comments: Vec<(String, String, Value)>,
     }
 
     type Shared = Arc<StdMutex<Recorded>>;
@@ -1618,16 +1671,38 @@ mod tests {
         State(shared): State<Shared>,
         headers: HeaderMap,
         Json(body): Json<Value>,
-    ) -> Json<Value> {
+    ) -> axum::response::Response {
         let mut recorded = shared.lock().unwrap();
+        let refused = recorded.refuse_issues_token && body["permissions"].get("issues").is_some();
         recorded.token_bodies.push(body);
         recorded.token_headers.push(headers);
+        if refused {
+            return (
+                AxumStatus::UNPROCESSABLE_ENTITY,
+                Json(json!({"message": "The permissions requested are not granted to this installation."})),
+            )
+                .into_response();
+        }
         let n = recorded.token_bodies.len();
         let expires_at = recorded
             .expires_at
             .clone()
             .unwrap_or_else(|| (Utc::now() + Duration::hours(1)).to_rfc3339());
-        Json(json!({"token": format!("ghs_secret{n}"), "expires_at": expires_at}))
+        Json(json!({"token": format!("ghs_secret{n}"), "expires_at": expires_at})).into_response()
+    }
+
+    async fn post_comment(
+        State(shared): State<Shared>,
+        Path((owner, repo, number)): Path<(String, String, String)>,
+        headers: HeaderMap,
+        Json(body): Json<Value>,
+    ) -> impl IntoResponse {
+        let mut recorded = shared.lock().unwrap();
+        let token = headers["authorization"].to_str().unwrap().to_owned();
+        recorded
+            .posted_comments
+            .push((format!("{owner}/{repo}#{number}"), token, body));
+        (AxumStatus::CREATED, Json(json!({"id": 1})))
     }
 
     async fn repositories(
@@ -1910,6 +1985,10 @@ mod tests {
             .route(
                 "/repos/{owner}/{repo}/issues/comments",
                 get(thread_comments),
+            )
+            .route(
+                "/repos/{owner}/{repo}/issues/{number}/comments",
+                post(post_comment),
             )
             .route(
                 "/applications/{client_id}/grant",
@@ -2956,6 +3035,51 @@ mod tests {
         assert_eq!(second.comments.len(), 1);
         assert_eq!(second.comments[0].author, "ghost");
         assert_eq!(shared.lock().unwrap().comment_calls, 1);
+    }
+
+    #[tokio::test]
+    async fn a_comment_asks_for_issues_then_falls_back_to_pull_requests() {
+        let shared = Shared::default();
+        let client = serve(Arc::clone(&shared)).await;
+        client
+            .comment_issue(5, &repo_ref("acme/api"), 12, "Relu.")
+            .await
+            .unwrap();
+        shared.lock().unwrap().refuse_issues_token = true;
+        client
+            .comment_issue(5, &repo_ref("acme/api"), 13, "Relu aussi.")
+            .await
+            .unwrap();
+
+        let recorded = shared.lock().unwrap();
+        let permissions: Vec<&Value> = recorded
+            .token_bodies
+            .iter()
+            .map(|body| &body["permissions"])
+            .collect();
+        assert_eq!(
+            permissions,
+            vec![
+                &json!({"issues": "write"}),
+                &json!({"issues": "write"}),
+                &json!({"pull_requests": "write"}),
+            ]
+        );
+        assert_eq!(
+            recorded.posted_comments,
+            vec![
+                (
+                    "acme/api#12".to_owned(),
+                    "Bearer ghs_secret1".to_owned(),
+                    json!({"body": "Relu."})
+                ),
+                (
+                    "acme/api#13".to_owned(),
+                    "Bearer ghs_secret3".to_owned(),
+                    json!({"body": "Relu aussi."})
+                ),
+            ]
+        );
     }
 
     #[tokio::test]
