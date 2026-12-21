@@ -1,4 +1,5 @@
 mod agent_identity;
+mod agent_memory;
 mod agent_run;
 mod agent_task_pipeline;
 mod api_token;

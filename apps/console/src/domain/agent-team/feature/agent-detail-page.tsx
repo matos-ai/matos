@@ -14,6 +14,10 @@ import {
 	diffForm,
 } from '#/domain/agent-team/agent-config'
 import {
+	describeMemoryError,
+	withoutLine,
+} from '#/domain/agent-team/agent-memory'
+import {
 	type AgentTabId,
 	resolveAgentTab,
 } from '#/domain/agent-team/agent-tabs'
@@ -27,9 +31,11 @@ import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
 	useActiveRuns,
 	useAgentCards,
+	useReplaceTeamAgentMemory,
 	useRestoreTeamAgentRevision,
 	useTeamAgent,
 	useTeamAgentIdentity,
+	useTeamAgentMemory,
 	useTeamAgentRevisions,
 	useTeamAgents,
 	useUpdateTeamAgent,
@@ -52,6 +58,7 @@ import {
 	type InstructionsMode,
 	InstructionsTab,
 } from '#/domain/agent-team/ui/instructions-tab'
+import { MemoryTab } from '#/domain/agent-team/ui/memory-tab'
 import { OverviewTab } from '#/domain/agent-team/ui/overview-tab'
 import { PermsTab } from '#/domain/agent-team/ui/perms-tab'
 import { RevisionsTab } from '#/domain/agent-team/ui/revisions-tab'
@@ -100,6 +107,8 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const update = useUpdateTeamAgent()
 	const restore = useRestoreTeamAgentRevision()
 	const revisions = useTeamAgentRevisions(agent.id, tab === 'rev')
+	const memory = useTeamAgentMemory(agent.id, tab === 'memory')
+	const replaceMemory = useReplaceTeamAgentMemory()
 	const agentCards = useAgentCards(agent.id)
 	const allCards = useCards()
 	const activeRuns = useActiveRuns()
@@ -266,6 +275,18 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 			},
 		)
 
+	const saveMemory = (content: string, success: string, onSaved?: () => void) =>
+		replaceMemory.mutate(
+			{ path: { agent_id: agent.id }, body: { content } },
+			{
+				onSuccess: () => {
+					onSaved?.()
+					setMessage(success)
+				},
+				onError: (error) => setMessage(describeMemoryError(error)),
+			},
+		)
+
 	const assign = (agentId: string) =>
 		void navigate({ to: '/tasks/nouvelle', search: { agent: agentId } })
 
@@ -356,6 +377,23 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 						mode={mode}
 						instr={form.instr}
 						onChange={(instr) => patch({ instr })}
+					/>
+				) : null}
+				{tab === 'memory' ? (
+					<MemoryTab
+						memory={memory.data}
+						loading={memory.isPending}
+						error={memory.isError}
+						saving={replaceMemory.isPending}
+						onRemoveLine={(index) =>
+							saveMemory(
+								withoutLine(memory.data?.content ?? '', index),
+								'Ligne supprimée',
+							)
+						}
+						onSave={(content, onSaved) =>
+							saveMemory(content, 'Mémoire enregistrée', onSaved)
+						}
 					/>
 				) : null}
 				{tab === 'skills' ? (

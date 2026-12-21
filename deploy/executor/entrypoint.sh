@@ -9,6 +9,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/checkpoint.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/toolchain.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/compress.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/memory.sh"
 
 : "${GIT_REMOTE:?}" "${BASE_BRANCH:?}" "${BRANCH:?}" "${MODEL:?}" "${MAX_TURNS:?}" "${PROMPT:?}"
 : "${MATOS_TASK_TOKEN:?}"
@@ -231,6 +232,8 @@ fi
 PROMPT="$PROMPT$(guard_commands_prompt)"
 export PROMPT
 agent_status=0
+memory_prepare
+PROMPT="$PROMPT$(memory_prompt)"
 
 if [ "$mode" = audit ]; then
   : "${REPORT_PATH:?}" "${PLAN_PATH:?}" "${ISSUES_PATH:?}"
@@ -250,6 +253,7 @@ if [ "$mode" = audit ]; then
   # Issues are optional too: the agent writes them only when the card asks.
   emit_report "$ISSUES_PATH" issues || true
   emit_report "$TRIAGE_PATH" triage || true
+  memory_emit || echo "memory proposals not sent" >&2
   # The worker judges the audit from the report and the summary it read;
   # a stop of Claude Code is in its stream.
   marker audit_done
@@ -270,6 +274,7 @@ fi
 run_agent change || agent_status=$?
 checkpoint_final "$harness" || true
 checkpoint_emit || echo "checkpoints not sent" >&2
+memory_emit || echo "memory proposals not sent" >&2
 
 # Commits the agent made itself are folded into one per repository, with its
 # message; nothing is pushed unless every changed repository passes the guard.

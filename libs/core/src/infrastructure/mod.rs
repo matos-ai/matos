@@ -1,4 +1,5 @@
 pub mod agent_identity;
+pub mod agent_memory;
 pub mod agent_task;
 pub mod api_token;
 pub mod approval;

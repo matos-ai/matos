@@ -56,6 +56,25 @@ export function useTeamAgentIdentity(agentId: string) {
 	})
 }
 
+export function useTeamAgentMemory(agentId: string, enabled = true) {
+	const accessToken = useAccessToken()
+	return useQuery({
+		...tanstackApi.get('/api/v1/team/agents/{agent_id}/memory', {
+			path: { agent_id: agentId },
+		}).queryOptions,
+		enabled: Boolean(accessToken) && enabled,
+	})
+}
+
+export function useReplaceTeamAgentMemory() {
+	const client = useQueryClient()
+	return useMutation({
+		...tanstackApi.mutation('put', '/api/v1/team/agents/{agent_id}/memory')
+			.mutationOptions,
+		onSuccess: () => invalidatePath(client, '/api/v1/team/agents'),
+	})
+}
+
 export function useAgentCards(agentId: string) {
 	const accessToken = useAccessToken()
 	return useQuery({

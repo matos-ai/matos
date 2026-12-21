@@ -151,6 +151,7 @@ pub(super) struct StreamReader {
     pushed: Vec<PushedBranch>,
     companions: Option<CompanionOutcome>,
     extra_outcome: Option<CompanionOutcome>,
+    memory: Vec<String>,
     pending: HashMap<String, PendingCall>,
     order: Vec<String>,
     events: Vec<SequencedRunEvent>,
@@ -209,6 +210,7 @@ impl StreamReader {
             pushed: Vec::new(),
             companions: None,
             extra_outcome: None,
+            memory: Vec::new(),
             pending: HashMap::new(),
             order: Vec::new(),
             events: Vec::new(),
@@ -235,6 +237,7 @@ impl StreamReader {
         self.pushed.clear();
         self.companions = None;
         self.extra_outcome = None;
+        self.memory.clear();
         self.pending.clear();
         self.order.clear();
         self.events.clear();
@@ -403,6 +406,16 @@ impl StreamReader {
                 .map(|name| self.redactor.apply(name))
                 .collect(),
         })
+    }
+
+    /// The facts the agent proposed for its memory; one holding the task
+    /// token is left out.
+    pub(super) fn memory_facts(&self) -> Vec<&str> {
+        self.memory
+            .iter()
+            .filter(|fact| self.redactor.apply(fact) == **fact)
+            .map(String::as_str)
+            .collect()
     }
 
     /// The audit report the output carried, redacted.
@@ -639,6 +652,9 @@ impl StreamReader {
                 });
                 self.digest.marker = Some(marker.clone());
                 self.dirty = true;
+            }
+            TaskLine::Matos(TaskMarker::Memory { facts }) => {
+                self.memory.clone_from(facts);
             }
             TaskLine::Matos(TaskMarker::Companions { cloned, failed }) => {
                 self.companions = Some(CompanionOutcome {
@@ -1238,6 +1254,19 @@ mod tests {
                 text: "!".into()
             }]
         );
+    }
+
+    #[test]
+    fn memory_facts_are_kept_apart_from_the_outcome_and_never_carry_the_token() {
+        let mut reader = StreamReader::new(Harness::ClaudeCode, Redactor::new("tok-secret"));
+        reader.accept(&TaskLine::Matos(TaskMarker::NoChanges));
+        reader.accept(&TaskLine::Matos(TaskMarker::Memory {
+            facts: vec!["Tests : `make test`".into(), "le jeton tok-secret".into()],
+        }));
+        assert_eq!(reader.marker(), Some(&TaskMarker::NoChanges));
+        assert_eq!(reader.memory_facts(), ["Tests : `make test`"]);
+        reader.reset();
+        assert!(reader.memory_facts().is_empty());
     }
 
     #[test]
