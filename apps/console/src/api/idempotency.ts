@@ -67,13 +67,15 @@ export function useIdempotentMutation<
 		return withIdempotencyKey(variables, key.current)
 	}, [])
 	const { mutate, mutateAsync } = mutation
-	const keyedMutate = useCallback<typeof mutate>(
-		(variables, mutateOptions) => mutate(keyed(variables), mutateOptions),
+	const keyedMutate = useCallback(
+		(...[variables, mutateOptions]: Parameters<typeof mutate>) =>
+			mutate(keyed(variables as TVars), mutateOptions),
 		[mutate, keyed],
-	)
-	const keyedMutateAsync = useCallback<typeof mutateAsync>(
-		(variables, mutateOptions) => mutateAsync(keyed(variables), mutateOptions),
+	) as typeof mutate
+	const keyedMutateAsync = useCallback(
+		(...[variables, mutateOptions]: Parameters<typeof mutateAsync>) =>
+			mutateAsync(keyed(variables as TVars), mutateOptions),
 		[mutateAsync, keyed],
-	)
+	) as typeof mutateAsync
 	return { ...mutation, mutate: keyedMutate, mutateAsync: keyedMutateAsync }
 }
