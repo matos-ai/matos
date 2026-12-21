@@ -1,4 +1,4 @@
-use matos_handlers::{errors::ApiErrorResponse, health};
+use matos_handlers::{errors::ApiErrorResponse, health, version};
 use matos_handlers_analytics::{
     self as analytics,
     agents::AgentResponse,
@@ -176,6 +176,7 @@ use utoipa::{
     paths(
         health::live,
         health::ready,
+        version::handler,
         identity::me::handler,
         identity::list_members::handler,
         identity::default_agent::get_handler,
@@ -336,6 +337,7 @@ use utoipa::{
     ),
     components(schemas(
         ApiErrorResponse,
+        version::VersionResponse,
         MeResponse,
         MeOrganization,
         DefaultAgentResponse,
@@ -558,6 +560,7 @@ use utoipa::{
     modifiers(&BearerAuth, &IdempotencyKey),
     tags(
         (name = health::TAG, description = "Liveness and readiness probes"),
+        (name = version::TAG, description = "The version of the API"),
         (name = identity::TAG, description = "The authenticated caller"),
         (name = runs::TAG, description = "Transcripts and the runs processing them"),
         (name = cards::TAG, description = "The Kanban board and its human validation"),
@@ -769,6 +772,15 @@ mod tests {
         for field in ["client", "projects", "cards"] {
             assert!(detail[field].is_object(), "{field}");
         }
+    }
+
+    #[test]
+    fn the_version_is_documented_without_authentication() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let operation = &spec["paths"]["/api/v1/version"]["get"];
+        assert_eq!(operation["operationId"], "getVersion");
+        assert!(operation["security"].is_null());
+        assert!(spec["components"]["schemas"]["VersionResponse"].is_object());
     }
 
     #[test]

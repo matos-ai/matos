@@ -972,6 +972,7 @@ export namespace Schemas {
     tool_calls: Array<ToolCallResponse>;
   };
   export type UsageTotals = { cost_micros: number; input_tokens: number; output_tokens: number };
+  export type VersionResponse = { version: string };
   export type RunTimelineResponse = {
     decisions: Array<DecisionResponse>;
     run: RunResponse;
@@ -3274,6 +3275,13 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
+  export type get_GetVersion = {
+    method: "GET";
+    path: "/api/v1/version";
+    requestFormat: "json";
+    parameters: never;
+    responses: { 200: Schemas.VersionResponse };
+  };
   export type post_RestoreTeamAgentRevision = {
     method: "POST";
     path: "/api/v1/team/agents/{agent_id}/revisions/{revision}/restore";
@@ -3438,6 +3446,7 @@ export type EndpointByMethod = {
     "/api/v1/team/agents/{agent_id}": Endpoints.get_GetTeamAgent;
     "/api/v1/team/agents/{agent_id}/identity": Endpoints.get_GetTeamAgentIdentity;
     "/api/v1/team/agents/{agent_id}/revisions": Endpoints.get_ListTeamAgentRevisions;
+    "/api/v1/version": Endpoints.get_GetVersion;
     "/health/live": Endpoints.get_GetLiveness;
     "/health/ready": Endpoints.get_GetReadiness;
   };
