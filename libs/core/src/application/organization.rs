@@ -48,6 +48,15 @@ impl MatosUseCase {
             .await
     }
 
+    /// The issuer URLs a client can sign in against, for every organization or
+    /// for the one with `slug`. Slugs and ids are never part of the answer.
+    #[transactional(organization)]
+    pub async fn auth_issuers(&self, slug: Option<&str>) -> Result<Vec<String>, CoreError> {
+        OrganizationService::new(organization_repository)
+            .issuers(slug)
+            .await
+    }
+
     #[transactional(organization)]
     pub async fn default_agent(
         &self,

@@ -22,7 +22,7 @@ use matos_core::{
     },
 };
 use matos_github::{GithubApps, GithubBases};
-use matos_handlers::{AppState, Delegation, auth::LocalUser};
+use matos_handlers::{AppState, Delegation, auth::LocalUser, auth_config::AuthConfig};
 use matos_handlers_integrations::{GithubIntegration, signer::StateSigner};
 use matos_handlers_realtime::{Gateway, Hub, StreamHub, auth::LocalSessions, consumer, run_stream};
 use matos_integrations::{HttpConnector, McpHttp, NetworkPolicy};
@@ -157,6 +157,14 @@ async fn main() -> anyhow::Result<()> {
     let mcp_http = McpHttp::new(network_policy(&args.integrations))
         .context("building the MCP connectors client")?;
     let sign_in = args.auth.provider;
+    let auth_config = args
+        .auth
+        .audience()
+        .map_err(anyhow::Error::msg)?
+        .map(|audience| AuthConfig {
+            client_id: args.auth.cli_client_id.clone(),
+            resource: audience.to_owned(),
+        });
     let state = AppState {
         usecase,
         verifier,
@@ -215,6 +223,7 @@ async fn main() -> anyhow::Result<()> {
         router::SignIn {
             local_user,
             realtime,
+            auth_config,
         },
         analytics,
         catalog::build()?,

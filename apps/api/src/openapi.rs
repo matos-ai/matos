@@ -1,4 +1,4 @@
-use matos_handlers::{errors::ApiErrorResponse, health, version};
+use matos_handlers::{auth_config, errors::ApiErrorResponse, health, version};
 use matos_handlers_analytics::{
     self as analytics,
     agents::AgentResponse,
@@ -178,6 +178,7 @@ use utoipa::{
         health::live,
         health::ready,
         version::handler,
+        auth_config::handler,
         identity::me::handler,
         identity::list_members::handler,
         identity::default_agent::get_handler,
@@ -342,6 +343,7 @@ use utoipa::{
     components(schemas(
         ApiErrorResponse,
         version::VersionResponse,
+        auth_config::AuthConfigResponse,
         MeResponse,
         MeOrganization,
         DefaultAgentResponse,
@@ -567,6 +569,7 @@ use utoipa::{
     )),
     modifiers(&BearerAuth, &IdempotencyKey),
     tags(
+        (name = auth_config::TAG, description = "How a client signs in"),
         (name = health::TAG, description = "Liveness and readiness probes"),
         (name = version::TAG, description = "The version of the API"),
         (name = identity::TAG, description = "The authenticated caller"),

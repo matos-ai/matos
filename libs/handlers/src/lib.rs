@@ -1,4 +1,5 @@
 pub mod auth;
+pub mod auth_config;
 pub mod errors;
 pub mod health;
 pub mod idempotency;

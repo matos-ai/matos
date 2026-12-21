@@ -9,6 +9,7 @@ use matos_core::domain::{
 use matos_handlers::{
     AppState,
     auth::{LocalUser, authenticate, authenticate_locally},
+    auth_config::{self, AuthConfig},
     health,
     idempotency::idempotency,
     version::{self, CLIENT_VERSION_HEADER},
@@ -70,6 +71,7 @@ pub struct Adapters<T, D, R, X, Q> {
 pub struct SignIn {
     pub local_user: Option<LocalUser>,
     pub realtime: Router<AppState>,
+    pub auth_config: Option<AuthConfig>,
 }
 
 pub fn router<
@@ -152,6 +154,7 @@ pub fn router<
     let SignIn {
         local_user,
         realtime,
+        auth_config,
     } = sign_in;
     let protected =
         protected.route_layer(middleware::from_fn_with_state(state.clone(), idempotency));
@@ -162,8 +165,14 @@ pub fn router<
         None => protected.route_layer(middleware::from_fn_with_state(state.clone(), authenticate)),
     };
 
+    let public = match auth_config {
+        Some(config) => auth_config::router(config),
+        None => Router::new(),
+    };
+
     Ok(Router::new()
         .merge(protected)
+        .merge(public)
         .merge(health::router())
         .merge(version::router(API_VERSION))
         .merge(matos_handlers_sources::hooks_router())
