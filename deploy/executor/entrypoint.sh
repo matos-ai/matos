@@ -224,6 +224,12 @@ case "$harness" in
   mistral-vibe) write_vibe_config ;;
 esac
 harness_turn_cap_warning "$harness" "$MAX_TURNS" >&2
+guard_setup
+if [ -n "${MATOS_SETUP_COMMAND:-}" ]; then
+  guard_setup_marker
+fi
+PROMPT="$PROMPT$(guard_commands_prompt)"
+export PROMPT
 agent_status=0
 
 if [ "$mode" = audit ]; then

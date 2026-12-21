@@ -19,7 +19,9 @@ use super::{
     MatosUseCase,
     agent_run::ExecutionAgentSource,
     agent_task_pipeline::agent_identity,
-    execute_stream::{CompanionOutcome, Digest, Quality, Redactor, StreamReader, truncate_chars},
+    execute_stream::{
+        CompanionOutcome, Digest, Quality, Redactor, SetupResult, StreamReader, truncate_chars,
+    },
     pipeline::{claim_decision, new_step, retry_transient},
 };
 use crate::{
@@ -49,7 +51,7 @@ use crate::{
             issues::{ISSUES_PATH, IssueDraft, escape_markdown, parse_issues},
             ports::{CodeHost, TaskGrantRepository, TaskRunner},
             report::ReportOutcome,
-            repository_config::{REPOSITORY_CONFIG_PATH, RepositoryConfig},
+            repository_config::{REPOSITORY_CONFIG_PATH, RepositoryCommands, RepositoryConfig},
             triage::{TRIAGE_PATH, Triage, parse_triage},
         },
         github_user::GitIdentity,
@@ -309,6 +311,7 @@ enum Finish {
 
 struct Rules {
     push_guard: PushGuard,
+    commands: RepositoryCommands,
     config_invalid: bool,
     companions: Vec<Companion>,
     skipped: Vec<SkippedCompanion>,
@@ -1032,6 +1035,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             task_token: SecretToken::new(token.as_str()),
             commit,
             push_guard: rules.push_guard,
+            commands: rules.commands,
             companions: rules.companions,
             extra_repositories: rules.extras,
             attachments,
@@ -1218,6 +1222,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 tracing::warn!(run_id = %context.run.id, %error, "the repository configuration is invalid");
                 return Ok(Rules {
                     push_guard: PushGuard::default(),
+                    commands: RepositoryCommands::default(),
                     config_invalid: true,
                     companions: Vec::new(),
                     skipped: Vec::new(),
@@ -1251,6 +1256,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         }
         Ok(Rules {
             push_guard,
+            commands: config.commands,
             config_invalid: false,
             companions,
             skipped,
@@ -1808,6 +1814,11 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 &prepared.guard,
                 progress.reader.quality(&key, target.primary),
             );
+            let setup = if target.primary {
+                failed_setup_of(&prepared.guard, progress.reader.setup())
+            } else {
+                None
+            };
             texts.push(PullRequestText {
                 title: prepared.redactor.apply(&contribution.title),
                 body: defang_mentions(&format!(
@@ -1816,6 +1827,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                     incomplete_section(progress.extras.incomplete.as_deref()),
                     quality_section(
                         &quality,
+                        setup.as_ref(),
                         if target.primary {
                             &progress.extras.check_notes
                         } else {
@@ -2702,12 +2714,31 @@ fn quality_of(guard: &LeakGuard, reported: Option<Quality>) -> Quality {
     let mut quality = reported.unwrap_or(Quality {
         lint: QualityStatus::NotRun,
         excerpt: None,
+        test: None,
+        test_excerpt: None,
     });
-    quality.excerpt = quality
-        .excerpt
-        .map(|excerpt| truncate_chars(excerpt.trim(), LINT_EXCERPT_MAX_CHARS))
-        .filter(|excerpt| !excerpt.is_empty() && guard.passes(excerpt));
+    quality.excerpt = clean_excerpt(guard, quality.excerpt);
+    quality.test_excerpt = clean_excerpt(guard, quality.test_excerpt);
     quality
+}
+
+fn clean_excerpt(guard: &LeakGuard, excerpt: Option<String>) -> Option<String> {
+    excerpt
+        .map(|excerpt| truncate_chars(excerpt.trim(), LINT_EXCERPT_MAX_CHARS))
+        .filter(|excerpt| !excerpt.is_empty() && guard.passes(excerpt))
+}
+
+fn failed_setup_of(guard: &LeakGuard, reported: Option<SetupResult>) -> Option<SetupResult> {
+    reported
+        .filter(|setup| setup.status == QualityStatus::Failed)
+        .map(|setup| SetupResult {
+            status: setup.status,
+            excerpt: clean_excerpt(guard, setup.excerpt),
+        })
+}
+
+fn fenced(excerpt: &str) -> String {
+    format!("\n\n```\n{}\n```", excerpt.replace("```", "'''"))
 }
 
 fn check_note(marker: &TaskMarker) -> Option<String> {
@@ -2733,22 +2764,40 @@ fn check_note(marker: &TaskMarker) -> Option<String> {
     }
 }
 
-fn quality_section(quality: &Quality, notes: &[String]) -> String {
+fn quality_section(quality: &Quality, setup: Option<&SetupResult>, notes: &[String]) -> String {
     let notes = notes
         .iter()
         .map(|note| format!("\n\n{note}"))
         .collect::<String>();
-    match (quality.lint, quality.excerpt.as_deref()) {
-        (QualityStatus::Passed, _) => format!("\n\n## Checks\n\nLint: passed{notes}"),
-        (QualityStatus::Failed, Some(excerpt)) => format!(
-            "\n\n## Checks\n\nLint: failed{notes}\n\n```\n{}\n```",
-            excerpt.replace("```", "'''")
-        ),
-        (QualityStatus::Failed, None) => format!("\n\n## Checks\n\nLint: failed{notes}"),
-        (QualityStatus::NotRun, _) => {
-            format!("\n\n## Checks\n\nLint: not run, the toolchain is not available{notes}")
+    let lint = match (quality.lint, quality.excerpt.as_deref()) {
+        (QualityStatus::Passed, _) => format!("Lint: passed{notes}"),
+        (QualityStatus::Failed, Some(excerpt)) => {
+            format!("Lint: failed{notes}{}", fenced(excerpt))
         }
-    }
+        (QualityStatus::Failed, None) => format!("Lint: failed{notes}"),
+        (QualityStatus::NotRun, _) => {
+            format!("Lint: not run, the toolchain is not available{notes}")
+        }
+    };
+    let tests = match (quality.test, quality.test_excerpt.as_deref()) {
+        (Some(QualityStatus::Passed), _) => "\n\nTests: passed".to_owned(),
+        (Some(QualityStatus::Failed), Some(excerpt)) => {
+            format!("\n\nTests: failed{}", fenced(excerpt))
+        }
+        (Some(QualityStatus::Failed), None) => "\n\nTests: failed".to_owned(),
+        (Some(QualityStatus::NotRun) | None, _) => String::new(),
+    };
+    let setup = match setup {
+        Some(SetupResult {
+            status: QualityStatus::Failed,
+            excerpt,
+        }) => format!(
+            "\n\nSetup: failed{}",
+            excerpt.as_deref().map(fenced).unwrap_or_default()
+        ),
+        _ => String::new(),
+    };
+    format!("\n\n## Checks\n\n{lint}{tests}{setup}")
 }
 
 /// The title and body of the pull request, with where they came from: the
@@ -3984,23 +4033,77 @@ mod tests {
         let quality = Quality {
             lint: QualityStatus::Passed,
             excerpt: None,
+            test: None,
+            test_excerpt: None,
         };
         assert_eq!(
-            quality_section(&quality, &notes),
+            quality_section(&quality, None, &notes),
             "\n\n## Checks\n\nLint: passed\n\nToolchain: 1.99.0 installed\n\nToolchain: nightly not installed (offline)\n\nBuild: path dependencies not available: /opt/x, ../y"
         );
         assert_eq!(
-            quality_section(&quality, &[]),
+            quality_section(&quality, None, &[]),
             "\n\n## Checks\n\nLint: passed"
         );
         let failed = Quality {
             lint: QualityStatus::Failed,
             excerpt: Some("boom".into()),
+            test: None,
+            test_excerpt: None,
         };
         assert_eq!(
-            quality_section(&failed, &notes[..1]),
+            quality_section(&failed, None, &notes[..1]),
             "\n\n## Checks\n\nLint: failed\n\nToolchain: 1.99.0 installed\n\n```\nboom\n```"
         );
+    }
+
+    #[test]
+    fn the_checks_report_the_tests_and_a_failed_setup() {
+        let quality = Quality {
+            lint: QualityStatus::Passed,
+            excerpt: None,
+            test: Some(QualityStatus::Passed),
+            test_excerpt: None,
+        };
+        assert_eq!(
+            quality_section(&quality, None, &[]),
+            "\n\n## Checks\n\nLint: passed\n\nTests: passed"
+        );
+        let failed = Quality {
+            test: Some(QualityStatus::Failed),
+            test_excerpt: Some("2 failed".into()),
+            ..quality.clone()
+        };
+        let setup = SetupResult {
+            status: QualityStatus::Failed,
+            excerpt: Some("no network".into()),
+        };
+        assert_eq!(
+            quality_section(&failed, Some(&setup), &[]),
+            "\n\n## Checks\n\nLint: passed\n\nTests: failed\n\n```\n2 failed\n```\n\nSetup: failed\n\n```\nno network\n```"
+        );
+        let not_run = Quality {
+            test: Some(QualityStatus::NotRun),
+            ..quality
+        };
+        let passed_setup = SetupResult {
+            status: QualityStatus::Passed,
+            excerpt: None,
+        };
+        assert_eq!(
+            quality_section(&not_run, Some(&passed_setup), &[]),
+            "\n\n## Checks\n\nLint: passed"
+        );
+    }
+
+    #[test]
+    fn only_a_failed_setup_is_kept_for_the_checks() {
+        let guard = guard();
+        let passed = SetupResult {
+            status: QualityStatus::Passed,
+            excerpt: None,
+        };
+        assert_eq!(failed_setup_of(&guard, Some(passed)), None);
+        assert_eq!(failed_setup_of(&guard, None), None);
     }
 
     #[test]

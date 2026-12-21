@@ -139,6 +139,15 @@ fn environment(config: &KubeRunnerConfig, spec: &TaskSpec, secret: &str) -> Vec<
     if !spec.attachments.is_empty() {
         variables.push(plain("ATTACHMENTS", attachments_json(proxy, spec)));
     }
+    for (name, command) in [
+        ("MATOS_SETUP_COMMAND", &spec.commands.setup),
+        ("MATOS_TEST_COMMAND", &spec.commands.test),
+        ("MATOS_LINT_COMMAND", &spec.commands.lint),
+    ] {
+        if let Some(command) = command {
+            variables.push(plain(name, command));
+        }
+    }
     if spec.issue_context.is_some() {
         variables.push(plain("ISSUE_CONTEXT_MOUNT", ISSUE_CONTEXT_MOUNT));
         variables.push(plain("ISSUE_CONTEXT_PATH", ISSUE_CONTEXT_PATH));
@@ -403,8 +412,8 @@ mod tests {
         agent::SecretToken,
         execution::{
             CommitAuthor, CommitSettings, Companion, ExecutionMode, ExecutorModel, ExtraRepository,
-            PushGuard, RepositoryRef, TaskAttachment, issue_context::IssueContext,
-            issue_context::IssueThreads,
+            PushGuard, RepositoryCommands, RepositoryRef, TaskAttachment,
+            issue_context::IssueContext, issue_context::IssueThreads,
         },
     };
 
@@ -438,6 +447,7 @@ mod tests {
                 max_files: 80,
                 max_lines: 3000,
             },
+            commands: RepositoryCommands::default(),
             companions: Vec::new(),
             extra_repositories: Vec::new(),
             attachments: Vec::new(),
@@ -806,6 +816,48 @@ mod tests {
         assert_eq!(value("GUARD_ALLOW_PATHS"), "docs/");
         assert_eq!(value("GUARD_MAX_FILES"), "80");
         assert_eq!(value("GUARD_MAX_LINES"), "3000");
+    }
+
+    #[test]
+    fn the_repository_commands_reach_the_container_only_when_declared() {
+        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let names: Vec<_> = pod(&job).containers[0]
+            .env
+            .as_ref()
+            .unwrap()
+            .iter()
+            .map(|var| var.name.as_str())
+            .collect();
+        assert!(
+            !names
+                .iter()
+                .any(|name| name.starts_with("MATOS_") && name.ends_with("_COMMAND"))
+        );
+        let declared = TaskSpec {
+            commands: RepositoryCommands {
+                setup: Some("pnpm install".into()),
+                test: Some("cargo nextest run".into()),
+                lint: None,
+            },
+            ..spec()
+        };
+        let job = build_job(&config(), &declared, Some(&proxy())).unwrap();
+        assert_eq!(
+            env(&job, "MATOS_SETUP_COMMAND").value.as_deref(),
+            Some("pnpm install")
+        );
+        assert_eq!(
+            env(&job, "MATOS_TEST_COMMAND").value.as_deref(),
+            Some("cargo nextest run")
+        );
+        assert!(
+            !pod(&job).containers[0]
+                .env
+                .as_ref()
+                .unwrap()
+                .iter()
+                .any(|var| var.name == "MATOS_LINT_COMMAND")
+        );
     }
 
     #[test]

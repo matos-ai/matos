@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 COMPRESS_HOOK_TIMEOUT=10
 
 compress_available() {

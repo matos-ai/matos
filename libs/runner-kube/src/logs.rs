@@ -179,7 +179,9 @@ mod tests {
             Some(TaskLine::Matos(TaskMarker::Quality {
                 lint: QualityStatus::Failed,
                 excerpt: Some("a\nb".into()),
-                repository: None
+                repository: None,
+                test: None,
+                test_excerpt: None
             }))
         );
         assert_eq!(
@@ -187,7 +189,28 @@ mod tests {
             Some(TaskLine::Matos(TaskMarker::Quality {
                 lint: QualityStatus::NotRun,
                 excerpt: None,
-                repository: None
+                repository: None,
+                test: None,
+                test_excerpt: None
+            }))
+        );
+        assert_eq!(
+            parse_line(
+                r#"{"type":"matos","event":"quality","lint":"passed","test":"failed","test_excerpt":"x"}"#
+            ),
+            Some(TaskLine::Matos(TaskMarker::Quality {
+                lint: QualityStatus::Passed,
+                excerpt: None,
+                repository: None,
+                test: Some(QualityStatus::Failed),
+                test_excerpt: Some("x".into())
+            }))
+        );
+        assert_eq!(
+            parse_line(r#"{"type":"matos","event":"setup","status":"failed","excerpt":"e"}"#),
+            Some(TaskLine::Matos(TaskMarker::Setup {
+                status: QualityStatus::Failed,
+                excerpt: Some("e".into())
             }))
         );
     }

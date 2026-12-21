@@ -147,6 +147,7 @@ pub(super) struct StreamReader {
     checkpoints: BTreeMap<u32, CheckpointAssembler>,
     blocked: Option<Vec<String>>,
     qualities: HashMap<Option<String>, Quality>,
+    setup: Option<SetupResult>,
     pushed: Vec<PushedBranch>,
     companions: Option<CompanionOutcome>,
     extra_outcome: Option<CompanionOutcome>,
@@ -164,6 +165,14 @@ pub(super) struct StreamReader {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Quality {
     pub(super) lint: QualityStatus,
+    pub(super) excerpt: Option<String>,
+    pub(super) test: Option<QualityStatus>,
+    pub(super) test_excerpt: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct SetupResult {
+    pub(super) status: QualityStatus,
     pub(super) excerpt: Option<String>,
 }
 
@@ -196,6 +205,7 @@ impl StreamReader {
             checkpoints: BTreeMap::new(),
             blocked: None,
             qualities: HashMap::new(),
+            setup: None,
             pushed: Vec::new(),
             companions: None,
             extra_outcome: None,
@@ -221,6 +231,7 @@ impl StreamReader {
         self.checkpoints.clear();
         self.blocked = None;
         self.qualities.clear();
+        self.setup = None;
         self.pushed.clear();
         self.companions = None;
         self.extra_outcome = None;
@@ -345,7 +356,22 @@ impl StreamReader {
                     .excerpt
                     .as_deref()
                     .map(|excerpt| self.redactor.apply(excerpt)),
+                test: quality.test,
+                test_excerpt: quality
+                    .test_excerpt
+                    .as_deref()
+                    .map(|excerpt| self.redactor.apply(excerpt)),
             })
+    }
+
+    pub(super) fn setup(&self) -> Option<SetupResult> {
+        self.setup.as_ref().map(|setup| SetupResult {
+            status: setup.status,
+            excerpt: setup
+                .excerpt
+                .as_deref()
+                .map(|excerpt| self.redactor.apply(excerpt)),
+        })
     }
 
     /// The extra repositories the task cloned and could not clone, redacted.
@@ -569,14 +595,25 @@ impl StreamReader {
                 lint,
                 excerpt,
                 repository,
+                test,
+                test_excerpt,
             }) => {
                 self.qualities.insert(
                     repository.clone(),
                     Quality {
                         lint: *lint,
                         excerpt: excerpt.clone(),
+                        test: *test,
+                        test_excerpt: test_excerpt.clone(),
                     },
                 );
+                self.dirty = true;
+            }
+            TaskLine::Matos(TaskMarker::Setup { status, excerpt }) => {
+                self.setup = Some(SetupResult {
+                    status: *status,
+                    excerpt: excerpt.clone(),
+                });
                 self.dirty = true;
             }
             TaskLine::Matos(TaskMarker::ExtraRepositories { cloned, failed }) => {
@@ -1631,6 +1668,8 @@ mod tests {
             lint: QualityStatus::Failed,
             excerpt: Some("error tok-secret".into()),
             repository: None,
+            test: None,
+            test_excerpt: None,
         }));
         reader.accept(&TaskLine::Matos(TaskMarker::Pushed {
             sha: "abc".into(),
@@ -1643,7 +1682,9 @@ mod tests {
             reader.quality("acme/api", true),
             Some(Quality {
                 lint: QualityStatus::Failed,
-                excerpt: Some("error ***".into())
+                excerpt: Some("error ***".into()),
+                test: None,
+                test_excerpt: None
             })
         );
         assert_eq!(reader.blocked(), None);
@@ -1771,11 +1812,15 @@ mod tests {
             lint: QualityStatus::Passed,
             excerpt: None,
             repository: None,
+            test: None,
+            test_excerpt: None,
         }));
         reader.accept(&TaskLine::Matos(TaskMarker::Quality {
             lint: QualityStatus::Failed,
             excerpt: Some("boom".into()),
             repository: Some("acme/sdk".into()),
+            test: None,
+            test_excerpt: None,
         }));
         assert_eq!(
             reader.quality("acme/api", true).map(|quality| quality.lint),

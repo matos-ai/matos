@@ -16,7 +16,7 @@ use matos_common::{CoreError, OrganizationId, RunId};
 use serde::{Deserialize, Serialize};
 
 use self::harness::{ANTIGRAVITY_MODELS, CODEX_MODELS, Harness};
-pub use self::{companion::Companion, guard::PushGuard};
+pub use self::{companion::Companion, guard::PushGuard, repository_config::RepositoryCommands};
 use crate::domain::{
     agent::SecretToken,
     card::{Card, Column},
@@ -388,6 +388,7 @@ pub struct TaskSpec {
     pub task_token: SecretToken,
     pub commit: CommitSettings,
     pub push_guard: PushGuard,
+    pub commands: RepositoryCommands,
     pub companions: Vec<Companion>,
     pub extra_repositories: Vec<ExtraRepository>,
     pub attachments: Vec<TaskAttachment>,
@@ -609,6 +610,16 @@ pub enum TaskMarker {
         excerpt: Option<String>,
         #[serde(default)]
         repository: Option<String>,
+        #[serde(default)]
+        test: Option<QualityStatus>,
+        #[serde(default)]
+        test_excerpt: Option<String>,
+    },
+    /// The result of the repository's setup command, before the agent starts.
+    Setup {
+        status: QualityStatus,
+        #[serde(default)]
+        excerpt: Option<String>,
     },
     Toolchain {
         channel: String,
@@ -1029,7 +1040,33 @@ mod tests {
             TaskMarker::Quality {
                 lint: QualityStatus::Passed,
                 excerpt: None,
-                repository: Some("acme/sdk".into())
+                repository: Some("acme/sdk".into()),
+                test: None,
+                test_excerpt: None
+            }
+        );
+        let tested: TaskMarker = serde_json::from_str(
+            r#"{"event":"quality","lint":"passed","test":"failed","test_excerpt":"boom"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            tested,
+            TaskMarker::Quality {
+                lint: QualityStatus::Passed,
+                excerpt: None,
+                repository: None,
+                test: Some(QualityStatus::Failed),
+                test_excerpt: Some("boom".into())
+            }
+        );
+        let setup: TaskMarker =
+            serde_json::from_str(r#"{"event":"setup","status":"failed","excerpt":"no net"}"#)
+                .unwrap();
+        assert_eq!(
+            setup,
+            TaskMarker::Setup {
+                status: QualityStatus::Failed,
+                excerpt: Some("no net".into())
             }
         );
         let toolchain: TaskMarker = serde_json::from_str(
