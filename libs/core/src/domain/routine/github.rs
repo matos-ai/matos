@@ -2,7 +2,7 @@
 //! delivery carries, and the card a passage creates from it.
 
 use chrono::{DateTime, Utc};
-use matos_common::CoreError;
+use matos_common::{CardId, CoreError, OrganizationId, RoutineRunId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -650,6 +650,83 @@ fn clean(text: &str, max: usize) -> String {
     text.trim().replace(">>>", "> > >")
 }
 
+/// How many times Matos tries to post the comment of a passage.
+pub const REPLY_ATTEMPTS: i16 = 3;
+/// What a comment quotes of the agent's answer, at most; GitHub takes 65,536.
+pub const REPLY_TEXT_MAX_CHARS: usize = 60_000;
+
+/// How a GitHub passage's agent run ended, as its comment says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RunEnd {
+    Succeeded,
+    Failed(Option<String>),
+    Cancelled,
+    /// The card was created but its run refused to start.
+    NotStarted(Option<String>),
+}
+
+/// A GitHub passage whose comment is due: its run ended, or never started.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PendingReply {
+    pub routine_run_id: RoutineRunId,
+    pub organization_id: OrganizationId,
+    pub routine_name: String,
+    pub subject: String,
+    pub card_id: CardId,
+    pub end: RunEnd,
+    /// The last text of the run's own agent, not of its sub-agents.
+    pub final_text: Option<String>,
+    pub attempts: i16,
+}
+
+/// `owner/repo#number` back into its parts.
+pub fn parse_subject(subject: &str) -> Option<(RepositoryRef, u64)> {
+    let (repository, number) = subject.rsplit_once('#')?;
+    Some((repository.parse().ok()?, number.parse().ok()?))
+}
+
+/// The comment Matos posts: what became of the run, the agent's answer,
+/// and the link to the card when the console's URL is known.
+pub fn reply_body(reply: &PendingReply, card_link: Option<&str>) -> String {
+    let (status, detail) = match &reply.end {
+        RunEnd::Succeeded => ("terminé", reply.final_text.clone()),
+        RunEnd::Failed(failure) => (
+            "en échec",
+            failure.clone().or_else(|| reply.final_text.clone()),
+        ),
+        RunEnd::Cancelled => ("annulé", reply.final_text.clone()),
+        RunEnd::NotStarted(reason) => ("pas lancé", reason.clone()),
+    };
+    let mut parts = vec![format!(
+        "**{}** · {status}",
+        quiet(&reply.routine_name, 200)
+    )];
+    if let Some(detail) = detail.map(|text| quiet(&text, REPLY_TEXT_MAX_CHARS))
+        && !detail.is_empty()
+    {
+        parts.push(detail);
+    }
+    if let Some(link) = card_link {
+        parts.push(format!("[Voir la tâche dans Matos]({link})"));
+    }
+    parts.join("\n\n")
+}
+
+/// Cuts `text` and keeps its mentions from notifying anyone: `@name`
+/// becomes `@\u{200B}name`.
+fn quiet(text: &str, max: usize) -> String {
+    let text: String = text.trim().chars().take(max).collect();
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        out.push(c);
+        if c == '@' && chars.peek().is_some_and(char::is_ascii_alphanumeric) {
+            out.push('\u{200B}');
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -947,5 +1024,49 @@ mod tests {
         let description = card_description(&"x".repeat(DESCRIPTION_MAX_CHARS), &signal);
         assert!(description.chars().count() <= DESCRIPTION_MAX_CHARS);
         assert!(description.contains("- Sujet : acme/api#12"));
+    }
+
+    fn pending(end: RunEnd, final_text: Option<&str>) -> PendingReply {
+        PendingReply {
+            routine_run_id: RoutineRunId::new(),
+            organization_id: OrganizationId::new(),
+            routine_name: "Review".into(),
+            subject: "acme/api#12".into(),
+            card_id: CardId::new(),
+            end,
+            final_text: final_text.map(str::to_owned),
+            attempts: 0,
+        }
+    }
+
+    #[test]
+    fn a_subject_reads_back() {
+        let (repository, number) = parse_subject("acme/api#12").unwrap();
+        assert_eq!(repository.to_string(), "acme/api");
+        assert_eq!(number, 12);
+        for bad in ["acme/api", "acme#12", "acme/api#x", "acme/api#-1"] {
+            assert!(parse_subject(bad).is_none(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn the_reply_says_how_the_run_ended_and_links_the_card() {
+        let done = reply_body(
+            &pending(RunEnd::Succeeded, Some("RAS, merci @alice.")),
+            Some("https://matos.example/tasks/1"),
+        );
+        assert_eq!(
+            done,
+            "**Review** · terminé\n\nRAS, merci @\u{200B}alice.\n\n[Voir la tâche dans Matos](https://matos.example/tasks/1)"
+        );
+        let failed = reply_body(
+            &pending(RunEnd::Failed(Some("budget épuisé".into())), Some("ignoré")),
+            None,
+        );
+        assert_eq!(failed, "**Review** · en échec\n\nbudget épuisé");
+        let refused = reply_body(&pending(RunEnd::NotStarted(None), None), None);
+        assert_eq!(refused, "**Review** · pas lancé");
+        let long = reply_body(&pending(RunEnd::Cancelled, Some(&"x".repeat(70_000))), None);
+        assert!(long.chars().count() < 65_536);
     }
 }

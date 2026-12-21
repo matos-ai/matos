@@ -86,6 +86,20 @@ pub trait CodeHost: Send + Sync {
         )))
     }
 
+    /// Comments an issue or a pull request in the App's name.
+    fn comment_issue(
+        &self,
+        _organization_id: OrganizationId,
+        _installation_id: i64,
+        _repository: &RepositoryRef,
+        _number: u64,
+        _body: &str,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send {
+        std::future::ready(Err(CoreError::Invalid(
+            "this code host cannot comment issues".into(),
+        )))
+    }
+
     fn default_branch(
         &self,
         _organization_id: OrganizationId,

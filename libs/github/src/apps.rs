@@ -376,6 +376,26 @@ impl CodeHost for GithubApps {
             })
     }
 
+    async fn comment_issue(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: u64,
+        body: &str,
+    ) -> Result<(), CoreError> {
+        self.required(organization_id)
+            .await?
+            .comment_issue(installation_id, repository, number, body)
+            .await
+            .map_err(|error| match error {
+                GithubError::MissingPermission("issues") => {
+                    CoreError::Invalid("github_app_issues_permission_missing".into())
+                }
+                other => other.into(),
+            })
+    }
+
     async fn branch_head(
         &self,
         organization_id: OrganizationId,

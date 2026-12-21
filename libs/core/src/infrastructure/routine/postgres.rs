@@ -16,7 +16,10 @@ use crate::{
             IfMissed, IfOpen, REASON_MAX_CHARS, Routine, RoutineListing, RoutineRun,
             RoutineRunStatus, RoutineRunView, RunCounts, RunOrigin, TitleTemplate, Trigger,
             TriggerKind,
-            github::{GithubRoutineEvent, GithubTrigger, GithubTriggerSpec, Settlement},
+            github::{
+                GithubRoutineEvent, GithubTrigger, GithubTriggerSpec, PendingReply, REPLY_ATTEMPTS,
+                RunEnd, Settlement,
+            },
             ports::{GithubRoutineEventRepository, RoutineRepository, RoutineRunRepository},
             schedule::{Schedule, ScheduleSpec, parse_timezone},
         },
@@ -950,6 +953,115 @@ impl RoutineRunRepository for PgRoutineRunRepository<'_> {
         .map(RoutineRunView::try_from)
         .collect::<Result<Vec<_>, _>>()?;
         Ok((runs, total))
+    }
+
+    async fn claim_replies(
+        &mut self,
+        now: DateTime<Utc>,
+        stale_before: DateTime<Utc>,
+        not_before: DateTime<Utc>,
+        limit: i64,
+    ) -> Result<Vec<PendingReply>, CoreError> {
+        let mut tx = self.tx.lock().await;
+        let ids: Vec<Uuid> = sqlx::query_scalar!(
+            r#"
+            UPDATE routine_runs SET reply_claimed_at = $1
+            WHERE id IN (
+                SELECT rr.id
+                FROM routine_runs rr
+                JOIN routine_triggers t ON t.id = rr.trigger_id
+                LEFT JOIN runs r ON r.id = rr.run_id
+                WHERE rr.origin = 'github' AND rr.status = 'created' AND rr.replied_at IS NULL
+                  AND rr.card_id IS NOT NULL AND rr.subject IS NOT NULL
+                  AND rr.started_at > $3 AND rr.reply_attempts < $4
+                  AND (rr.reply_claimed_at IS NULL OR rr.reply_claimed_at < $2)
+                  AND t.kind = 'github'
+                  AND COALESCE((t.github_config ->> 'reply')::boolean, FALSE)
+                  AND (rr.run_id IS NULL OR r.status IN ('succeeded', 'failed', 'cancelled'))
+                ORDER BY rr.started_at, rr.id
+                LIMIT $5
+                FOR UPDATE OF rr SKIP LOCKED
+            )
+            RETURNING id
+            "#,
+            now,
+            stale_before,
+            not_before,
+            REPLY_ATTEMPTS,
+            limit,
+        )
+        .fetch_all(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?;
+        let rows = sqlx::query!(
+            r#"
+            SELECT rr.id, rr.organization_id, ro.name AS routine_name,
+                   rr.subject AS "subject!", rr.card_id AS "card_id!", rr.reason,
+                   rr.reply_attempts, r.status AS "run_status?", r.failure AS "failure?",
+                   (SELECT e.payload ->> 'text' FROM run_events e
+                    WHERE e.run_id = rr.run_id AND e.kind = 'assistant_text'
+                      AND e.payload ->> 'parent' IS NULL
+                    ORDER BY e.seq DESC
+                    LIMIT 1) AS final_text
+            FROM routine_runs rr
+            JOIN routines ro ON ro.id = rr.routine_id
+            LEFT JOIN runs r ON r.id = rr.run_id
+            WHERE rr.id = ANY($1)
+            ORDER BY rr.started_at, rr.id
+            "#,
+            &ids,
+        )
+        .fetch_all(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| PendingReply {
+                routine_run_id: RoutineRunId(row.id),
+                organization_id: OrganizationId(row.organization_id),
+                routine_name: row.routine_name,
+                subject: row.subject,
+                card_id: CardId(row.card_id),
+                end: match row.run_status.as_deref() {
+                    None => RunEnd::NotStarted(row.reason),
+                    Some("succeeded") => RunEnd::Succeeded,
+                    Some("cancelled") => RunEnd::Cancelled,
+                    Some(_) => RunEnd::Failed(row.failure),
+                },
+                final_text: row.final_text,
+                attempts: row.reply_attempts,
+            })
+            .collect())
+    }
+
+    async fn settle_reply(
+        &mut self,
+        id: RoutineRunId,
+        outcome: Result<DateTime<Utc>, String>,
+    ) -> Result<(), CoreError> {
+        let mut tx = self.tx.lock().await;
+        let (replied_at, error) = match outcome {
+            Ok(at) => (Some(at), None),
+            Err(error) => (
+                None,
+                Some(error.chars().take(REASON_MAX_CHARS).collect::<String>()),
+            ),
+        };
+        sqlx::query!(
+            r#"
+            UPDATE routine_runs
+            SET replied_at = $2, reply_error = $3, reply_claimed_at = NULL,
+                reply_attempts = reply_attempts + 1
+            WHERE id = $1
+            "#,
+            id.0,
+            replied_at,
+            error,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|_| ())
+        .map_err(map_sqlx_error)
     }
 
     async fn fail_stale(&mut self, before: DateTime<Utc>, reason: &str) -> Result<u64, CoreError> {

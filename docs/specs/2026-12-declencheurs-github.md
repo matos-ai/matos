@@ -237,3 +237,4 @@ cd apps/console && pnpm lint && pnpm test
 
 Amended: 2026-12-21 `main` a déjà un webhook GitHub (#226) : W1 l'étend (secret par App, manifeste abonné via `PUBLIC_API_URL`) au lieu d'en créer un second ; la file d'attente passe dans W2.
 Amended: 2026-12-21 W2 : `if_open = queue` vaut `skip` pour un déclencheur GitHub, le corps cité passe à 4 000 caractères (une description de carte en a 10 000), `labeled` ne vérifie pas l'auteur, la file est la table `github_routine_events` et le worker la lit toutes les 5 s.
+Amended: 2026-12-21 W3 : le commentaire part au tick GitHub du worker (5 s) quand le run est terminé, ou tout de suite s'il n'a pas démarré ; 3 essais au plus, rien après 7 jours ; il cite le dernier texte de l'agent principal (pas des sous-agents), coupé à 60 000 caractères, et neutralise les `@mentions` ; le jeton demande `issues: write`, puis `pull_requests: write` pour une App plus ancienne (qui ne commente alors que les PR).
