@@ -9,6 +9,7 @@ use matos_core::domain::{
         issue_context::{ISSUE_COMMENTS_MAX, IssueComment, IssueThread, IssueThreads},
     },
     github_user::{GithubUser, UserTokens},
+    review_relaunch::{FailingCheck, ReviewComment, SubmittedReview, trigger::PullHead},
 };
 use reqwest::{
     RequestBuilder, Response,
@@ -24,6 +25,8 @@ pub(crate) const API_VERSION: &str = "2022-11-28";
 pub(crate) const AGENT: &str = concat!("matos/", env!("CARGO_PKG_VERSION"));
 const REFRESH_MARGIN_MINUTES: i64 = 5;
 const ISSUE_PAGES: usize = 5;
+const ACTIONS_APP: &str = "github-actions";
+const JOB_LOG_MAX_BYTES: usize = 256 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubBases {
@@ -306,11 +309,103 @@ struct PullRequestListEntry {
 
 const PULL_REQUEST_EXISTS: &str = "A pull request already exists";
 
+#[derive(Deserialize)]
+struct ReviewEntry {
+    state: String,
+    #[serde(default)]
+    body: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct ReviewCommentEntry {
+    path: String,
+    #[serde(default)]
+    line: Option<i64>,
+    #[serde(default)]
+    original_line: Option<i64>,
+    #[serde(default)]
+    body: String,
+}
+
+#[derive(Deserialize)]
+struct PullHeadRef {
+    #[serde(rename = "ref")]
+    branch: String,
+    sha: String,
+}
+
+#[derive(Deserialize)]
+struct PullDetails {
+    number: i64,
+    state: String,
+    head: PullHeadRef,
+}
+
+#[derive(Deserialize)]
+struct CheckRunsPage {
+    #[serde(default)]
+    check_runs: Vec<CheckRunEntry>,
+}
+
+#[derive(Deserialize)]
+struct CheckRunApp {
+    slug: String,
+}
+
+#[derive(Deserialize, Default)]
+struct CheckRunOutput {
+    #[serde(default)]
+    title: Option<String>,
+    #[serde(default)]
+    summary: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct CheckRunEntry {
+    id: i64,
+    name: String,
+    #[serde(default)]
+    conclusion: Option<String>,
+    #[serde(default)]
+    app: Option<CheckRunApp>,
+    #[serde(default)]
+    output: Option<CheckRunOutput>,
+}
+
+impl CheckRunEntry {
+    fn failing(self) -> Option<FailingCheck> {
+        if !matches!(self.conclusion.as_deref(), Some("failure" | "timed_out")) {
+            return None;
+        }
+        let job_id = self
+            .app
+            .as_ref()
+            .is_some_and(|app| app.slug == ACTIONS_APP)
+            .then_some(self.id);
+        let summary = self.output.and_then(|output| {
+            let text = [output.title, output.summary]
+                .into_iter()
+                .flatten()
+                .filter(|part| !part.trim().is_empty())
+                .collect::<Vec<_>>()
+                .join("\n");
+            (!text.is_empty()).then_some(text)
+        });
+        Some(FailingCheck {
+            name: self.name,
+            job_id,
+            summary,
+        })
+    }
+}
+
 /// What an installation token may reach.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 enum TokenScope {
     /// Every repository the installation sees, metadata only.
     Installation,
+    /// One repository: read what one permission covers.
+    Reading(RepositoryRef, &'static str),
     /// One repository: push its branches and open pull requests.
     Write(RepositoryRef),
     /// One repository, read-only: fetch it.
@@ -320,6 +415,10 @@ enum TokenScope {
 fn token_request(scope: &TokenScope) -> Value {
     match scope {
         TokenScope::Installation => json!({"permissions": {"metadata": "read"}}),
+        TokenScope::Reading(repository, permission) => json!({
+            "repositories": [repository.name()],
+            "permissions": {*permission: "read"},
+        }),
         TokenScope::Write(repository) => json!({
             "repositories": [repository.name()],
             "permissions": {"contents": "write", "pull_requests": "write"},
@@ -1150,6 +1249,164 @@ impl GithubClient {
         Ok(())
     }
 
+    async fn read_as(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        permission: &'static str,
+        path: &str,
+    ) -> Result<Response, GithubError> {
+        let token = self
+            .scoped_token(
+                installation_id,
+                TokenScope::Reading(repository.clone(), permission),
+            )
+            .await?;
+        Self::send(
+            self.request(
+                self.http
+                    .get(self.url(&format!(
+                        "/repos/{}/{}{path}",
+                        repository.owner(),
+                        repository.name()
+                    )))
+                    .header(AUTHORIZATION, format!("Bearer {}", token.token.expose())),
+            ),
+        )
+        .await
+    }
+
+    /// A submitted review; `None` when it does not exist.
+    pub async fn pull_request_review(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: i64,
+        review_id: i64,
+    ) -> Result<Option<SubmittedReview>, GithubError> {
+        let path = format!("/pulls/{number}/reviews/{review_id}");
+        match self
+            .read_as(installation_id, repository, "pull_requests", &path)
+            .await
+        {
+            Ok(response) => {
+                let review: ReviewEntry = Self::decode(response).await?;
+                Ok(Some(SubmittedReview {
+                    state: review.state,
+                    body: review.body.unwrap_or_default(),
+                }))
+            }
+            Err(GithubError::Status { status: 404, .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The inline comments of a review, the first hundred.
+    pub async fn pull_request_review_comments(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: i64,
+        review_id: i64,
+    ) -> Result<Vec<ReviewComment>, GithubError> {
+        let path = format!("/pulls/{number}/reviews/{review_id}/comments?per_page=100");
+        let response = self
+            .read_as(installation_id, repository, "pull_requests", &path)
+            .await?;
+        let comments: Vec<ReviewCommentEntry> = Self::decode(response).await?;
+        Ok(comments
+            .into_iter()
+            .map(|comment| ReviewComment {
+                path: comment.path,
+                line: comment.line.or(comment.original_line),
+                body: comment.body,
+            })
+            .collect())
+    }
+
+    /// The head of an open pull request; `None` when it is closed or gone.
+    pub async fn pull_request_head(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: i64,
+    ) -> Result<Option<PullHead>, GithubError> {
+        let path = format!("/pulls/{number}");
+        match self
+            .read_as(installation_id, repository, "pull_requests", &path)
+            .await
+        {
+            Ok(response) => {
+                let pull: PullDetails = Self::decode(response).await?;
+                Ok((pull.state == "open").then_some(PullHead {
+                    number: pull.number,
+                    branch: pull.head.branch,
+                    sha: pull.head.sha,
+                }))
+            }
+            Err(GithubError::Status { status: 404, .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The latest check runs of a commit that failed or timed out.
+    pub async fn failing_check_runs(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        sha: &str,
+    ) -> Result<Vec<FailingCheck>, GithubError> {
+        if sha.is_empty() || sha.len() > 64 || !sha.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            return Err(GithubError::Status {
+                status: 422,
+                message: "the commit is not a sha".to_owned(),
+            });
+        }
+        let path = format!("/commits/{sha}/check-runs?filter=latest&per_page=100");
+        let response = self
+            .read_as(installation_id, repository, "checks", &path)
+            .await?;
+        let page: CheckRunsPage = Self::decode(response).await?;
+        Ok(page
+            .check_runs
+            .into_iter()
+            .filter_map(CheckRunEntry::failing)
+            .collect())
+    }
+
+    /// The end of the log of a GitHub Actions job, at most
+    /// `JOB_LOG_MAX_BYTES`; `None` when it is gone or not readable.
+    pub async fn job_log(
+        &self,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        job_id: i64,
+    ) -> Result<Option<String>, GithubError> {
+        let path = format!("/actions/jobs/{job_id}/logs");
+        let mut response = match self
+            .read_as(installation_id, repository, "actions", &path)
+            .await
+        {
+            Ok(response) => response,
+            Err(GithubError::Status {
+                status: 403 | 404 | 410,
+                ..
+            }) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let mut tail: Vec<u8> = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(GithubError::transport)? {
+            tail.extend_from_slice(&chunk);
+            if tail.len() > JOB_LOG_MAX_BYTES * 2 {
+                tail.drain(..tail.len() - JOB_LOG_MAX_BYTES);
+            }
+        }
+        if tail.len() > JOB_LOG_MAX_BYTES {
+            tail.drain(..tail.len() - JOB_LOG_MAX_BYTES);
+        }
+        Ok(Some(String::from_utf8_lossy(&tail).into_owned()))
+    }
+
     async fn open_draft_pr(
         &self,
         bearer: &str,
@@ -1307,7 +1564,7 @@ mod tests {
 
     use axum::{
         Json, Router,
-        extract::{Query, State},
+        extract::{Path, Query, State},
         http::{HeaderMap, StatusCode as AxumStatus},
         response::IntoResponse,
         routing::{get, post},
@@ -2100,6 +2357,199 @@ mod tests {
             "http://127.0.0.1:4000/a",
             "http://127.0.0.1:4000"
         ));
+    }
+
+    async fn feedback_review(
+        Path((_, _, number, review)): Path<(String, String, i64, i64)>,
+    ) -> impl IntoResponse {
+        if review == 404 {
+            return (AxumStatus::NOT_FOUND, Json(json!({"message": "Not Found"})));
+        }
+        (
+            AxumStatus::OK,
+            Json(
+                json!({"id": review, "state": "CHANGES_REQUESTED", "body": format!("revue {number}")}),
+            ),
+        )
+    }
+
+    async fn feedback_review_comments(Query(query): Query<HashMap<String, String>>) -> Json<Value> {
+        assert_eq!(query.get("per_page").map(String::as_str), Some("100"));
+        Json(json!([
+            {"path": "src/lib.rs", "line": 4, "original_line": 3, "body": "Pas de unwrap"},
+            {"path": "README.md", "line": null, "original_line": 9, "body": "Typo"},
+        ]))
+    }
+
+    async fn feedback_pull(Path((_, _, number)): Path<(String, String, i64)>) -> impl IntoResponse {
+        let state = if number == 13 { "closed" } else { "open" };
+        Json(
+            json!({"number": number, "state": state, "head": {"ref": "change/x-1", "sha": "abc123"}}),
+        )
+    }
+
+    async fn feedback_check_runs(Query(query): Query<HashMap<String, String>>) -> Json<Value> {
+        assert_eq!(query.get("filter").map(String::as_str), Some("latest"));
+        Json(json!({"total_count": 4, "check_runs": [
+            {"id": 1, "name": "lint", "conclusion": "success", "app": {"slug": "github-actions"}},
+            {"id": 2, "name": "build", "conclusion": "failure", "app": {"slug": "github-actions"},
+             "output": {"title": "Build failed", "summary": "2 errors"}},
+            {"id": 3, "name": "external", "conclusion": "timed_out", "app": {"slug": "circleci"},
+             "output": {"title": null, "summary": ""}},
+            {"id": 4, "name": "pending", "conclusion": null, "app": {"slug": "github-actions"}},
+        ]}))
+    }
+
+    async fn feedback_job_log(
+        Path((_, _, job)): Path<(String, String, i64)>,
+    ) -> axum::response::Response {
+        match job {
+            2 => axum::response::Redirect::to("/download/log-2").into_response(),
+            _ => (AxumStatus::GONE, Json(json!({"message": "Gone"}))).into_response(),
+        }
+    }
+
+    async fn feedback_download() -> String {
+        "line 1\nerror: boom\n".to_owned()
+    }
+
+    async fn serve_feedback(shared: Shared) -> GithubClient {
+        let app = Router::new()
+            .route("/app/installations/{id}/access_tokens", post(issue_token))
+            .route(
+                "/repos/{owner}/{repo}/pulls/{number}/reviews/{review}",
+                get(feedback_review),
+            )
+            .route(
+                "/repos/{owner}/{repo}/pulls/{number}/reviews/{review}/comments",
+                get(feedback_review_comments),
+            )
+            .route("/repos/{owner}/{repo}/pulls/{number}", get(feedback_pull))
+            .route(
+                "/repos/{owner}/{repo}/commits/{sha}/check-runs",
+                get(feedback_check_runs),
+            )
+            .route(
+                "/repos/{owner}/{repo}/actions/jobs/{job}/logs",
+                get(feedback_job_log),
+            )
+            .route("/download/log-2", get(feedback_download))
+            .with_state(Arc::clone(&shared));
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let base = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        GithubClient::new(app_for(&base)).unwrap()
+    }
+
+    #[tokio::test]
+    async fn a_review_and_its_inline_comments_are_read_with_a_pull_requests_token() {
+        let shared = Shared::default();
+        let client = serve_feedback(Arc::clone(&shared)).await;
+        let web = repo_ref("acme/web");
+
+        let review = client.pull_request_review(5, &web, 12, 7).await.unwrap();
+        assert_eq!(
+            review,
+            Some(SubmittedReview {
+                state: "CHANGES_REQUESTED".into(),
+                body: "revue 12".into(),
+            })
+        );
+        assert_eq!(
+            client.pull_request_review(5, &web, 12, 404).await.unwrap(),
+            None
+        );
+        let comments = client
+            .pull_request_review_comments(5, &web, 12, 7)
+            .await
+            .unwrap();
+        assert_eq!(
+            comments,
+            vec![
+                ReviewComment {
+                    path: "src/lib.rs".into(),
+                    line: Some(4),
+                    body: "Pas de unwrap".into(),
+                },
+                ReviewComment {
+                    path: "README.md".into(),
+                    line: Some(9),
+                    body: "Typo".into(),
+                },
+            ]
+        );
+        let recorded = shared.lock().unwrap();
+        assert_eq!(recorded.token_bodies.len(), 1);
+        assert_eq!(
+            recorded.token_bodies[0],
+            json!({"repositories": ["web"], "permissions": {"pull_requests": "read"}})
+        );
+    }
+
+    #[tokio::test]
+    async fn only_an_open_pull_request_has_a_head() {
+        let client = serve_feedback(Shared::default()).await;
+        let web = repo_ref("acme/web");
+        assert_eq!(
+            client.pull_request_head(5, &web, 12).await.unwrap(),
+            Some(PullHead {
+                number: 12,
+                branch: "change/x-1".into(),
+                sha: "abc123".into(),
+            })
+        );
+        assert_eq!(client.pull_request_head(5, &web, 13).await.unwrap(), None);
+    }
+
+    #[tokio::test]
+    async fn failing_check_runs_keep_the_job_of_actions_and_the_output() {
+        let shared = Shared::default();
+        let client = serve_feedback(Arc::clone(&shared)).await;
+        let failing = client
+            .failing_check_runs(5, &repo_ref("acme/web"), "abc123")
+            .await
+            .unwrap();
+        assert_eq!(
+            failing,
+            vec![
+                FailingCheck {
+                    name: "build".into(),
+                    job_id: Some(2),
+                    summary: Some("Build failed\n2 errors".into()),
+                },
+                FailingCheck {
+                    name: "external".into(),
+                    job_id: None,
+                    summary: None,
+                },
+            ]
+        );
+        assert_eq!(
+            shared.lock().unwrap().token_bodies[0],
+            json!({"repositories": ["web"], "permissions": {"checks": "read"}})
+        );
+        assert!(
+            client
+                .failing_check_runs(5, &repo_ref("acme/web"), "../../x")
+                .await
+                .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn a_job_log_follows_its_redirect_and_a_gone_log_is_none() {
+        let shared = Shared::default();
+        let client = serve_feedback(Arc::clone(&shared)).await;
+        let web = repo_ref("acme/web");
+        assert_eq!(
+            client.job_log(5, &web, 2).await.unwrap().as_deref(),
+            Some("line 1\nerror: boom\n")
+        );
+        assert_eq!(client.job_log(5, &web, 3).await.unwrap(), None);
+        assert_eq!(
+            shared.lock().unwrap().token_bodies[0],
+            json!({"repositories": ["web"], "permissions": {"actions": "read"}})
+        );
     }
 
     #[tokio::test]
