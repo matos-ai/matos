@@ -90,6 +90,7 @@ export const ORIGIN_LABEL: Record<Schemas.RunOriginDto, string> = {
 	planning: 'Planning',
 	manual: 'Manuel',
 	webhook: 'Webhook',
+	github: 'GitHub',
 }
 
 const FALLBACK_TIMEZONES = [
