@@ -890,6 +890,17 @@ export namespace Schemas {
     proposed_validated: number;
   };
   export type MoveCardRequest = { expected_version: number; to: ColumnDto };
+  export type NotificationSettingsResponse = {
+    email?: (string | null) | undefined;
+    email_enabled: boolean;
+    include_content: boolean;
+    notify_approvals: boolean;
+    notify_failed_runs: boolean;
+    notify_questions: boolean;
+    slack_enabled: boolean;
+    slack_user_id?: (string | null) | undefined;
+    updated_at?: (string | null) | undefined;
+  };
   export type PatchCardRequest = {
     acceptance_criteria?: (Array<CriterionDto> | null) | undefined;
     assignee_agent_id?: (null | AgentId) | undefined;
@@ -1167,6 +1178,16 @@ export namespace Schemas {
     slug: string | null;
   }>;
   export type UpdateTriggerRequest = Partial<{ enabled: boolean | null; schedule: null | ScheduleDto }>;
+  export type UpdateNotificationSettingsRequest = {
+    email?: (string | null) | undefined;
+    email_enabled: boolean;
+    include_content: boolean;
+    notify_approvals: boolean;
+    notify_failed_runs: boolean;
+    notify_questions: boolean;
+    slack_enabled: boolean;
+    slack_user_id?: (string | null) | undefined;
+  };
   export type UploadAttachmentRequest = { file: string };
   export type UserSpendResponse = {
     cost_micros: number;
@@ -2381,6 +2402,31 @@ export namespace Endpoints {
     };
     responses: { 200: Schemas.GithubConnectionResponse; 401: Schemas.ApiErrorResponse; 404: Schemas.ApiErrorResponse };
   };
+  export type get_GetMyNotificationSettings = {
+    method: "GET";
+    path: "/api/v1/me/notifications";
+    requestFormat: "json";
+    parameters: never;
+    responses: {
+      200: Schemas.NotificationSettingsResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+    };
+  };
+  export type put_SetMyNotificationSettings = {
+    method: "PUT";
+    path: "/api/v1/me/notifications";
+    requestFormat: "json";
+    parameters: {
+      body: Schemas.UpdateNotificationSettingsRequest;
+    };
+    responses: {
+      200: Schemas.NotificationSettingsResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_ListMyProviders = {
     method: "GET";
     path: "/api/v1/me/providers";
@@ -3373,6 +3419,25 @@ export namespace Endpoints {
     };
     responses: { 202: Schemas.RoutineRunResponse; 404: Schemas.ApiErrorResponse };
   };
+  export type post_ReceiveSlackInteraction = {
+    method: "POST";
+    path: "/api/v1/slack/interactions";
+    requestFormat: "form-url";
+    parameters: {
+      header: {
+        "X-Slack-Request-Timestamp": string;
+        "X-Slack-Signature": string;
+      };
+      body: string;
+    };
+    responses: {
+      200: unknown;
+      401: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      413: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type post_ReceiveSourceEvent = {
     method: "POST";
     path: "/hooks/sources/{token}";
@@ -3434,6 +3499,7 @@ export type EndpointByMethod = {
     "/api/v1/me": Endpoints.get_GetMe;
     "/api/v1/me/github": Endpoints.get_GetMyGithubConnection;
     "/api/v1/me/github/authorize": Endpoints.get_GetMyGithubAuthorizeUrl;
+    "/api/v1/me/notifications": Endpoints.get_GetMyNotificationSettings;
     "/api/v1/me/providers": Endpoints.get_ListMyProviders;
     "/api/v1/members": Endpoints.get_ListMembers;
     "/api/v1/model-assignments": Endpoints.get_GetModelAssignments;
@@ -3524,6 +3590,7 @@ export type EndpointByMethod = {
     "/api/v1/transcripts": Endpoints.post_SubmitTranscript;
     "/hooks/routines/{token}": Endpoints.post_TriggerRoutine;
     "/hooks/sources/{token}": Endpoints.post_ReceiveSourceEvent;
+    "/api/v1/slack/interactions": Endpoints.post_ReceiveSlackInteraction;
   };
   delete: {
     "/api/v1/approval-envelopes/{envelope_id}": Endpoints.delete_RevokeApprovalEnvelope;
@@ -3547,6 +3614,7 @@ export type EndpointByMethod = {
     "/api/v1/model-assignments": Endpoints.put_PutModelAssignments;
     "/api/v1/organization/attachment-limit": Endpoints.put_SetAttachmentLimit;
     "/api/v1/organization/currency": Endpoints.put_SetOrganizationCurrency;
+    "/api/v1/me/notifications": Endpoints.put_SetMyNotificationSettings;
     "/api/v1/organization/default-agent": Endpoints.put_SetDefaultAgent;
     "/api/v1/providers/{kind}/routing": Endpoints.put_PutProviderRouting;
   };

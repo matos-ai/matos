@@ -1,3 +1,4 @@
+import { NotificationSettingsSection } from '#/domain/identity/feature/notification-settings-section'
 import { ProviderKeysManager } from '#/domain/providers/feature/provider-keys-manager'
 import { useMyProviderKeys } from '#/domain/providers/hooks/use-providers'
 
@@ -18,6 +19,7 @@ export function ProvidersPage() {
 		<ProviderKeysManager
 			api={api}
 			copy={COPY}
+			lead={<NotificationSettingsSection />}
 			canManage
 			deleteWarning="Votre clé sera effacée. Si c'est la dernière de ce fournisseur, les agents que vous lancez ne pourront plus s'exécuter avec lui."
 		/>
