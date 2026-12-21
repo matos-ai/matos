@@ -1,5 +1,6 @@
 import type { Schemas } from '#/api/api.client'
 import { slugify } from '#/domain/agent-team/agent-identity'
+import { githubText } from '#/domain/routines/github'
 import {
 	defaultSchedule,
 	type ScheduleDraft,
@@ -255,11 +256,14 @@ export function filterRoutines(
 	)
 }
 
-/** Résumé des déclencheurs : plannings d'abord, puis webhook, sinon lancement manuel. */
+/** Résumé des déclencheurs dans leur ordre, sinon lancement manuel. */
 export function triggersSummary(routine: Routine): string {
-	const parts = routine.triggers.map((t) =>
-		t.kind === 'planning' && t.schedule ? scheduleText(t.schedule) : 'Webhook',
-	)
+	const parts = routine.triggers.map((t) => {
+		if (t.kind === 'planning' && t.schedule) return scheduleText(t.schedule)
+		if (t.kind === 'github' && t.github)
+			return `GitHub · ${githubText(t.github)}`
+		return 'Webhook'
+	})
 	return parts.length > 0 ? parts.join(' · ') : 'Manuelle'
 }
 

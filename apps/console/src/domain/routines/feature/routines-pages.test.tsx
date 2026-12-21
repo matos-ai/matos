@@ -26,6 +26,20 @@ const WEBHOOK = trigger('t2', {
 	next_run_at: null,
 	token_hint: 'k9Qz',
 })
+const GITHUB = trigger('t4', {
+	kind: 'github',
+	schedule: null,
+	next_run_at: null,
+	github: {
+		event: 'pull_request_opened',
+		label: null,
+		command: null,
+		repositories: ['acme/api'],
+		base_branch: null,
+		skip_drafts: true,
+		reply: true,
+	},
+})
 const LAST = routineRun('run-1', {
 	status: 'created',
 	card_id: CARD,
@@ -505,6 +519,114 @@ describe('RoutineDetailPage', () => {
 			),
 		)
 		expect(await screen.findByText('tok-new')).toBeTruthy()
+	})
+
+	it('adds a GitHub trigger on chosen repositories', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open('declencheurs', {
+			'GET /api/v1/integrations/github/repositories': {
+				repositories: [
+					{
+						full_name: 'acme/api',
+						html_url: 'https://github.com/acme/api',
+						name: 'api',
+						owner: 'acme',
+						private: true,
+					},
+				],
+			},
+			[`POST /api/v1/routines/${ID}/triggers`]: {
+				status: 201,
+				body: { routine: ROUTINE, trigger_id: 't3' },
+			},
+		})
+		await pickOption(screen.getByLabelText('Type de déclencheur'), 'github')
+		await user.click(
+			screen.getByRole('button', { name: 'Ajouter un déclencheur' }),
+		)
+		const form = screen.getByRole('form', { name: 'Déclencheur GitHub' })
+		await pickOption(within(form).getByLabelText('Événement'), 'labeled')
+		await user.click(
+			within(form).getByRole('button', { name: 'Ajouter le déclencheur' }),
+		)
+		expect(within(form).getByText(/Indique le label/)).toBeTruthy()
+		expect(calls(fetchMock, 'POST')).toHaveLength(0)
+		await fill(user, within(form).getByLabelText('Label'), 'matos')
+		await user.click(
+			await within(form).findByRole('checkbox', { name: 'acme/api' }),
+		)
+		await user.click(
+			within(form).getByRole('button', { name: 'Ajouter le déclencheur' }),
+		)
+		await waitFor(() =>
+			expect(calls(fetchMock, 'POST')[0]?.body).toEqual({
+				kind: 'github',
+				github: {
+					event: 'labeled',
+					label: 'matos',
+					command: null,
+					repositories: ['acme/api'],
+					base_branch: null,
+					skip_drafts: true,
+					reply: true,
+				},
+			}),
+		)
+		expect(await screen.findByText('Déclencheur GitHub ajouté')).toBeTruthy()
+	})
+
+	it('shows a GitHub trigger with its setup help and edits it', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open(
+			'declencheurs',
+			{
+				'GET /api/v1/integrations/github/repositories': { repositories: [] },
+				[`PATCH /api/v1/routines/${ID}/triggers/t4`]: ROUTINE,
+			},
+			{ ...ROUTINE, triggers: [GITHUB] },
+		)
+		expect(screen.getAllByText('PR ouverte ou prête pour review')).toHaveLength(
+			2,
+		)
+		expect(screen.getByText('acme/api')).toBeTruthy()
+		expect(screen.getByText(/api\/v1\/github\/webhook$/)).toBeTruthy()
+		await user.click(screen.getByRole('button', { name: 'Modifier' }))
+		const form = screen.getByRole('form', { name: 'Déclencheur GitHub' })
+		await fill(user, within(form).getByLabelText('Branche cible'), 'main')
+		await user.click(
+			within(form).getByRole('switch', { name: 'Répondre sur GitHub' }),
+		)
+		await user.click(
+			within(form).getByRole('button', { name: 'Enregistrer le déclencheur' }),
+		)
+		await waitFor(() =>
+			expect(calls(fetchMock, 'PATCH')[0]?.body).toEqual({
+				github: {
+					event: 'pull_request_opened',
+					label: null,
+					command: null,
+					repositories: ['acme/api'],
+					base_branch: 'main',
+					skip_drafts: true,
+					reply: false,
+				},
+			}),
+		)
+	})
+
+	it('links a GitHub passage to its issue or pull request', async () => {
+		await open('executions', {
+			[`GET /api/v1/routines/${ID}/runs`]: {
+				items: [
+					routineRun('run-9', { origin: 'github', subject: 'acme/api#12' }),
+				],
+				total: 1,
+			},
+		})
+		const link = await screen.findByRole('link', { name: 'acme/api#12' })
+		expect(link.getAttribute('href')).toBe(
+			'https://github.com/acme/api/issues/12',
+		)
 	})
 
 	it('toggles and removes a trigger', async () => {
