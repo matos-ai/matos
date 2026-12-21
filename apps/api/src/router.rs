@@ -11,6 +11,7 @@ use matos_handlers::{
     auth::{LocalUser, authenticate, authenticate_locally},
     health,
     idempotency::idempotency,
+    version::{self, CLIENT_VERSION_HEADER},
 };
 use matos_handlers_cards::routing::TaskRouting;
 use matos_handlers_conversations::ConversationsState;
@@ -164,6 +165,7 @@ pub fn router<
     Ok(Router::new()
         .merge(protected)
         .merge(health::router())
+        .merge(version::router(API_VERSION))
         .merge(matos_handlers_sources::hooks_router())
         .merge(matos_handlers_routines::hooks_router())
         .merge(realtime)
@@ -184,8 +186,14 @@ pub fn router<
                 .on_response(DefaultOnResponse::new().level(Level::INFO)),
         )
         .layer(axum::middleware::from_fn(matos_telemetry::http_metrics))
+        .layer(middleware::from_fn_with_state(
+            API_VERSION,
+            version::version_header,
+        ))
         .with_state(state))
 }
+
+const API_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 const SOURCE_HOOK_PREFIX: &str = "/hooks/sources/";
 
@@ -205,6 +213,11 @@ fn redacted_span<B>(request: &axum::http::Request<B>) -> tracing::Span {
         method = %request.method(),
         uri = %redacted_path(request.uri().path()),
         version = ?request.version(),
+        client_version = request
+            .headers()
+            .get(CLIENT_VERSION_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .unwrap_or("-"),
     )
 }
 
