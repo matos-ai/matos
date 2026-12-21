@@ -20,6 +20,8 @@ export interface RoleRow {
 	provider: string | null
 	where: 'Local' | 'Cloud' | null
 	groups: ReadonlyArray<ModelGroup>
+	/** Prérempli d'après les prix du catalogue, pas encore enregistré. */
+	suggested?: boolean
 	/** Premier modèle de repli du rôle, absent pour un rôle sans repli possible. */
 	fallback?: {
 		value: string
@@ -201,6 +203,11 @@ function RoleItem({ row, canManage, saving, onChange, onFallback }: ItemProps) {
 					</span>
 				) : null}
 			</span>
+			{row.suggested ? (
+				<span className="rounded-[6px] border px-2 py-0.5 text-[11.5px] font-semibold text-muted-foreground">
+					Suggéré
+				</span>
+			) : null}
 			{row.fallback && canManage ? (
 				<label className="flex w-full flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
 					<span className="w-full sm:w-auto">

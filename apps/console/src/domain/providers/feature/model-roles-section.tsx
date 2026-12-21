@@ -21,10 +21,12 @@ import {
 	harnessGroups,
 	isFallbackRole,
 	missingRoles,
+	prefillOf,
 	ROLE_SPECS,
 	type RoleDraft,
 	type RoleKey,
 	sameFallbacks,
+	suggestedDraft,
 	withCurrent,
 	withFirstFallback,
 } from '#/domain/providers/roles'
@@ -44,18 +46,22 @@ export function ModelRolesSection({ canManage }: Props) {
 	const [saveError, setSaveError] = useState<string | null>(null)
 	const [notice, setNotice] = useNotice()
 
+	const models = catalog.data?.models ?? []
 	const saved = draftOf(query.data?.assignments)
-	const draft: RoleDraft = { ...saved, ...edits }
+	const prefill =
+		canManage && query.isSuccess ? prefillOf(saved, suggestedDraft(models)) : {}
+	const draft: RoleDraft = { ...saved, ...prefill, ...edits }
 	const savedFallbacks = fallbackDraftOf(query.data?.assignments)
 	const fallbacks = fallbackEdits ?? savedFallbacks
 	const dirty =
 		ROLE_SPECS.some(({ key }) => draft[key] !== saved[key]) ||
 		!sameFallbacks(fallbacks, savedFallbacks)
-	const models = catalog.data?.models ?? []
 	const providerName = (kind: Parameters<typeof specOf>[0]) => specOf(kind).name
 
 	const rows: RoleRow[] = ROLE_SPECS.map((spec) => {
 		const value = draft[spec.key]
+		const suggested =
+			edits[spec.key] === undefined && prefill[spec.key] !== undefined
 		const groups = withCurrent(
 			spec.capability === 'harness'
 				? harnessGroups(harnesses)
@@ -82,6 +88,7 @@ export function ModelRolesSection({ canManage }: Props) {
 				where: null,
 				groups,
 				fallback,
+				suggested,
 			}
 		if (spec.capability === 'harness') {
 			return {
@@ -91,6 +98,7 @@ export function ModelRolesSection({ canManage }: Props) {
 				provider: harnessOfModel(harnesses, value)?.name ?? null,
 				where: 'Cloud',
 				groups,
+				suggested,
 			}
 		}
 		const ref = decodeRef(value)
@@ -102,6 +110,7 @@ export function ModelRolesSection({ canManage }: Props) {
 			where: ref?.provider === 'openai_compatible' ? 'Local' : 'Cloud',
 			groups,
 			fallback,
+			suggested,
 		}
 	})
 

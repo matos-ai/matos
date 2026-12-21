@@ -13,9 +13,11 @@ import {
 	harnessGroups,
 	isFallbackRole,
 	missingRoles,
+	prefillOf,
 	ROLE_SPECS,
 	type RoleSpec,
 	sameFallbacks,
+	suggestedDraft,
 	withCurrent,
 	withFirstFallback,
 } from '#/domain/providers/roles'
@@ -215,5 +217,88 @@ describe('model roles', () => {
 		expect(isFallbackRole('captain')).toBe(true)
 		expect(isFallbackRole('embeddings')).toBe(false)
 		expect(isFallbackRole('executor')).toBe(false)
+	})
+
+	describe('suggested models', () => {
+		const priced = (
+			provider: Schemas.ProviderKindDto,
+			id: string,
+			input: number | null,
+			capabilities: Partial<Schemas.CapabilitiesResponse> = { chat: true },
+		): Schemas.ModelResponse => ({
+			provider,
+			id,
+			display_name: id,
+			capabilities: {
+				chat: false,
+				embeddings: false,
+				transcription: false,
+				ocr: false,
+				...capabilities,
+			},
+			price:
+				input === null
+					? null
+					: {
+							custom: false,
+							input_per_mtok_micros: input,
+							output_per_mtok_micros: input * 5,
+						},
+		})
+		const CLAUDE = [
+			priced('anthropic', 'claude-opus-5-5', 4_000_000),
+			priced('anthropic', 'claude-haiku-5-5', 100_000),
+			priced('anthropic', 'claude-fable-5-1', 10_000_000),
+			priced('anthropic', 'claude-sonnet-5-5', 2_000_000),
+		]
+
+		it('gives short checks the cheapest model and reading and writing the median one', () => {
+			const draft = suggestedDraft(CLAUDE)
+			expect(draft.judge).toBe('anthropic|claude-haiku-5-5')
+			expect(draft.router).toBe('anthropic|claude-haiku-5-5')
+			expect(draft.extractor).toBe('anthropic|claude-sonnet-5-5')
+			expect(draft.writer).toBe('anthropic|claude-sonnet-5-5')
+			expect(Object.values(draft)).not.toContain('anthropic|claude-fable-5-1')
+		})
+
+		it('leaves the Capitaine and the Intégrateur on the Rédacteur', () => {
+			const draft = suggestedDraft(CLAUDE)
+			expect(draft.captain).toBeUndefined()
+			expect(draft.integrator).toBeUndefined()
+		})
+
+		it('ignores unpriced and local models', () => {
+			const draft = suggestedDraft([
+				priced('openai_compatible', 'qwen3:32b', 0),
+				priced('mistral', 'mistral-unknown', null),
+				priced('mistral', 'mistral-medium-3.5', 400_000),
+			])
+			expect(draft.judge).toBe('mistral|mistral-medium-3.5')
+			expect(draft.writer).toBe('mistral|mistral-medium-3.5')
+		})
+
+		it('takes embeddings, transcription and reading from another provider when needed', () => {
+			const draft = suggestedDraft([
+				...CLAUDE,
+				priced('mistral', 'mistral-embed', 10_000, { embeddings: true }),
+				priced('mistral', 'voxtral-mini', null, { transcription: true }),
+				priced('mistral', 'mistral-ocr-latest', null, { ocr: true }),
+			])
+			expect(draft.judge).toBe('anthropic|claude-haiku-5-5')
+			expect(draft.embeddings).toBe('mistral|mistral-embed')
+			expect(draft.transcriber).toBe('mistral|voxtral-mini')
+			expect(draft.reader).toBe('mistral|mistral-ocr-latest')
+		})
+
+		it('suggests nothing without a cloud catalog', () => {
+			expect(suggestedDraft([])).toEqual({})
+		})
+
+		it('prefills only the roles still without a model', () => {
+			const saved = draftOf(ASSIGNMENTS)
+			const prefill = prefillOf(saved, suggestedDraft(CLAUDE))
+			expect(prefill.extractor).toBeUndefined()
+			expect(prefill.router).toBe('anthropic|claude-haiku-5-5')
+		})
 	})
 })
