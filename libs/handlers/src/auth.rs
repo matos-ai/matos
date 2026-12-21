@@ -172,6 +172,13 @@ fn api_token_caller(token: ApiToken, organization: Organization) -> Caller {
             display_name: Some(token.name.as_str().to_owned()),
             actor: None,
             roles: Vec::new(),
+            scopes: token
+                .scopes
+                .names()
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            expires_at: Some(token.expires_at),
         },
         organization,
         token: SecretToken::new(String::new()),
