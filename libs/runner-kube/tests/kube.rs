@@ -45,6 +45,7 @@ fn spec(deadline: Duration) -> TaskSpec {
             fallback_message: "test".into(),
         },
         push_guard: PushGuard::default(),
+        commands: matos_core::domain::execution::RepositoryCommands::default(),
         companions: Vec::new(),
         extra_repositories: Vec::new(),
         attachments: Vec::new(),
