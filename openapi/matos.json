@@ -12231,6 +12231,26 @@
         ]
       }
     },
+    "/api/v1/version": {
+      "get": {
+        "tags": [
+          "version"
+        ],
+        "operationId": "getVersion",
+        "responses": {
+          "200": {
+            "description": "The version of the API, which needs no sign-in",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VersionResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "tags": [
@@ -16869,7 +16889,9 @@
         "type": "object",
         "required": [
           "subject",
-          "organization"
+          "organization",
+          "roles",
+          "scopes"
         ],
         "properties": {
           "display_name": {
@@ -16887,8 +16909,26 @@
           "organization": {
             "$ref": "#/components/schemas/MeOrganization"
           },
+          "roles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
           "subject": {
             "type": "string"
+          },
+          "token_expires_at": {
+            "type": [
+              "string",
+              "null"
+            ]
           },
           "username": {
             "type": [
@@ -20627,6 +20667,17 @@
           }
         }
       },
+      "VersionResponse": {
+        "type": "object",
+        "required": [
+          "version"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          }
+        }
+      },
       "WorksiteListResponse": {
         "type": "object",
         "required": [
@@ -20714,6 +20765,10 @@
     {
       "name": "health",
       "description": "Liveness and readiness probes"
+    },
+    {
+      "name": "version",
+      "description": "The version of the API"
     },
     {
       "name": "identity",

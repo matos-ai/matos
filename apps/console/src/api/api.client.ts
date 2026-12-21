@@ -1018,7 +1018,6 @@ export namespace Schemas {
     tool_calls: Array<ToolCallResponse>;
   };
   export type UsageTotals = { cost_micros: number; input_tokens: number; output_tokens: number };
-  export type VersionResponse = { version: string };
   export type RunTimelineResponse = {
     decisions: Array<DecisionResponse>;
     run: RunResponse;
@@ -1252,6 +1251,7 @@ export namespace Schemas {
     strategy: RoutingStrategyDto;
   };
   export type UserProviderListResponse = { providers: Array<UserProviderGroupResponse> };
+  export type VersionResponse = { version: string };
   export type WorksiteResponse = {
     card_id: CardId;
     column: string;
@@ -3498,13 +3498,6 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
-  export type get_GetVersion = {
-    method: "GET";
-    path: "/api/v1/version";
-    requestFormat: "json";
-    parameters: never;
-    responses: { 200: Schemas.VersionResponse };
-  };
   export type post_RestoreTeamAgentRevision = {
     method: "POST";
     path: "/api/v1/team/agents/{agent_id}/revisions/{revision}/restore";
@@ -3552,6 +3545,13 @@ export namespace Endpoints {
       403: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
     };
+  };
+  export type get_GetVersion = {
+    method: "GET";
+    path: "/api/v1/version";
+    requestFormat: "json";
+    parameters: never;
+    responses: { 200: Schemas.VersionResponse };
   };
   export type get_GetLiveness = {
     method: "GET";
