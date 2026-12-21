@@ -42,7 +42,7 @@ impl MatosUseCase {
         organization_id: OrganizationId,
         agent_id: AgentId,
         run_id: RunId,
-        facts: &[String],
+        facts: &[&str],
     ) -> Result<Remembered, CoreError> {
         let mut agent_memory_repository = agent_memory_repository;
         remember(

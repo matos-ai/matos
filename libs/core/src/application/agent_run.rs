@@ -9,6 +9,7 @@ use crate::{
     domain::{
         agent::SecretToken,
         agent_identity::{AgentClientId, IdentityStatus, ports::AgentIdentityRepository},
+        agent_memory::{AgentMemory, ports::AgentMemoryRepository},
         agent_task::{
             AgentRunError, AgentRunRefusal, AgentTask, ExtraRepositories, RepositoryTarget,
             StartAgentRun, actor_of,
@@ -83,6 +84,8 @@ pub struct ExecutionAgentSource {
     pub skills: Vec<Skill>,
     /// The plan a member approved, when the run was started to carry it out.
     pub plan: Option<PlannedChange>,
+    /// The agent's notes; empty while nobody wrote to them.
+    pub memory: AgentMemory,
 }
 
 fn in_agent_order(mut found: Vec<Skill>, agent: &CrewAgent) -> Vec<Skill> {
@@ -895,7 +898,7 @@ impl MatosUseCase {
 
     /// `None` for an execution no agent was asked to run (a worksite). An
     /// execution whose agent vanished is refused rather than run without it.
-    #[transactional(crew_agent, skill, approval)]
+    #[transactional(crew_agent, skill, approval, agent_memory)]
     pub async fn execution_agent_source(
         &self,
         organization_id: OrganizationId,
@@ -924,11 +927,18 @@ impl MatosUseCase {
             .applied_change(organization_id, run_id)
             .await?
             .and_then(|approval| approval.planned_change());
+        let mut agent_memory_repository = agent_memory_repository;
+        let memory = agent_memory_repository
+            .find(organization_id, agent.id)
+            .await?
+            .map(|record| record.content)
+            .unwrap_or_default();
         Ok(Some(ExecutionAgentSource {
             task,
             agent,
             skills,
             plan,
+            memory,
         }))
     }
 

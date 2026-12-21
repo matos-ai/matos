@@ -166,7 +166,7 @@ async fn a_run_adds_its_facts_after_the_member_notes() {
             organization_id,
             agent_id,
             run_id,
-            &["Tests : `make test`".into(), "jeton ghp_abc".into()],
+            &["Tests : `make test`", "jeton ghp_abc"],
         )
         .await
         .unwrap();

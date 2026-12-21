@@ -33,7 +33,7 @@ impl AgentMemory {
     /// The memory with the facts a run proposed, under the learned heading:
     /// at most ten per run, each new, short, on one line and free of secrets,
     /// in order until the size limit; the rest is dropped.
-    pub fn learn(&self, proposals: &[String]) -> Learned {
+    pub fn learn(&self, proposals: &[&str]) -> Learned {
         let mut known: HashSet<String> = self.0.lines().map(fact_key).collect();
         let candidates: Vec<&str> = proposals
             .iter()
@@ -265,8 +265,8 @@ mod tests {
         AgentMemory::try_from(text.to_owned()).unwrap()
     }
 
-    fn facts(lines: &[&str]) -> Vec<String> {
-        lines.iter().map(|line| (*line).to_owned()).collect()
+    fn facts<'a>(lines: &[&'a str]) -> Vec<&'a str> {
+        lines.to_vec()
     }
 
     #[test]
@@ -399,6 +399,7 @@ mod tests {
     #[test]
     fn at_most_ten_facts_are_taken_from_a_run() {
         let proposals: Vec<String> = (0..12).map(|index| format!("fait {index}")).collect();
+        let proposals: Vec<&str> = proposals.iter().map(String::as_str).collect();
         let learned = memory("").learn(&proposals);
         assert_eq!((learned.added, learned.dropped), (10, 2));
         assert!(learned.memory.as_str().ends_with("- fait 9"));

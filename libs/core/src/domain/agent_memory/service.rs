@@ -102,7 +102,7 @@ pub async fn remember<M: AgentMemoryRepository>(
     organization_id: OrganizationId,
     agent_id: AgentId,
     run_id: RunId,
-    proposals: &[String],
+    proposals: &[&str],
 ) -> Result<Remembered, CoreError> {
     let Learned {
         memory,
@@ -318,7 +318,7 @@ mod tests {
             organization_id,
             agent_id,
             run_id,
-            &["Tests : `make test`".into(), "token ghp_abc".into()],
+            &["Tests : `make test`", "token ghp_abc"],
         )
         .await
         .unwrap();
@@ -349,7 +349,7 @@ mod tests {
             organization_id,
             AgentId::new(),
             RunId::new(),
-            &["password=x".into(), "  ".into()],
+            &["password=x", "  "],
         )
         .await
         .unwrap();
