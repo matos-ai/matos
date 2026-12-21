@@ -169,6 +169,13 @@ sequenceDiagram
 - La console utilise le flux Authorization Code + PKCE, avec `redirect_uri = /callback` et `resource` (RFC 8707). La route `/callback` est hors du layout authentifié : elle traite le `code`, puis renvoie vers la page demandée au départ (`returnTo`, chemin local uniquement).
 - Provisioning : `deploy/ferriskey/terraform` (realm, clients) et `scripts/bootstrap-ferriskey.sh` (`allowed_resources`, propriétaire de la ressource API, `token_exchange_enabled`, policies `api → agent` en impersonation et `agent → matos-mcp` en délégation).
 - Chaque jeton de la chaîne garde l'`exp` du jeton de l'utilisateur (30 min sur la stack locale) : voir A2 et `docs/ferriskey-needs.md`, besoin 2.
+- Jetons d'API pour la CI (`POST/GET /api/v1/tokens`, `DELETE /api/v1/tokens/{id}`) :
+  - un membre connecté crée un jeton opaque `mat_…`. Le secret est montré une seule fois, et seul son SHA-256 est stocké (`api_tokens`) ;
+  - le middleware reconnaît le préfixe `mat_` avant toute lecture de JWT. Le jeton agit comme le membre qui l'a créé, dans son organisation, sans rôle de realm (jamais administrateur) ;
+  - scopes : `matos:read` n'autorise que GET, HEAD et OPTIONS (sinon 403) ; `matos:write` autorise toutes les méthodes ;
+  - durée de vie : 90 jours par défaut, entre 60 s et 366 jours. Au plus 50 jetons actifs par membre ;
+  - un jeton d'API ne crée ni ne révoque de jeton, et un agent ne gère pas les jetons. Un membre voit et révoque les siens, un administrateur tous ceux de l'organisation ;
+  - un jeton d'API n'a pas de jeton FerrisKey à échanger : une action qui délègue à un agent (token exchange) échoue avec ce jeton.
 - Le MCP Kanban est une ressource protégée : métadonnées RFC 9728 (`/.well-known/oauth-protected-resource`), challenge `WWW-Authenticate: Bearer resource_metadata=…`, comme `mestier/apps/mcp-gateway`. Il est sans état : chaque requête porte son jeton.
 - Règles des agents (politiques Cedar de `deploy/ferriskey/authz/`) :
   - ils proposent, lisent et commentent ;
