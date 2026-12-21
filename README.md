@@ -22,7 +22,7 @@ console ──POST transcript──▶ api ──outbox──▶ Iggy ──▶ 
 ```
 
 - Une carte cite toujours le passage exact du transcript dont elle vient. La citation est vérifiée caractère par caractère : une citation inventée est refusée.
-- Le serveur MCP Kanban est le seul outil des agents. Un agent ne peut jamais sortir une carte de « Proposé » : seul un humain le peut.
+- Les agents disposent du serveur MCP Kanban, de connecteurs MCP, des intégrations Odoo et n8n et de l'Exécutant. Un agent ne peut jamais sortir une carte de « Proposé » : seul un humain le peut.
 - Une action déjà présente au tableau ne crée pas de nouvelle carte : la carte existante reçoit un commentaire.
 
 Le détail est dans [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
@@ -36,7 +36,7 @@ MVP fonctionnel de bout en bout sur une stack locale, avec un modèle de 7 milli
 
 ## Démarrer en local
 
-Prérequis : Docker, Rust 1.97.1 (`rust-toolchain.toml`), `protoc`, `sqlx-cli` 0.8.6, Node 22+ avec corepack (pnpm 9.15), Terraform et `jq`.
+Prérequis : Docker, Rust 1.97.1 (`rust-toolchain.toml`), `protoc`, `sqlx-cli` 0.8.6, Node 24+ avec corepack (pnpm 9.15), Terraform et `jq`.
 
 ```bash
 cp .env.example .env
@@ -95,7 +95,7 @@ Isolation et moindre privilège :
 - **Modèle et outils** : le proxy ne laisse passer que le modèle de l'exécution, des réponses plafonnées à 128 000 tokens, des outils côté client (ni `web_search`, `code_execution`, `computer`, ni `mcp_servers`), des images et documents fournis dans le corps (aucune source par URL ou par fichier) et une liste fermée d'en-têtes `anthropic-beta`.
 - **Usage** : les tokens et le coût viennent du flux `stream-json` de Claude Code, qui tourne dans le conteneur : ils sont indicatifs, pas une preuve de facturation.
 
-Risque résiduel, GitHub Actions : une branche poussée par l'Exécutant peut déclencher des workflows qui disposent de secrets du dépôt. Restreindre les workflows qui utilisent des secrets aux branches protégées ou à des environnements (`environment:` avec relecteurs requis), et ne pas les déclencher sur `push` d'une branche `matos/*`.
+Risque résiduel, GitHub Actions : une branche poussée par l'Exécutant peut déclencher des workflows qui disposent de secrets du dépôt. Restreindre les workflows qui utilisent des secrets aux branches protégées ou à des environnements (`environment:` avec relecteurs requis), et ne pas les déclencher sur `push` d'une branche `change/*`.
 
 Limite connue : le CNI par défaut de kind n'applique pas les `NetworkPolicy`. L'isolation réseau des conteneurs n'est donc pas vérifiée en local ; elle l'est seulement sur un cluster dont le CNI les applique (Cilium, Calico).
 
@@ -122,7 +122,7 @@ Le jeu d'évaluation de l'extraction s'exécute contre le vrai modèle : `cargo 
 
 ## Déployer
 
-Une image par service (`Dockerfile` à cibles multiples : `api`, `worker`, `mcp-kanban`, `exporter`, `migrations`, `console`) et un chart Helm dans [`deploy/helm/matos`](deploy/helm/matos). Postgres, Iggy, FerrisKey et l'endpoint LLM sont des dépendances externes.
+Une image par service (`Dockerfile` à cibles multiples : `api`, `worker`, `mcp-kanban`, `exporter`, `egress-proxy`, `migrations`, `console`) et une image par exécutant (`deploy/executor/Dockerfile` : `executor` pour Claude Code, `executor-codex`, `executor-antigravity`, `executor-mistral-vibe`) et un chart Helm dans [`deploy/helm/matos`](deploy/helm/matos). Postgres, Iggy, FerrisKey et l'endpoint LLM sont des dépendances externes.
 
 ## Documentation
 
