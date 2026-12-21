@@ -418,6 +418,17 @@ export namespace Schemas {
     notes?: (string | null) | undefined;
   };
   export type CreateConversationRequest = { message: string };
+  export type DiffNoteSideDto = "new" | "old";
+  export type CreateDiffNoteRequest = {
+    body: string;
+    end_line: number;
+    path: string;
+    repository?: (string | null) | undefined;
+    run_id?: (null | RunId) | undefined;
+    side: DiffNoteSideDto;
+    start_line: number;
+    step_id?: (number | null) | undefined;
+  };
   export type CreateEnvelopeRequest = {
     agent_id: AgentId;
     expires_in_minutes: number;
@@ -515,6 +526,26 @@ export namespace Schemas {
     resource_kind: string;
   };
   export type DefaultAgentResponse = Partial<{ agent_id: null | AgentId }>;
+  export type DiffNoteStatusDto = "draft" | "sent" | "resolved";
+  export type DiffNoteResponse = {
+    author_subject: string;
+    body: string;
+    card_id: CardId;
+    created_at: string;
+    end_line: number;
+    id: string;
+    path: string;
+    repository?: (string | null) | undefined;
+    resolved_at?: (string | null) | undefined;
+    run_id?: (null | RunId) | undefined;
+    sent_at?: (string | null) | undefined;
+    side: DiffNoteSideDto;
+    start_line: number;
+    status: DiffNoteStatusDto;
+    step_id?: (number | null) | undefined;
+    updated_at: string;
+  };
+  export type DiffNoteListResponse = { items: Array<DiffNoteResponse> };
   export type DocumentTextResponse = { model: string; pages: number; text: string };
   export type EnvelopeStatusDto = "active" | "exhausted" | "expired" | "revoked";
   export type EnvelopeResponse = {
@@ -906,6 +937,12 @@ export namespace Schemas {
     repositories?: (Array<string> | null) | undefined;
     title?: (string | null) | undefined;
   };
+  export type PatchDiffNoteRequest = Partial<{
+    body: string | null;
+    end_line: number | null;
+    start_line: number | null;
+    status: null | DiffNoteStatusDto;
+  }>;
   export type PatchedCardResponse = CardResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
   export type PostedCommentResponse = CommentResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
   export type PreferencesRequest = { default_model: string; is_default?: (boolean | null) | undefined };
@@ -989,6 +1026,11 @@ export namespace Schemas {
     organization: null | LimitRequest;
   }>;
   export type SendMessageRequest = Partial<{ message: string | null }>;
+  export type SentDiffNotesResponse = {
+    agent_run?: (null | AgentRunOutcome) | undefined;
+    comment: CommentResponse;
+    notes: Array<DiffNoteResponse>;
+  };
   export type SetAttachmentLimitRequest = { max_bytes: number };
   export type SetCurrencyRequest = { currency: string; usd_rate: number };
   export type SetDefaultAgentRequest = Partial<{ agent_id: null | AgentId }>;
@@ -1677,6 +1719,86 @@ export namespace Endpoints {
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type get_ListDiffNotes = {
+    method: "GET";
+    path: "/api/v1/cards/{card_id}/diff-notes";
+    requestFormat: "json";
+    parameters: {
+      query: Partial<{ status: string }>;
+      path: { card_id: string };
+    };
+    responses: {
+      200: Schemas.DiffNoteListResponse;
+      401: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_CreateDiffNote = {
+    method: "POST";
+    path: "/api/v1/cards/{card_id}/diff-notes";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string };
+
+      body: Schemas.CreateDiffNoteRequest;
+    };
+    responses: {
+      201: Schemas.DiffNoteResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_SendDiffNotes = {
+    method: "POST";
+    path: "/api/v1/cards/{card_id}/diff-notes/send";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string };
+    };
+    responses: {
+      200: Schemas.SentDiffNotesResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type delete_DeleteDiffNote = {
+    method: "DELETE";
+    path: "/api/v1/cards/{card_id}/diff-notes/{note_id}";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string; note_id: string };
+    };
+    responses: {
+      204: unknown;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      409: Schemas.ApiErrorResponse;
+    };
+  };
+  export type patch_PatchDiffNote = {
+    method: "PATCH";
+    path: "/api/v1/cards/{card_id}/diff-notes/{note_id}";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string; note_id: string };
+
+      body: Schemas.PatchDiffNoteRequest;
+    };
+    responses: {
+      200: Schemas.DiffNoteResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      409: Schemas.ApiErrorResponse;
       422: Schemas.ApiErrorResponse;
     };
   };
@@ -3417,6 +3539,7 @@ export type EndpointByMethod = {
     "/api/v1/budgets": Endpoints.get_ListBudgets;
     "/api/v1/cards": Endpoints.get_ListCards;
     "/api/v1/cards/{card_id}": Endpoints.get_GetCard;
+    "/api/v1/cards/{card_id}/diff-notes": Endpoints.get_ListDiffNotes;
     "/api/v1/cards/{card_id}/integration-actions": Endpoints.get_ListCardIntegrationActions;
     "/api/v1/clients": Endpoints.get_ListClients;
     "/api/v1/clients/{client_id}": Endpoints.get_GetClient;
@@ -3478,6 +3601,8 @@ export type EndpointByMethod = {
     "/api/v1/cards": Endpoints.post_CreateCard;
     "/api/v1/cards/{card_id}/agent-runs": Endpoints.post_RunCardAgent;
     "/api/v1/cards/{card_id}/comments": Endpoints.post_CommentCard;
+    "/api/v1/cards/{card_id}/diff-notes": Endpoints.post_CreateDiffNote;
+    "/api/v1/cards/{card_id}/diff-notes/send": Endpoints.post_SendDiffNotes;
     "/api/v1/cards/{card_id}/executions": Endpoints.post_ExecuteCard;
     "/api/v1/cards/{card_id}/fix-ci": Endpoints.post_FixCardCi;
     "/api/v1/cards/{card_id}/interrupt": Endpoints.post_InterruptCard;
@@ -3529,6 +3654,7 @@ export type EndpointByMethod = {
     "/api/v1/approval-envelopes/{envelope_id}": Endpoints.delete_RevokeApprovalEnvelope;
     "/api/v1/attachments/{attachment_id}": Endpoints.delete_DeleteAttachment;
     "/api/v1/cards/{card_id}": Endpoints.delete_DeleteCard;
+    "/api/v1/cards/{card_id}/diff-notes/{note_id}": Endpoints.delete_DeleteDiffNote;
     "/api/v1/integration-instances/{id}": Endpoints.delete_ArchiveIntegrationInstance;
     "/api/v1/integrations/github": Endpoints.delete_DisconnectGithub;
     "/api/v1/integrations/github/app": Endpoints.delete_DeleteGithubApp;
@@ -3552,6 +3678,7 @@ export type EndpointByMethod = {
   };
   patch: {
     "/api/v1/cards/{card_id}": Endpoints.patch_PatchCard;
+    "/api/v1/cards/{card_id}/diff-notes/{note_id}": Endpoints.patch_PatchDiffNote;
     "/api/v1/clients/{client_id}": Endpoints.patch_UpdateClient;
     "/api/v1/conversations/{id}": Endpoints.patch_UpdateConversation;
     "/api/v1/integration-instances/{id}": Endpoints.patch_UpdateIntegrationInstance;

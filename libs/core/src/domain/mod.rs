@@ -15,6 +15,7 @@ pub mod conversation;
 pub mod cost;
 pub mod crew;
 pub mod delegation;
+pub mod diff_note;
 pub mod document;
 pub mod event;
 pub mod execution;

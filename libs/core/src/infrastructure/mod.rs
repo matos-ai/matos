@@ -13,6 +13,7 @@ pub mod cost;
 pub mod crew;
 pub mod crypto;
 pub mod delegation;
+pub mod diff_note;
 pub mod event;
 pub mod execution;
 pub mod github_user;

@@ -21,6 +21,7 @@ pub mod domain {
     pub struct CrewAgent;
     pub struct ConversationMessage;
     pub struct DecisionLog;
+    pub struct DiffNote;
     pub struct GithubApp;
     pub struct GithubInstallation;
     pub struct Inbox;

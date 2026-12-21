@@ -22,6 +22,7 @@ use matos_handlers_cards::{
     self as cards,
     comment_card::CommentCardRequest,
     create_card::CreateCardRequest,
+    create_diff_note::CreateDiffNoteRequest,
     execute_card::{ExecuteCardRequest, ExecuteCardResponse},
     fix_ci::FixCiResponse,
     github_webhook::{GithubWebhookOutcome, GithubWebhookResponse},
@@ -30,13 +31,17 @@ use matos_handlers_cards::{
         GrantAccessDto, InstanceGrantRequest, InterveneCardRequest, InterveneCardResponse,
     },
     list_cards::CardListResponse,
+    list_diff_notes::DiffNoteListResponse,
     move_card::MoveCardRequest,
     patch_card::PatchCardRequest,
+    patch_diff_note::PatchDiffNoteRequest,
     response::{
-        CardDetailResponse, CardResponse, ColumnDto, CommentResponse, CriterionDto, EstimateDto,
-        PriorityDto, ProvenanceResponse,
+        CardDetailResponse, CardResponse, ColumnDto, CommentResponse, CriterionDto,
+        DiffNoteResponse, DiffNoteSideDto, DiffNoteStatusDto, EstimateDto, PriorityDto,
+        ProvenanceResponse,
     },
     run_agent::{RunAgentRequest, RunAgentResponse},
+    send_diff_notes::SentDiffNotesResponse,
     worksites::{
         LaunchWorksitesRequest, LaunchWorksitesResponse, LaunchedWorksiteResponse,
         WorksiteListResponse, WorksiteResponse,
@@ -215,6 +220,11 @@ use utoipa::{
         cards::run_agent::handler,
         cards::fix_ci::handler,
         cards::github_webhook::handler,
+        cards::list_diff_notes::handler,
+        cards::create_diff_note::handler,
+        cards::patch_diff_note::handler,
+        cards::delete_diff_note::handler,
+        cards::send_diff_notes::handler,
         cards::worksites::list_handler,
         cards::worksites::launch_handler,
         clients::list_clients::handler,
@@ -431,6 +441,13 @@ use utoipa::{
         FixCiResponse,
         GithubWebhookOutcome,
         GithubWebhookResponse,
+        DiffNoteResponse,
+        DiffNoteListResponse,
+        DiffNoteSideDto,
+        DiffNoteStatusDto,
+        CreateDiffNoteRequest,
+        PatchDiffNoteRequest,
+        SentDiffNotesResponse,
         CostsResponse,
         CostRowResponse,
         CostTotals,
@@ -954,6 +971,34 @@ mod tests {
                 "{schema}"
             );
         }
+    }
+
+    #[test]
+    fn the_diff_notes_of_a_card_are_documented() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let paths = &spec["paths"];
+        let notes = &paths["/api/v1/cards/{card_id}/diff-notes"];
+        assert!(notes["get"].is_object());
+        assert!(notes["post"].is_object());
+        let note = &paths["/api/v1/cards/{card_id}/diff-notes/{note_id}"];
+        assert!(note["patch"].is_object());
+        assert!(note["delete"].is_object());
+        assert!(paths["/api/v1/cards/{card_id}/diff-notes/send"]["post"].is_object());
+        let schemas = &spec["components"]["schemas"];
+        for field in [
+            "path",
+            "start_line",
+            "end_line",
+            "side",
+            "status",
+            "sent_at",
+        ] {
+            assert!(
+                schemas["DiffNoteResponse"]["properties"][field].is_object(),
+                "{field}"
+            );
+        }
+        assert!(schemas["SentDiffNotesResponse"]["properties"]["agent_run"].is_object());
     }
 
     #[test]

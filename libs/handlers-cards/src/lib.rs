@@ -2,7 +2,9 @@ pub mod auto_run;
 pub mod change_agent;
 pub mod comment_card;
 pub mod create_card;
+pub mod create_diff_note;
 pub mod delete_card;
+pub mod delete_diff_note;
 pub mod execute_card;
 pub mod fix_ci;
 pub mod get_card;
@@ -10,11 +12,14 @@ pub mod github_webhook;
 pub mod interrupt_card;
 pub mod intervene_card;
 pub mod list_cards;
+pub mod list_diff_notes;
 pub mod move_card;
 pub mod patch_card;
+pub mod patch_diff_note;
 pub mod response;
 pub mod routing;
 pub mod run_agent;
+pub mod send_diff_notes;
 pub mod worksites;
 
 use std::sync::Arc;
@@ -47,6 +52,11 @@ pub fn router<R: TaskRouter + 'static>(
         .typed_post(intervene_card::handler)
         .typed_post(run_agent::handler)
         .typed_post(fix_ci::handler)
+        .typed_get(list_diff_notes::handler)
+        .typed_post(create_diff_note::handler)
+        .typed_patch(patch_diff_note::handler)
+        .typed_delete(delete_diff_note::handler)
+        .typed_post(send_diff_notes::handler)
         .typed_get(worksites::list_handler)
         .typed_post(worksites::launch_handler)
         .layer(Extension(CodeHostHandle(github)))
