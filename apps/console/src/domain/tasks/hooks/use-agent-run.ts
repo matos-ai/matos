@@ -12,6 +12,14 @@ export function useRunCardAgent() {
 	)
 }
 
+/** Relance l'agent sur sa pull request avec le journal des checks en échec. */
+export function useFixCardCi() {
+	return useMutation(
+		tanstackApi.mutation('post', '/api/v1/cards/{card_id}/fix-ci')
+			.mutationOptions,
+	)
+}
+
 /** Arrête le run en cours et relance l'agent sur le fil, réponses en file comprises. */
 export function useInterruptCard() {
 	return useMutation(
