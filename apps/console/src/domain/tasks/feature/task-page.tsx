@@ -81,6 +81,7 @@ import {
 	useUpdateCard,
 } from '#/domain/tasks/hooks/use-tasks'
 import { childrenOf, toTask } from '#/domain/tasks/model'
+import { cardPullRequest } from '#/domain/tasks/pull-request'
 import { changeAgentError, routingLine } from '#/domain/tasks/routing'
 import {
 	canRunAgent,
@@ -105,6 +106,7 @@ import {
 } from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
+import { FixCiButton } from '#/domain/tasks/ui/fix-ci-button'
 import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
 import { RoutingLine } from '#/domain/tasks/ui/routing-line'
 import { StatusPill } from '#/domain/tasks/ui/status-icon'
@@ -319,6 +321,9 @@ export function TaskPage({ pathId }: Props) {
 		: null
 	const thread = placeRuns(comments, detail.data.runs)
 	const runnable = canRunAgent(task.card.column, task.agentId !== null)
+	const pullRequest = cardPullRequest(comments)
+	const relaunchable = Boolean(failedRun) && !running && runnable
+	const fixable = pullRequest !== null && !running && task.agentId !== null
 	const assignee = team?.find((a) => a.id === task.agentId)
 	const repositories = task.card.repositories ?? []
 	const repositoryGrants = assignee?.repository_grants ?? []
@@ -650,17 +655,29 @@ export function TaskPage({ pathId }: Props) {
 									}
 								/>
 							) : null}
-							{failedRun && !running && runnable ? (
-								<div className="pl-[50px]">
-									<Button
-										variant="outline"
-										size="sm"
-										onClick={relaunchRun}
-										disabled={relaunch.isPending}
-									>
-										<RotateCcw aria-hidden="true" className="size-3.5" />
-										Relancer
-									</Button>
+							{relaunchable || fixable ? (
+								<div className="flex flex-wrap gap-2 pl-[50px]">
+									{relaunchable ? (
+										<Button
+											variant="outline"
+											size="sm"
+											onClick={relaunchRun}
+											disabled={relaunch.isPending}
+										>
+											<RotateCcw aria-hidden="true" className="size-3.5" />
+											Relancer
+										</Button>
+									) : null}
+									{fixable ? (
+										<FixCiButton
+											cardId={task.id}
+											onStarted={(started) => {
+												adopt({ run_id: started })
+												follow.scrollToBottom()
+											}}
+											onError={notify}
+										/>
+									) : null}
 								</div>
 							) : null}
 							<TaskIssueTriage

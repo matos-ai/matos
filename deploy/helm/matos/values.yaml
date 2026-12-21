@@ -29,6 +29,7 @@ secrets:
     - LLM_API_KEY
     - PROVISIONER_CLIENT_ID
     - PROVISIONER_CLIENT_SECRET
+    - GITHUB_WEBHOOK_SECRET
 
 config:
   # -- Value of LOG_FILTER (tracing EnvFilter).
@@ -49,7 +50,8 @@ config:
   captainAgent: matos-agent-captain
   github:
     # -- GITHUB_WEB_BASE, for GitHub Enterprise: OAuth, App manifest and installation pages. Empty keeps https://github.com.
-    # Each organization creates its own GitHub App from the console; there is nothing else to configure here.
+    # Each organization creates its own GitHub App from the console. GITHUB_WEBHOOK_SECRET (optional key of the
+    # Secret) turns on POST /api/v1/github/webhook, which relaunches the agents on reviews and failing checks.
     webBase: ""
     # -- GITHUB_API_BASE, for GitHub Enterprise. Empty keeps https://api.github.com.
     apiBase: ""
@@ -142,7 +144,7 @@ api:
   allowedOrigins:
     - http://localhost:4080
   # -- Value of CONSOLE_URL: the console as the browser reaches it. GitHub redirects the browser there once an organization
-  # created or installed its App; GitHub never calls Matos. Follows the console host.
+  # created or installed its App. Follows the console host.
   consoleUrl: http://localhost:4080
   # -- Client ids whose tokens are accepted (AUTH_ACCEPTED_CLIENTS, the `azp`).
   acceptedClients:
@@ -163,6 +165,7 @@ api:
     - LLM_API_KEY
     - IGGY_USERNAME
     - IGGY_PASSWORD
+    - GITHUB_WEBHOOK_SECRET
   # -- Extra environment variables (list of EnvVar).
   extraEnv: []
   podAnnotations: {}

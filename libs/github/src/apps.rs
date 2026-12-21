@@ -16,6 +16,10 @@ use matos_core::{
             GithubUser, PersonalTokenCheck, UserTokens,
             ports::{GithubUserOAuth, PersonalTokenValidator},
         },
+        review_relaunch::{
+            FailingCheck, ReviewComment, SubmittedReview, ports::PullRequestFeedbackSource,
+            trigger::PullHead,
+        },
     },
 };
 use reqwest::header::{ACCEPT, AUTHORIZATION, USER_AGENT};
@@ -466,6 +470,80 @@ impl CodeHost for GithubApps {
             .refresh_user_token(refresh_token.expose())
             .await?
             .into_tokens())
+    }
+}
+
+impl PullRequestFeedbackSource for GithubApps {
+    async fn review(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: i64,
+        review_id: i64,
+    ) -> Result<Option<SubmittedReview>, CoreError> {
+        Ok(self
+            .required(organization_id)
+            .await?
+            .pull_request_review(installation_id, repository, number, review_id)
+            .await?)
+    }
+
+    async fn review_comments(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: i64,
+        review_id: i64,
+    ) -> Result<Vec<ReviewComment>, CoreError> {
+        Ok(self
+            .required(organization_id)
+            .await?
+            .pull_request_review_comments(installation_id, repository, number, review_id)
+            .await?)
+    }
+
+    async fn pull_request_head(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        number: i64,
+    ) -> Result<Option<PullHead>, CoreError> {
+        Ok(self
+            .required(organization_id)
+            .await?
+            .pull_request_head(installation_id, repository, number)
+            .await?)
+    }
+
+    async fn failing_checks(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        sha: &str,
+    ) -> Result<Vec<FailingCheck>, CoreError> {
+        Ok(self
+            .required(organization_id)
+            .await?
+            .failing_check_runs(installation_id, repository, sha)
+            .await?)
+    }
+
+    async fn job_log(
+        &self,
+        organization_id: OrganizationId,
+        installation_id: i64,
+        repository: &RepositoryRef,
+        job_id: i64,
+    ) -> Result<Option<String>, CoreError> {
+        Ok(self
+            .required(organization_id)
+            .await?
+            .job_log(installation_id, repository, job_id)
+            .await?)
     }
 }
 

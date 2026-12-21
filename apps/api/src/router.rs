@@ -2,7 +2,7 @@ use anyhow::Context;
 use axum::{Json, Router, http::HeaderValue, middleware, routing::get};
 use matos_analytics::Analytics;
 use matos_core::domain::{
-    conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
+    agent::SecretToken, conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
     document::ports::DocumentReaderFactory, provider::ports::ModelCatalog,
     routing::ports::TaskRouter, transcription::ports::TranscriberFactory,
 };
@@ -52,6 +52,11 @@ pub struct SourceAdapters {
     pub public_api_url: Option<String>,
 }
 
+pub struct GithubHookAdapters {
+    /// `GITHUB_WEBHOOK_SECRET`; unset, the GitHub webhook answers 404.
+    pub secret: Option<SecretToken>,
+}
+
 pub struct AttachmentAdapters {
     pub hard_max_bytes: u64,
 }
@@ -63,6 +68,7 @@ pub struct Adapters<T, D, R, X, Q> {
     pub integrations: IntegrationAdapters,
     pub mcp: McpAdapters,
     pub sources: SourceAdapters,
+    pub github_hook: GithubHookAdapters,
     pub attachments: AttachmentAdapters,
 }
 
@@ -99,6 +105,8 @@ pub fn router<
         })
         .collect::<anyhow::Result<Vec<_>>>()?;
 
+    let github_hook =
+        matos_handlers_cards::hooks_router(github.apps.clone(), adapters.github_hook.secret);
     let protected = Router::new()
         .merge(matos_handlers_identity::router())
         .merge(matos_handlers_runs::router())
@@ -177,6 +185,7 @@ pub fn router<
         .merge(version::router(API_VERSION))
         .merge(matos_handlers_sources::hooks_router())
         .merge(matos_handlers_routines::hooks_router())
+        .merge(github_hook)
         .merge(realtime)
         .route(
             "/api-docs/openapi.json",

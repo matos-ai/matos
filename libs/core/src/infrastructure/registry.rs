@@ -30,6 +30,7 @@ pub mod domain {
     pub struct ModelAssignment;
     pub struct Organization;
     pub struct Project;
+    pub struct PullRequestRelaunch;
     pub struct Receipt;
     pub struct Routine;
     pub struct RoutineRun;
@@ -41,6 +42,7 @@ pub mod domain {
     pub struct Step;
     pub struct TaskGrant;
     pub struct Transcript;
+    pub struct WebhookDelivery;
     pub struct Worksite;
 }
 

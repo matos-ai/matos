@@ -86,7 +86,21 @@ L'Exécutant lance Claude Code dans un Job Kubernetes. Prérequis : [kind](https
 3. Après la validation sur GitHub, le navigateur revient sur la console, qui échange le code temporaire contre l'identité de l'App ; son identifiant, sa clé privée, son secret OAuth et son secret de webhook sont stockés scellés par organisation.
 4. L'admin clique sur « Installer sur vos dépôts », choisit les dépôts sur GitHub, et revient connecté.
 
-En local, `CONSOLE_URL` n'a besoin d'être joignable que par le navigateur : GitHub redirige le navigateur, il n'appelle jamais Matos (pas de tunnel ni de webhook). Pour GitHub Enterprise, `GITHUB_API_BASE` et `GITHUB_WEB_BASE` remplacent les hôtes publics. Supprimer l'App dans la console l'oublie côté Matos, ainsi que son installation ; elle reste sur GitHub, où il faut aussi la supprimer (lien affiché).
+En local, `CONSOLE_URL` n'a besoin d'être joignable que par le navigateur : GitHub redirige le navigateur, il n'appelle Matos que si le webhook ci-dessous est activé. Pour GitHub Enterprise, `GITHUB_API_BASE` et `GITHUB_WEB_BASE` remplacent les hôtes publics. Supprimer l'App dans la console l'oublie côté Matos, ainsi que son installation ; elle reste sur GitHub, où il faut aussi la supprimer (lien affiché).
+
+**Webhook de l'App (optionnel)** : une revue ou une CI en échec sur une pull request ouverte par Matos relance l'agent de la carte.
+
+1. Définir `GITHUB_WEBHOOK_SECRET` pour l'API (dans le chart, la clé facultative `GITHUB_WEBHOOK_SECRET` du Secret). Sans elle, `POST /api/v1/github/webhook` répond 404.
+2. Sur GitHub, dans les réglages de l'App (Settings › Developer settings › GitHub Apps › l'App › General) : activer « Webhook », URL `https://<api publique>/api/v1/github/webhook`, secret identique à `GITHUB_WEBHOOK_SECRET`. Avec plusieurs organisations, chaque App reçoit le même secret.
+3. Dans « Permissions & events », donner en lecture `Checks` et `Actions` (les Apps créées depuis la console les ont déjà ; une App plus ancienne doit les ajouter et faire accepter la mise à jour de l'installation), puis cocher les événements `Pull request review`, `Pull request review comment` et `Check suite`. `workflow_run` n'est pas utilisé.
+
+Matos vérifie `X-Hub-Signature-256` (HMAC-SHA256), refuse un corps de plus de 1 Mio, ignore une livraison déjà reçue (`X-GitHub-Delivery`, 200), et répond 202 aux autres événements sans rien faire. Seules comptent les pull requests qu'un run a ouvertes pour une carte, et les revues dont l'auteur n'est pas le bot de l'App :
+
+- une revue « changements demandés », ou un commentaire de revue avec un texte, avec ses commentaires en ligne ;
+- un commentaire en ligne isolé, sauf si une relance de la carte a démarré il y a moins de 2 minutes : il est alors noté sur la carte, et le prochain run le lit ;
+- une suite de checks terminée en `failure` ou `timed_out` sur le dernier commit : les 150 dernières lignes du journal du premier job en échec, chacune coupée à 300 caractères, ou le résumé du check si le journal est illisible.
+
+Le texte de GitHub est posté sur la carte comme des données citées (au plus 10 000 caractères, caractères de contrôle retirés), puis l'agent repart comme un run lancé par le membre qui a lancé le run d'origine : mêmes droits, même budget, mêmes validations. Il part de la branche de la pull request et ouvre une pull request en brouillon vers elle. Deux relances automatiques au plus par pull request ; à la troisième, la carte reçoit « Deux tentatives automatiques ont échoué, à toi de reprendre. » et le membre une notification dans sa boîte. Une réponse d'un membre sur la carte ou le bouton « Corriger la CI » de la page de la tâche (`POST /api/v1/cards/{card_id}/fix-ci`, qui relance sans compter) remettent le compteur à zéro.
 
 Isolation et moindre privilège :
 

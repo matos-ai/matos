@@ -23,6 +23,8 @@ use matos_handlers_cards::{
     comment_card::CommentCardRequest,
     create_card::CreateCardRequest,
     execute_card::{ExecuteCardRequest, ExecuteCardResponse},
+    fix_ci::FixCiResponse,
+    github_webhook::{GithubWebhookOutcome, GithubWebhookResponse},
     interrupt_card::InterruptCardResponse,
     intervene_card::{
         GrantAccessDto, InstanceGrantRequest, InterveneCardRequest, InterveneCardResponse,
@@ -211,6 +213,8 @@ use utoipa::{
         cards::execute_card::handler,
         cards::intervene_card::handler,
         cards::run_agent::handler,
+        cards::fix_ci::handler,
+        cards::github_webhook::handler,
         cards::worksites::list_handler,
         cards::worksites::launch_handler,
         clients::list_clients::handler,
@@ -424,6 +428,9 @@ use utoipa::{
         InterveneCardResponse,
         RunAgentRequest,
         RunAgentResponse,
+        FixCiResponse,
+        GithubWebhookOutcome,
+        GithubWebhookResponse,
         CostsResponse,
         CostRowResponse,
         CostTotals,
@@ -840,6 +847,22 @@ mod tests {
         let schemas = &spec["components"]["schemas"];
         assert!(schemas["RoutineResponse"]["properties"]["next_run_at"].is_object());
         assert!(schemas["IssuedTriggerResponse"]["properties"]["webhook_url"].is_object());
+    }
+
+    #[test]
+    fn the_github_webhook_and_the_ci_fix_are_documented() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let paths = &spec["paths"];
+        let hook = &paths["/api/v1/github/webhook"]["post"];
+        assert!(hook.is_object());
+        assert!(hook["security"].is_null());
+        assert!(hook["responses"]["401"].is_object());
+        let fix = &paths["/api/v1/cards/{card_id}/fix-ci"]["post"];
+        assert_eq!(fix["operationId"], "fixCardCi");
+        assert!(fix["responses"]["422"].is_object());
+        let schemas = &spec["components"]["schemas"];
+        assert!(schemas["FixCiResponse"]["properties"]["run_id"].is_object());
+        assert!(schemas["GithubWebhookResponse"]["properties"]["outcome"].is_object());
     }
 
     #[test]

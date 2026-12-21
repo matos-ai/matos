@@ -538,6 +538,7 @@ export namespace Schemas {
     repository: string;
   };
   export type ExecuteCardResponse = { card: CardResponse; run_id: RunId };
+  export type FixCiResponse = { model?: (string | null) | undefined; pull_request: string; run_id: RunId };
   export type IssueSummaryResponse = { html_url: string; number: number; title: string };
   export type IssueContextResponse =
     | { capped?: boolean | undefined; issues: Array<IssueSummaryResponse>; left_out: number; status: "available" }
@@ -1690,6 +1691,22 @@ export namespace Endpoints {
     };
     responses: {
       202: Schemas.ExecuteCardResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      409: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
+  export type post_FixCardCi = {
+    method: "POST";
+    path: "/api/v1/cards/{card_id}/fix-ci";
+    requestFormat: "json";
+    parameters: {
+      path: { card_id: string };
+    };
+    responses: {
+      202: Schemas.FixCiResponse;
       401: Schemas.ApiErrorResponse;
       403: Schemas.ApiErrorResponse;
       404: Schemas.ApiErrorResponse;
@@ -3462,6 +3479,7 @@ export type EndpointByMethod = {
     "/api/v1/cards/{card_id}/agent-runs": Endpoints.post_RunCardAgent;
     "/api/v1/cards/{card_id}/comments": Endpoints.post_CommentCard;
     "/api/v1/cards/{card_id}/executions": Endpoints.post_ExecuteCard;
+    "/api/v1/cards/{card_id}/fix-ci": Endpoints.post_FixCardCi;
     "/api/v1/cards/{card_id}/interrupt": Endpoints.post_InterruptCard;
     "/api/v1/cards/{card_id}/interventions": Endpoints.post_InterveneCard;
     "/api/v1/cards/{card_id}/move": Endpoints.post_MoveCard;

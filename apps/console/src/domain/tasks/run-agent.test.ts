@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { pullRequestLink, pullRequestLinks } from '#/domain/tasks/pull-request'
+import {
+	cardPullRequest,
+	pullRequestLink,
+	pullRequestLinks,
+} from '#/domain/tasks/pull-request'
 import {
 	canRunAgent,
 	describeRunError,
@@ -281,5 +285,27 @@ describe('describeRunError autonomy', () => {
 		expect(
 			describeRunError(new ApiRequestError(403, 'forbidden', 'x')).message,
 		).toBe("Tu n'as pas le droit d'exécuter cet agent.")
+	})
+})
+
+describe('cardPullRequest', () => {
+	it('is the last pull request an agent or Matos cited, not a member', () => {
+		expect(
+			cardPullRequest([
+				{
+					author_actor: 'agent:dev',
+					body: 'PR https://github.com/acme/web/pull/3',
+				},
+				{
+					author_actor: 'agent:dev',
+					body: 'PR https://github.com/acme/web/pull/4',
+				},
+				{
+					author_actor: null,
+					body: 'vu https://github.com/acme/web/pull/9',
+				},
+			])?.number,
+		).toBe(4)
+		expect(cardPullRequest([{ author_actor: null, body: 'rien' }])).toBeNull()
 	})
 })

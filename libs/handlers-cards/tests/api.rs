@@ -372,6 +372,29 @@ async fn a_member_hands_a_todo_card_to_the_executor() {
 }
 
 #[tokio::test]
+async fn fixing_the_ci_of_a_card_without_a_pull_request_is_refused() {
+    let Some(fixture) = fixture(true).await else {
+        return;
+    };
+    fixture.connect().await;
+    let card = fixture.todo_card().await;
+
+    let response = reqwest::Client::new()
+        .post(format!(
+            "{}/api/v1/cards/{}/fix-ci",
+            fixture.base, card.id.0
+        ))
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), 422);
+    let body: Value = response.json().await.unwrap();
+    assert_eq!(body["code"], "no_pull_request");
+    assert_eq!(fixture.runs(card.id).await, 0);
+}
+
+#[tokio::test]
 async fn a_proposed_card_cannot_be_handed_over_and_nothing_is_created() {
     let Some(fixture) = fixture(true).await else {
         return;
