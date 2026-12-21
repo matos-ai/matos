@@ -191,10 +191,10 @@ fn budget_spent(state: &TurnState, limits: TurnLimits) -> bool {
 
 fn cost_micros(kind: ProviderKind, model: &str, usage: &Usage) -> (i64, bool) {
     let (price, estimated) = price_of(kind, model);
-    let micros = (u128::from(usage.input_tokens) * u128::from(price.input_per_mtok_micros)
-        + u128::from(usage.output_tokens) * u128::from(price.output_per_mtok_micros))
-        / 1_000_000;
-    (i64::try_from(micros).unwrap_or(i64::MAX), estimated)
+    (
+        usage.cost_micros(price.input_per_mtok_micros, price.output_per_mtok_micros),
+        estimated,
+    )
 }
 
 #[cfg(test)]

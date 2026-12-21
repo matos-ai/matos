@@ -89,6 +89,7 @@ mod tests {
             model: "router".into(),
             input_tokens: 40,
             output_tokens: 8,
+            ..Default::default()
         }
     }
 

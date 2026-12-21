@@ -15,7 +15,7 @@ use super::{
     },
 };
 use crate::{
-    anthropic::{Api, http_failure, log_refusal},
+    anthropic::{Api, http_failure, log_refusal, mark_cache_breakpoints, usage_of},
     refusal,
     usage::truncate_chars,
 };
@@ -39,6 +39,7 @@ pub(crate) fn body(model: &str, request: &ModelRequest<'_>) -> Value {
         body["tools"] = json!(request.tools.iter().map(tool).collect::<Vec<_>>());
         body["tool_choice"] = json!({ "type": "auto" });
     }
+    mark_cache_breakpoints(&mut body);
     body
 }
 
@@ -117,12 +118,7 @@ impl Assembly {
         let index = event["index"].as_u64().unwrap_or(0);
         match event["type"].as_str().unwrap_or_default() {
             "message_start" => {
-                self.reply.usage.input_tokens = event["message"]["usage"]["input_tokens"]
-                    .as_u64()
-                    .unwrap_or(0);
-                self.reply.usage.output_tokens = event["message"]["usage"]["output_tokens"]
-                    .as_u64()
-                    .unwrap_or(0);
+                self.reply.usage = usage_of("", &event["message"]["usage"]);
             }
             "content_block_start" => {
                 let block = &event["content_block"];
@@ -167,7 +163,14 @@ impl Assembly {
                 }
             }
             "message_delta" => {
-                if let Some(output) = event["usage"]["output_tokens"].as_u64() {
+                let usage = &event["usage"];
+                if usage.get("input_tokens").is_some() {
+                    let output = self.reply.usage.output_tokens;
+                    self.reply.usage = usage_of("", usage);
+                    if usage.get("output_tokens").is_none() {
+                        self.reply.usage.output_tokens = output;
+                    }
+                } else if let Some(output) = usage["output_tokens"].as_u64() {
                     self.reply.usage.output_tokens = output;
                 }
             }
@@ -334,6 +337,46 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn cache_counters_from_the_stream_are_counted_as_input() {
+        let events = data(&[
+            json!({"type": "message_start", "message": {"usage": {"input_tokens": 5, "cache_read_input_tokens": 800, "cache_creation_input_tokens": 0, "output_tokens": 1}}}),
+            json!({"type": "message_delta", "delta": {"stop_reason": "end_turn"}, "usage": {"input_tokens": 5, "cache_read_input_tokens": 800, "cache_creation_input_tokens": 200, "output_tokens": 9}}),
+        ]);
+        let mut sink = Collect(String::new(), true);
+        let mut assembly = Assembly::default();
+        for event in &events {
+            assert!(assembly.on_event(event, &mut sink).await);
+        }
+
+        let reply = assembly.finish("claude-sonnet-5-5").unwrap();
+
+        assert_eq!(
+            (
+                reply.usage.input_tokens,
+                reply.usage.cache_read_tokens,
+                reply.usage.cache_creation_tokens,
+                reply.usage.output_tokens
+            ),
+            (1_005, 800, 200, 9)
+        );
+    }
+
+    #[test]
+    fn the_stream_body_marks_the_system_prompt_and_the_last_message_for_caching() {
+        let request = ModelRequest {
+            system: "rules",
+            messages: &[],
+            tools: &[],
+            max_tokens: 10,
+        };
+        let body = body("m", &request);
+        assert_eq!(
+            body["system"][0]["cache_control"],
+            json!({"type": "ephemeral"})
+        );
+    }
+
+    #[tokio::test]
     async fn a_gone_listener_stops_the_assembly_and_marks_the_reply_stopped() {
         let mut sink = Collect(String::new(), false);
         let mut assembly = Assembly::default();
@@ -449,7 +492,7 @@ mod tests {
         );
         assert_eq!(
             content[1],
-            json!({"type": "text", "text": "Carte : le devis"})
+            json!({"type": "text", "text": "Carte : le devis", "cache_control": {"type": "ephemeral"}})
         );
     }
 
@@ -481,7 +524,7 @@ mod tests {
 
     #[test]
     fn a_message_without_files_stays_a_plain_string() {
-        let messages = [Msg::User("Bonjour".into())];
+        let messages = [Msg::User("Bonjour".into()), Msg::User("Merci".into())];
         let body = body(
             "m",
             &ModelRequest {

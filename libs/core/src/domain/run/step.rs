@@ -44,9 +44,10 @@ pub struct Pricing {
 
 impl Pricing {
     pub fn cost_micros(&self, usage: &Usage) -> i64 {
-        let cost = u128::from(usage.input_tokens) * u128::from(self.input_per_million_micros)
-            + u128::from(usage.output_tokens) * u128::from(self.output_per_million_micros);
-        i64::try_from(cost / 1_000_000).unwrap_or(i64::MAX)
+        usage.cost_micros(
+            self.input_per_million_micros,
+            self.output_per_million_micros,
+        )
     }
 }
 
@@ -118,6 +119,7 @@ mod tests {
             model: "m".into(),
             input_tokens: 2_000,
             output_tokens: 500,
+            ..Default::default()
         };
         assert_eq!(pricing.cost_micros(&usage), 300 + 300);
         assert_eq!(Pricing::default().cost_micros(&usage), 0);

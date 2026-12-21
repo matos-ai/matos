@@ -259,6 +259,7 @@ impl TaskRuntime for Script {
                 model: "chat".into(),
                 input_tokens: 10,
                 output_tokens: 5,
+                ..Default::default()
             },
             cost_micros: 0,
             price_estimated: self.price_estimated,

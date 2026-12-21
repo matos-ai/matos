@@ -84,6 +84,7 @@ fn outcome(text: &str, status: MessageStatus) -> TurnOutcome {
             model: "claude-sonnet-5-5".into(),
             input_tokens: 1_000,
             output_tokens: 200,
+            ..Default::default()
         },
         cost_micros: 4_000,
         model: ModelRef {

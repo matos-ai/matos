@@ -139,13 +139,13 @@ async fn claude_extracts_through_structured_output_without_sampling_or_forced_to
         false
     );
     assert!(
-        body["messages"][0]["content"]
+        body["messages"][0]["content"][0]["text"]
             .as_str()
             .unwrap()
             .contains("Marie doit relancer Acme")
     );
     assert!(
-        body["system"]
+        body["system"][0]["text"]
             .as_str()
             .unwrap()
             .contains("character for character")
@@ -475,9 +475,14 @@ async fn claude_writes_with_a_manual_tool_loop_over_the_mcp_server() {
     assert_eq!(first["tools"][0]["name"], "propose_card");
     assert_eq!(first["tools"][0]["strict"], true);
     assert_eq!(first["tool_choice"], json!({"type": "auto"}));
-    assert!(first["system"].as_str().unwrap().contains("propose_card"));
     assert!(
-        first["messages"][0]["content"]
+        first["system"][0]["text"]
+            .as_str()
+            .unwrap()
+            .contains("propose_card")
+    );
+    assert!(
+        first["messages"][0]["content"][0]["text"]
             .as_str()
             .unwrap()
             .contains("0. title: Relancer Acme")

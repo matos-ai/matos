@@ -556,6 +556,8 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
             model,
             input_tokens: finished.usage.input_tokens,
             output_tokens: finished.usage.output_tokens,
+            cache_read_tokens: finished.usage.cache_read_tokens,
+            cache_creation_tokens: finished.usage.cache_creation_tokens,
         };
         step.cost_micros = finished.cost_micros;
         step.price_estimated = finished.price_estimated;

@@ -626,6 +626,7 @@ mod tests {
                         model: "m".into(),
                         input_tokens: 40,
                         output_tokens: 7,
+                        ..Default::default()
                     },
                     cost_micros: 12,
                     model: ModelRef {
