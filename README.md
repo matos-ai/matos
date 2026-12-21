@@ -1,4 +1,5 @@
 # Matos
+[English](README.en.md)
 
 Plateforme open source d'orchestration d'agents IA, écrite en Rust et pensée pour Kubernetes.
 
