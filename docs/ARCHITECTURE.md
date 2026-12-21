@@ -167,6 +167,7 @@ sequenceDiagram
   4. signature RS256, `iss`, `exp` (30 s de tolérance), `typ = Bearer`, `aud` (API : `AUTH_AUDIENCE` ; MCP : `matos-mcp`) ;
   5. `azp` dans la liste des clients acceptés ; pour un token délégué, c'est le `client_id` de l'acteur courant (`act`) qui compte.
 - La console utilise le flux Authorization Code + PKCE, avec `redirect_uri = /callback` et `resource` (RFC 8707). La route `/callback` est hors du layout authentifié : elle traite le `code`, puis renvoie vers la page demandée au départ (`returnTo`, chemin local uniquement).
+- La CLI `matos` (client public `matos-cli`, ajouté à `AUTH_ACCEPTED_CLIENTS`) se connecte par le device authorization grant (RFC 8628). Un client public (console, CLI) doit envoyer l'audience de l'API (`AUTH_AUDIENCE`) comme paramètre `resource` (RFC 8707) sur les requêtes d'autorisation/device et de token, sinon `aud` ne correspond pas et l'API répond 401.
 - Provisioning : `deploy/ferriskey/terraform` (realm, clients) et `scripts/bootstrap-ferriskey.sh` (`allowed_resources`, propriétaire de la ressource API, `token_exchange_enabled`, policies `api → agent` en impersonation et `agent → matos-mcp` en délégation).
 - Chaque jeton de la chaîne garde l'`exp` du jeton de l'utilisateur (30 min sur la stack locale) : voir A2 et `docs/ferriskey-needs.md`, besoin 2.
 - Le MCP Kanban est une ressource protégée : métadonnées RFC 9728 (`/.well-known/oauth-protected-resource`), challenge `WWW-Authenticate: Bearer resource_metadata=…`, comme `mestier/apps/mcp-gateway`. Il est sans état : chaque requête porte son jeton.
@@ -347,7 +348,7 @@ En mode `audit`, le flux s'arrête avant le push : le rapport (et un éventuel p
 
 `docker-compose.yml` : `postgres:17`, `apache/iggy:0.9.0`, FerrisKey (API + migrations + console, figés sur un build de `main`), `ollama`, `jaeger`. Ports dans la plage 4000–4199 pour ne pas entrer en conflit avec mestier et FerrisKey en local (voir `README.md`).
 
-`scripts/bootstrap-ferriskey.sh` (Terraform + API admin) crée le realm de démo, les clients `matos-console`, `matos-api`, `matos-mcp`, un client par agent, la ressource API et les policies d'échange.
+`scripts/bootstrap-ferriskey.sh` (Terraform + API admin) crée le realm de démo, les clients `matos-console`, `matos-cli`, `matos-api`, `matos-mcp`, un client par agent, la ressource API et les policies d'échange.
 
 Iggy 0.9 sous Docker Desktop : `IGGY_SHARDING_CPU_ALLOCATION=1`, sinon le serveur échoue à fixer la mémoire des shards sur un nœud NUMA.
 

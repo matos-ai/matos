@@ -10,6 +10,10 @@ output "console_client_id" {
   value = ferriskey_client.console.client_id
 }
 
+output "cli_client_id" {
+  value = ferriskey_client.cli.client_id
+}
+
 output "api_client_uuid" {
   value = ferriskey_client.api.client_uuid
 }
