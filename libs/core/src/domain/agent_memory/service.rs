@@ -1,4 +1,4 @@
-use chrono::Utc;
+use chrono::{SubsecRound, Utc};
 use matos_common::{AgentId, CoreError, OrganizationId, RunId};
 
 use super::{
@@ -75,7 +75,7 @@ where
             organization_id,
             content,
             updated_by: author,
-            updated_at: Utc::now(),
+            updated_at: Utc::now().trunc_subsecs(6),
         };
         self.memories.upsert(&record).await?;
         Ok(record)
@@ -121,7 +121,7 @@ pub async fn remember<M: AgentMemoryRepository>(
                 organization_id,
                 content: memory,
                 updated_by: run_author(run_id),
-                updated_at: Utc::now(),
+                updated_at: Utc::now().trunc_subsecs(6),
             })
             .await?;
     }
@@ -180,7 +180,7 @@ mod tests {
             organization_id,
             content: AgentMemory::try_from(content.to_owned()).unwrap(),
             updated_by: "user-0".into(),
-            updated_at: Utc::now(),
+            updated_at: Utc::now().trunc_subsecs(6),
         }
     }
 
