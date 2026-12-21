@@ -367,6 +367,118 @@ impl fmt::Debug for AttachmentArgs {
     }
 }
 
+/// The SMTP relay the worker sends notification emails through. Email is
+/// off while either is unset.
+#[derive(Clone, Args)]
+pub struct SmtpArgs {
+    /// `smtps://user:password@host:465`.
+    #[arg(
+        id = "notify_smtp_url",
+        long = "notify-smtp-url",
+        env = "NOTIFY_SMTP_URL",
+        hide_env_values = true
+    )]
+    pub url: Option<String>,
+
+    /// The sender, e.g. `Matos <matos@example.com>`.
+    #[arg(
+        id = "notify_email_from",
+        long = "notify-email-from",
+        env = "NOTIFY_EMAIL_FROM"
+    )]
+    pub from: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SmtpSettings {
+    pub url: String,
+    pub from: String,
+}
+
+impl SmtpArgs {
+    pub fn smtp(&self) -> Result<Option<SmtpSettings>, String> {
+        match (&self.url, &self.from) {
+            (None, None) => Ok(None),
+            (Some(url), Some(from)) => Ok(Some(SmtpSettings {
+                url: url.clone(),
+                from: from.clone(),
+            })),
+            _ => Err("NOTIFY_SMTP_URL and NOTIFY_EMAIL_FROM must be set together".into()),
+        }
+    }
+}
+
+impl fmt::Debug for SmtpArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SmtpArgs")
+            .field("url", &masked(&self.url))
+            .field("from", &self.from)
+            .finish()
+    }
+}
+
+/// The Slack App notifications go through: its bot token posts the
+/// messages, its signing secret authenticates the button clicks. Slack is
+/// off while either is unset.
+#[derive(Clone, Args)]
+pub struct SlackArgs {
+    #[arg(
+        id = "notify_slack_bot_token",
+        long = "notify-slack-bot-token",
+        env = "NOTIFY_SLACK_BOT_TOKEN",
+        hide_env_values = true
+    )]
+    pub bot_token: Option<String>,
+
+    #[arg(
+        id = "notify_slack_signing_secret",
+        long = "notify-slack-signing-secret",
+        env = "NOTIFY_SLACK_SIGNING_SECRET",
+        hide_env_values = true
+    )]
+    pub signing_secret: Option<String>,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct SlackSettings {
+    pub bot_token: String,
+    pub signing_secret: String,
+}
+
+impl fmt::Debug for SlackSettings {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SlackSettings")
+            .field("bot_token", &"***")
+            .field("signing_secret", &"***")
+            .finish()
+    }
+}
+
+impl SlackArgs {
+    pub fn slack(&self) -> Result<Option<SlackSettings>, String> {
+        match (&self.bot_token, &self.signing_secret) {
+            (None, None) => Ok(None),
+            (Some(bot_token), Some(signing_secret)) => Ok(Some(SlackSettings {
+                bot_token: bot_token.clone(),
+                signing_secret: signing_secret.clone(),
+            })),
+            _ => Err(
+                "NOTIFY_SLACK_BOT_TOKEN and NOTIFY_SLACK_SIGNING_SECRET must be set together"
+                    .into(),
+            ),
+        }
+    }
+}
+
+impl fmt::Debug for SlackArgs {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SlackArgs")
+            .field("bot_token", &masked(&self.bot_token))
+            .field("signing_secret", &masked(&self.signing_secret))
+            .finish()
+    }
+}
+
 #[derive(Debug, Clone, Args)]
 pub struct LogArgs {
     #[arg(long = "log-filter", env = "LOG_FILTER", default_value = "info")]
@@ -986,5 +1098,52 @@ mod tests {
         .attachments;
         assert_eq!(full.s3().unwrap().unwrap().bucket, "b");
         assert!(!format!("{full:?}").contains("\"s\""));
+    }
+
+    #[derive(Parser)]
+    struct NotifyCli {
+        #[command(flatten)]
+        smtp: SmtpArgs,
+        #[command(flatten)]
+        slack: SlackArgs,
+    }
+
+    #[test]
+    fn notifications_are_off_until_both_halves_of_a_channel_are_set() {
+        let none = NotifyCli::parse_from(["bin"]);
+        assert_eq!(none.smtp.smtp().unwrap(), None);
+        assert_eq!(none.slack.slack().unwrap(), None);
+        let half = NotifyCli::parse_from([
+            "bin",
+            "--notify-smtp-url",
+            "smtps://u:p@smtp.test:465",
+            "--notify-slack-bot-token",
+            "xoxb-secret",
+        ]);
+        assert!(half.smtp.smtp().is_err());
+        assert!(half.slack.slack().is_err());
+        let full = NotifyCli::parse_from([
+            "bin",
+            "--notify-smtp-url",
+            "smtps://u:p@smtp.test:465",
+            "--notify-email-from",
+            "matos@acme.test",
+            "--notify-slack-bot-token",
+            "xoxb-secret",
+            "--notify-slack-signing-secret",
+            "signing-secret",
+        ]);
+        assert_eq!(full.smtp.smtp().unwrap().unwrap().from, "matos@acme.test");
+        let slack = full.slack.slack().unwrap().unwrap();
+        assert_eq!(slack.signing_secret, "signing-secret");
+        for shown in [
+            format!("{:?}", full.smtp),
+            format!("{:?}", full.slack),
+            format!("{slack:?}"),
+        ] {
+            for secret in ["xoxb-secret", "signing-secret", "u:p"] {
+                assert!(!shown.contains(secret), "{shown}");
+            }
+        }
     }
 }
