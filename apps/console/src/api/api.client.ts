@@ -810,7 +810,10 @@ export namespace Schemas {
     display_name?: (string | null) | undefined;
     email?: (string | null) | undefined;
     organization: MeOrganization;
+    roles: Array<string>;
+    scopes: Array<string>;
     subject: string;
+    token_expires_at?: (string | null) | undefined;
     username?: (string | null) | undefined;
   };
   export type MemberResponse = {

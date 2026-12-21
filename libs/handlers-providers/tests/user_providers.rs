@@ -95,6 +95,8 @@ fn caller(organization: &Organization, subject: &str, actor: Option<&str>) -> Ca
                 act: None,
             }),
             roles: Vec::new(),
+            scopes: vec![],
+            expires_at: None,
         },
         organization: organization.clone(),
         token: SecretToken::new("token"),

@@ -86,6 +86,8 @@ fn caller(organization: &Organization, subject: &str) -> Caller {
             display_name: None,
             actor: None,
             roles: vec![],
+            scopes: vec![],
+            expires_at: None,
         },
         organization: organization.clone(),
         token: SecretToken::new("user-token"),

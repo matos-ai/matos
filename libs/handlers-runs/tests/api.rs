@@ -77,6 +77,8 @@ async fn fixture() -> Option<Fixture> {
             display_name: None,
             actor: None,
             roles: vec![],
+            scopes: vec![],
+            expires_at: None,
         },
         organization: organization.clone(),
         token: SecretToken::new("user-token"),
