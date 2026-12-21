@@ -157,6 +157,7 @@ use matos_handlers_sources::{
 use matos_handlers_team::{
     self as team,
     agent_identity::{TeamAgentIdentityResponse, TeamAgentIdentityStatusDto},
+    agent_memory::{ReplaceTeamAgentMemoryRequest, TeamAgentMemoryResponse},
     create_agent::CreateTeamAgentRequest,
     response::{
         TeamAgentListResponse, TeamAgentResponse, TeamAgentRevisionListResponse,
@@ -244,6 +245,8 @@ use utoipa::{
         team::get_agent::handler,
         team::update_agent::handler,
         team::agent_identity::handler,
+        team::agent_memory::get_handler,
+        team::agent_memory::put_handler,
         team::agent_revisions::list_handler,
         team::agent_revisions::restore_handler,
         skills::list_skills::handler,
@@ -476,6 +479,8 @@ use utoipa::{
         TeamAgentRevisionResponse,
         TeamAgentRevisionListResponse,
         TeamAgentIdentityResponse,
+        TeamAgentMemoryResponse,
+        ReplaceTeamAgentMemoryRequest,
         TeamAgentIdentityStatusDto,
         TeamAgentTemplateResponse,
         TeamAgentTemplateListResponse,
@@ -1050,6 +1055,16 @@ mod tests {
         assert!(paths["/api/v1/team/agents/{agent_id}"]["patch"].is_object());
         assert!(paths["/api/v1/team/agents/{agent_id}"]["delete"].is_null());
         assert!(paths["/api/v1/team/agents/{agent_id}/revisions"]["get"].is_object());
+        assert!(paths["/api/v1/team/agents/{agent_id}/memory"]["get"].is_object());
+        assert!(paths["/api/v1/team/agents/{agent_id}/memory"]["put"].is_object());
+        let schemas = &spec["components"]["schemas"];
+        for field in ["content", "updated_by", "updated_at"] {
+            assert!(
+                schemas["TeamAgentMemoryResponse"]["properties"][field].is_object(),
+                "{field}"
+            );
+        }
+        assert!(schemas["ReplaceTeamAgentMemoryRequest"]["properties"]["content"].is_object());
         assert!(
             paths["/api/v1/team/agents/{agent_id}/revisions/{revision}/restore"]["post"]
                 .is_object()

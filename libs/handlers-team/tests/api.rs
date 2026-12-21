@@ -126,6 +126,10 @@ impl Fixture {
     async fn get(&self, path: &str) -> (StatusCode, Value) {
         self.call(Method::GET, path, None).await
     }
+
+    async fn put(&self, path: &str, body: Value) -> (StatusCode, Value) {
+        self.call(Method::PUT, path, Some(body)).await
+    }
 }
 
 fn specialized_slugs(list: &Value) -> Vec<&str> {
@@ -717,4 +721,89 @@ async fn an_agent_created_from_a_template_has_no_repository_or_connector_grant()
     assert_eq!(created["model"], template["suggested_model"]);
     assert_eq!(created["repository_grants"], json!([]));
     assert_eq!(created["connector_grants"], json!([]));
+}
+
+#[tokio::test]
+async fn a_member_reads_and_replaces_the_memory_of_an_agent() {
+    let Some(fixture) = fixture(None).await else {
+        return;
+    };
+    let (_, created) = fixture
+        .post("/api/v1/team/agents", json!({"slug": "dev", "name": "Dev"}))
+        .await;
+    let path = format!(
+        "/api/v1/team/agents/{}/memory",
+        created["id"].as_str().unwrap()
+    );
+
+    let (status, empty) = fixture.get(&path).await;
+    assert_eq!(status, StatusCode::OK, "{empty}");
+    assert_eq!(
+        empty,
+        json!({"content": "", "updated_by": null, "updated_at": null})
+    );
+
+    let (status, saved) = fixture
+        .put(&path, json!({"content": "# Notes\n- Tests : `make test`"}))
+        .await;
+    assert_eq!(status, StatusCode::OK, "{saved}");
+    assert_eq!(saved["content"], "# Notes\n- Tests : `make test`");
+    assert_eq!(saved["updated_by"], "user-1");
+    assert!(saved["updated_at"].is_string());
+    let (_, read) = fixture.get(&path).await;
+    assert_eq!(read, saved);
+
+    let (status, _) = fixture
+        .put(&path, json!({"content": "a".repeat(8001)}))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (status, _) = fixture
+        .put(&path, json!({"content": "- jeton ghp_abcdef"}))
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    let (_, unchanged) = fixture.get(&path).await;
+    assert_eq!(unchanged, saved);
+
+    let (status, _) = fixture
+        .get(&format!("/api/v1/team/agents/{}/memory", Uuid::now_v7()))
+        .await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+#[tokio::test]
+async fn a_member_who_may_not_manage_agents_or_an_agent_cannot_edit_a_memory() {
+    let Some(member) = fixture_with_roles(None, &[]).await else {
+        return;
+    };
+    let Some(agent) = fixture(Some("matos-agent-writer")).await else {
+        return;
+    };
+    let mut paths = Vec::new();
+    for caller in [&member, &agent] {
+        let id = Uuid::now_v7();
+        sqlx::query(
+            "INSERT INTO agents (id, organization_id, slug, name, created_by, created_at, updated_at)
+             VALUES ($1, $2, 'dev', 'Dev', 'test', now(), now())",
+        )
+        .bind(id)
+        .bind(caller.organization.id.0)
+        .execute(&caller.pool)
+        .await
+        .unwrap();
+        paths.push((id, format!("/api/v1/team/agents/{id}/memory")));
+    }
+
+    let (status, _) = member.get(&paths[0].1).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = member.put(&paths[0].1, json!({"content": "- a"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let (status, _) = agent.put(&paths[1].1, json!({"content": "- a"})).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let stored: i64 =
+        sqlx::query_scalar("SELECT count(*) FROM agent_memories WHERE agent_id = ANY($1)")
+            .bind(vec![paths[0].0, paths[1].0])
+            .fetch_one(&member.pool)
+            .await
+            .unwrap();
+    assert_eq!(stored, 0);
 }
