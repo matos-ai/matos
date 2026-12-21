@@ -1,6 +1,7 @@
 mod agent_identity;
 mod agent_run;
 mod agent_task_pipeline;
+mod api_token;
 mod approval;
 mod artifact;
 mod attachment;

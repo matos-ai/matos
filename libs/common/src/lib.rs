@@ -113,6 +113,7 @@ id!(RoutineRunId);
 id!(InboxItemId);
 id!(ArtifactId);
 id!(ProviderKeyId);
+id!(ApiTokenId);
 
 #[cfg(test)]
 mod tests {
