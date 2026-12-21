@@ -298,3 +298,100 @@ async fn the_currency_is_stored_with_its_rate_and_only_an_admin_changes_it() {
     assert_eq!(body["currency"], "USD");
     assert_eq!(body["usd_rate"], 1.0);
 }
+
+async fn put_notifications(base: &str, body: Value) -> reqwest::Response {
+    reqwest::Client::new()
+        .put(format!("{base}/api/v1/me/notifications"))
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+fn notifications(email: Option<&str>, slack: Option<&str>) -> Value {
+    serde_json::json!({
+        "email": email,
+        "email_enabled": email.is_some(),
+        "slack_user_id": slack,
+        "slack_enabled": slack.is_some(),
+        "notify_approvals": true,
+        "notify_questions": false,
+        "notify_failed_runs": true,
+        "include_content": false,
+    })
+}
+
+#[tokio::test]
+async fn a_member_reads_and_saves_their_own_notification_settings_only() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let claire = fixture.serve("claire", Some("Claire"), None, None).await;
+    let malik = fixture.serve("malik", Some("Malik"), None, None).await;
+    let path = "/api/v1/me/notifications";
+
+    let defaults: Value = get(&claire, path).await.json().await.unwrap();
+    assert_eq!(defaults["notify_approvals"], true);
+    assert_eq!(defaults["include_content"], false);
+    assert_eq!(defaults["slack_enabled"], false);
+    assert!(defaults["updated_at"].is_null());
+
+    let saved = put_notifications(
+        &claire,
+        notifications(Some("claire@acme.test"), Some("U0123ABCD")),
+    )
+    .await;
+    assert_eq!(saved.status(), 200);
+    let saved: Value = saved.json().await.unwrap();
+    assert_eq!(saved["slack_user_id"], "U0123ABCD");
+    assert_eq!(saved["notify_questions"], false);
+
+    let read: Value = get(&claire, path).await.json().await.unwrap();
+    assert_eq!(read["email"], "claire@acme.test");
+    assert!(read["updated_at"].is_string());
+    let other: Value = get(&malik, path).await.json().await.unwrap();
+    assert!(other["email"].is_null());
+    assert!(other["updated_at"].is_null());
+}
+
+#[tokio::test]
+async fn invalid_notification_settings_are_refused() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let base = fixture.serve("claire", Some("Claire"), None, None).await;
+    for body in [
+        notifications(Some("not an email"), None),
+        notifications(None, Some("C0123ABCD")),
+        notifications(None, Some("u0123abcd")),
+        serde_json::json!({
+            "email": null,
+            "email_enabled": true,
+            "slack_user_id": null,
+            "slack_enabled": false,
+            "notify_approvals": true,
+            "notify_questions": true,
+            "notify_failed_runs": true,
+            "include_content": false,
+        }),
+    ] {
+        assert_eq!(put_notifications(&base, body).await.status(), 422);
+    }
+}
+
+#[tokio::test]
+async fn an_agent_has_no_notification_settings() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let base = fixture
+        .serve("claire", Some("Claire"), None, Some("matos-agent-writer"))
+        .await;
+    assert_eq!(get(&base, "/api/v1/me/notifications").await.status(), 403);
+    assert_eq!(
+        put_notifications(&base, notifications(None, Some("U0123ABCD")))
+            .await
+            .status(),
+        403
+    );
+}
