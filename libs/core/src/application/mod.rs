@@ -14,6 +14,7 @@ mod conversation;
 mod crew;
 mod delegate_tool;
 mod delegation;
+mod diff_note;
 mod document;
 mod execute_pipeline;
 mod execute_stream;
