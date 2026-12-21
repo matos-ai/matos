@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 TOOLCHAIN_IMAGE_HOME="${RUSTUP_HOME:-/usr/local/rustup}"
 
 toolchain_json() {
@@ -148,7 +149,7 @@ path_dependencies_missing() {
         *) [ -e "$resolved" ] || printf '%s\n' "$declared" ;;
       esac
     done < <(path_dependencies_in "$manifest")
-  done < <(find "$checkout" \( -name .git -o -name target -o -name node_modules \) -prune -o -name Cargo.toml -type f -print0) |
+  done < <(find "$checkout" \( -name .git -o -name target -o -name node_modules \) -prune -o -name Cargo.toml -type f -print0 | LC_ALL=C sort -z) |
     awk '!seen[$0]++'
 }
 

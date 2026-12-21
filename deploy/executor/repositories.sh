@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 REPORT_MAX_BYTES=1048576
 REPORT_CHUNK_CHARS=4096
 REPORT_NOTE=$'\n\n_[rapport tronque a 1 Mio]_\n'
@@ -240,7 +241,7 @@ publish_changes() {
   total="${#labels[@]}"
 
   for ((i = 0; i < total; i++)); do
-    cd "${dirs[$i]}"
+    cd "${dirs[$i]}" || return 1
     if publish_stage "${bases[$i]}"; then
       changed+=(1)
       any=true
@@ -248,7 +249,7 @@ publish_changes() {
       changed+=(0)
     fi
   done
-  cd "$primary_dir"
+  cd "$primary_dir" || return 1
   if [ "$any" = false ]; then
     marker no_changes
     return 0
@@ -256,7 +257,7 @@ publish_changes() {
 
   for ((i = 0; i < total; i++)); do
     [ "${changed[$i]}" = 1 ] || continue
-    cd "${dirs[$i]}"
+    cd "${dirs[$i]}" || return 1
     if [ "$i" -eq 0 ]; then
       guard_check || true
     else
@@ -271,7 +272,7 @@ publish_changes() {
       fi
     done
   done
-  cd "$primary_dir"
+  cd "$primary_dir" || return 1
   if [ "${#reasons[@]}" -gt 0 ]; then
     guard_reasons=("${reasons[@]}")
     guard_blocked_marker
@@ -281,7 +282,7 @@ publish_changes() {
 
   for ((i = 0; i < total; i++)); do
     [ "${changed[$i]}" = 1 ] || continue
-    cd "${dirs[$i]}"
+    cd "${dirs[$i]}" || return 1
     guard_lint
     if [ "$i" -eq 0 ]; then
       guard_quality_marker
@@ -305,5 +306,5 @@ publish_changes() {
       marker pushed ",\"sha\":\"$(git rev-parse HEAD)\",\"repository\":\"${labels[$i]}\"$(pushed_files_json "${bases[$i]}")"
     fi
   done
-  cd "$primary_dir"
+  cd "$primary_dir" || return 1
 }

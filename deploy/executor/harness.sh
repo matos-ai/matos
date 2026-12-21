@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 harness_turn_cap_warning() {
   local harness="$1" max_turns="$2"
   case "$harness" in

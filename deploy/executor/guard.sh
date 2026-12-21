@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 GUARD_TAB=$'\t'
 GUARD_LINT_LINES=20
 GUARD_LINT_LINE_CHARS=300
@@ -44,6 +45,7 @@ guard_denied_paths() {
     while IFS= read -r entry; do
       [ -n "$entry" ] || continue
       hit=false
+      # shellcheck disable=SC2254
       case "$entry" in
         */) case "$path" in "$entry"*) hit=true ;; esac ;;
         *) case "$base" in $entry) hit=true ;; esac ;;
