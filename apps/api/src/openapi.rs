@@ -68,6 +68,7 @@ use matos_handlers_identity::{
     default_agent::{DefaultAgentResponse, SetDefaultAgentRequest},
     list_members::{MemberListResponse, MemberResponse},
     me::{MeOrganization, MeResponse},
+    tokens::{CreateTokenRequest, CreatedTokenResponse, TokenListResponse, TokenResponse},
 };
 use matos_handlers_inbox as inbox;
 use matos_handlers_integrations::{
@@ -185,6 +186,9 @@ use utoipa::{
         identity::attachment_limit::put_handler,
         identity::currency::get_handler,
         identity::currency::put_handler,
+        identity::tokens::create_handler,
+        identity::tokens::list_handler,
+        identity::tokens::revoke_handler,
         runs::submit_transcript::handler,
         runs::list_runs::handler,
         runs::list_active_runs::handler,
@@ -345,6 +349,10 @@ use utoipa::{
         AttachmentLimitResponse,
         CurrencyResponse,
         SetCurrencyRequest,
+        CreateTokenRequest,
+        CreatedTokenResponse,
+        TokenListResponse,
+        TokenResponse,
         SetAttachmentLimitRequest,
         AttachmentResponse,
         UploadAttachmentRequest,
@@ -898,6 +906,9 @@ mod tests {
         assert!(paths["/api/v1/organization/attachment-limit"]["put"].is_object());
         assert!(paths["/api/v1/organization/currency"]["get"].is_object());
         assert!(paths["/api/v1/organization/currency"]["put"].is_object());
+        assert!(paths["/api/v1/tokens"]["post"].is_object());
+        assert!(paths["/api/v1/tokens"]["get"].is_object());
+        assert!(paths["/api/v1/tokens/{token_id}"]["delete"].is_object());
         let schemas = &spec["components"]["schemas"];
         for field in ["id", "name", "media_type", "size_bytes", "created_at"] {
             assert!(

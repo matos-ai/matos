@@ -2,6 +2,7 @@ pub mod agent;
 pub mod agent_identity;
 pub mod agent_task;
 pub mod agent_template;
+pub mod api_token;
 pub mod approval;
 pub mod artifact;
 pub mod attachment;
