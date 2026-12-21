@@ -81,7 +81,7 @@ COPY --from=build-sqlx /usr/local/cargo/bin/sqlx /usr/local/bin/sqlx
 COPY migrations /migrations
 ENTRYPOINT ["/usr/local/bin/sqlx", "migrate", "run", "--source", "/migrations"]
 
-FROM node:24-alpine AS build-console
+FROM node:26-alpine AS build-console
 WORKDIR /app
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 COPY apps/console/package.json apps/console/pnpm-lock.yaml ./
