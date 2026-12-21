@@ -23,6 +23,8 @@ Le chart ne crée aucune valeur secrète. Créer le Secret `secrets.existingSecr
 | `IGGY_USERNAME`, `IGGY_PASSWORD` | api, worker, exporter |
 | `LLM_API_KEY` (optionnelle) | api, worker |
 | `GITHUB_WEBHOOK_SECRET` (optionnelle ; le secret du webhook de l'App GitHub, sans lui `POST /api/v1/github/webhook` répond 404) | api |
+| `NOTIFY_SMTP_URL` (optionnelle, `smtps://utilisateur:mot-de-passe@hôte:465`) | worker |
+| `NOTIFY_SLACK_BOT_TOKEN`, `NOTIFY_SLACK_SIGNING_SECRET` (optionnelles, à fournir ensemble) | api, worker |
 
 Les identifiants S3 vivent dans un second Secret, `s3.existingSecret` (par défaut `matos-s3`), avec les clés `access-key` et `secret-key` : lues par api et worker (`S3_ACCESS_KEY`, `S3_SECRET_KEY`) et, avec RustFS fourni par le chart, identifiants root de RustFS (3 caractères au moins pour la clé, 8 pour le secret).
 
@@ -44,6 +46,7 @@ Les clés listées dans `secrets.optionalKeys` sont marquées `optional`. La lis
 | `egressProxy.databaseUrlSecretKey` | obligatoire avec `executor.enabled` : clé du Secret qui porte la `DATABASE_URL` du proxy, une connexion du rôle `matos_egress_proxy` (`deploy/postgres/egress-proxy-role.sql`, `SELECT` seul sur `task_grants`, `provider_credentials`, `user_provider_credentials`, `github_installations`, `github_apps`, `github_user_connections`, `github_personal_tokens`). La clé `DATABASE_URL` partagée est refusée au rendu |
 | `s3.{endpoint,bucket,region,attachmentMaxBytes}` | `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `ATTACHMENT_HARD_MAX_BYTES` (api et worker ; `S3_ENDPOINT` aussi sur le proxy de sortie, qui autorise l'hôte S3 pour les pièces jointes des tâches) |
 | `s3.bundled.{enabled,image,persistence.size,resources}` | RustFS fourni par le chart (StatefulSet à un pod, PVC, Service `<fullname>-rustfs:9000`) |
+| `worker.consoleUrl`, `worker.notifications.emailFrom` | `CONSOLE_URL` (liens des notifications, sans lui aucune notification ne part), `NOTIFY_EMAIL_FROM` (expéditeur des e-mails) |
 | `config.{logFilter,logJson,otlpEndpoint}` | `LOG_FILTER`, `LOG_JSON`, `OTLP_ENDPOINT` |
 | `exporter.{flushEvents,flushSecs}`, `analytics.*` | `ANALYTICS_FLUSH_EVENTS`, `ANALYTICS_FLUSH_SECS`, `ANALYTICS_URI`, volume du dataset Parquet |
 | `console.config.*` | `API_URL`, `OIDC_ISSUER_URL`, `OIDC_CLIENT_ID`, `OIDC_RESOURCE`, `TRACES_URL` |
@@ -55,6 +58,22 @@ Les clés listées dans `secrets.optionalKeys` sont marquées `optional`. La lis
 `api.audience` est obligatoire : l'api refuse de démarrer sans `AUTH_AUDIENCE`, et le chart ne se rend pas sans cette valeur. Elle vaut la ressource que la console demande au login (`console.config.oidcResource`). Un client public (console, CLI) doit l'envoyer comme paramètre `resource` (RFC 8707) sur les requêtes d'autorisation/device et de token, sinon `aud` ne correspond pas et l'api répond 401.
 
 Le worker n'expose aucun port HTTP, donc aucune sonde. `terminationGracePeriodSeconds` vaut 90 s pour laisser finir le step en cours ; un run interrompu reprend au premier step non terminé.
+
+## Notifications (Slack, e-mail)
+
+Le worker prévient un membre quand une validation, une question d'agent ou un run échoué l'attend : la validation va à qui a lancé le run qui la demande (à défaut, au créateur de la carte), comme dans la boîte de réception ; la question et le run échoué vont à qui a lancé le run. Chaque membre choisit ses canaux et ses événements dans la console (Mes clés LLM › Notifications, `GET`/`PUT /api/v1/me/notifications`). Un canal reste coupé tant que ses deux réglages ne sont pas fournis, et rien ne part sans `worker.consoleUrl`.
+
+**Confidentialité** : par défaut, seuls le titre de la carte et un lien vers la console quittent Matos. Le résumé de la validation ou de la question (500 caractères au plus) n'est ajouté que pour un membre qui coche « Inclure le contenu ». Chaque envoi est tenté trois fois au plus (30 s, puis 2 min d'écart) ; un échec est journalisé, jamais bloquant, et un membre ne reçoit qu'un message par événement et par canal (`notification_deliveries`).
+
+**E-mail** : clé `NOTIFY_SMTP_URL` du Secret (`smtps://utilisateur:mot-de-passe@hôte:465`, ou `smtp://…:587?tls=required` pour STARTTLS) et `worker.notifications.emailFrom` (`NOTIFY_EMAIL_FROM`, par exemple `Matos <matos@example.com>`). Le message est en texte brut : le type d'attente, le titre et le lien. Avec `networkPolicy.enabled`, `networkPolicy.external.smtp` (465 et 587 par défaut) ouvre la sortie du worker vers le relais.
+
+**Slack** : créer une Slack App dans l'espace de travail (https://api.slack.com/apps, « From scratch »).
+
+1. OAuth & Permissions › Bot Token Scopes : `chat:write` et `im:write`. Installer l'App dans l'espace de travail, puis copier le « Bot User OAuth Token » (`xoxb-…`) dans la clé `NOTIFY_SLACK_BOT_TOKEN`.
+2. Basic Information › App Credentials : copier le « Signing Secret » dans la clé `NOTIFY_SLACK_SIGNING_SECRET`.
+3. Interactivity & Shortcuts : activer, avec pour Request URL l'URL publique de l'api suivie de `/api/v1/slack/interactions` (par exemple `https://matos.example.com/api/v1/slack/interactions`, servie par la route `/api` du Gateway).
+
+Chaque membre renseigne son identifiant Slack (profil Slack › ⋮ › « Copier l'ID du membre », de la forme `U0123ABCD`) et active Slack dans ses notifications. Le message d'une validation porte les boutons « Approuver » et « Refuser » : l'api vérifie la signature Slack (HMAC-SHA256, 5 minutes au plus), retrouve le membre par son identifiant Slack, puis décide la validation en son nom avec la même politique que la console. Les rôles FerrisKey ne voyagent pas avec un clic Slack : une validation qui demande d'être admin renvoie le membre vers la console. Un utilisateur Slack non relié reçoit un message visible de lui seul, sans effet. Sans les deux clés Slack, la route répond 404.
 
 ## Analytics et exporter
 
