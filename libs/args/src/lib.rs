@@ -102,6 +102,16 @@ pub struct AuthArgs {
         value_parser = NonEmptyStringValueParser::new()
     )]
     pub audience: Option<String>,
+
+    /// Client id the `matos` CLI signs in with, announced by
+    /// `GET /api/v1/auth/config`.
+    #[arg(
+        long = "auth-cli-client-id",
+        env = "AUTH_CLI_CLIENT_ID",
+        default_value = "matos-cli",
+        value_parser = NonEmptyStringValueParser::new()
+    )]
+    pub cli_client_id: String,
 }
 
 impl AuthArgs {

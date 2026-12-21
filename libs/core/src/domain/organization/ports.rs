@@ -9,6 +9,12 @@ pub trait OrganizationRepository: Send {
         issuer_url: &str,
     ) -> impl Future<Output = Result<Option<Organization>, CoreError>> + Send;
 
+    /// The issuer URLs of every organization, or of the one with `slug`.
+    fn issuers(
+        &mut self,
+        slug: Option<OrganizationSlug>,
+    ) -> impl Future<Output = Result<Vec<String>, CoreError>> + Send;
+
     /// The organization of `issuer_url`, created with `slug` and `name` when
     /// none exists yet. An existing one is returned unchanged.
     fn ensure(

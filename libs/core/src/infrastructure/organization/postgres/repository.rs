@@ -44,6 +44,18 @@ impl OrganizationRepository for PgOrganizationRepository<'_> {
         .transpose()
     }
 
+    async fn issuers(&mut self, slug: Option<OrganizationSlug>) -> Result<Vec<String>, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query_scalar::<_, String>(
+            "SELECT DISTINCT issuer_url FROM organizations \
+             WHERE ($1::text IS NULL OR slug = $1) ORDER BY issuer_url",
+        )
+        .bind(slug.as_ref().map(OrganizationSlug::as_str))
+        .fetch_all(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)
+    }
+
     async fn ensure(
         &mut self,
         slug: &OrganizationSlug,
