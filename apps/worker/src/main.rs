@@ -5,6 +5,7 @@ mod dispatch;
 mod identities;
 mod inbox;
 mod indexer;
+mod notifications;
 mod orchestrator;
 mod receipts;
 mod scheduler;
@@ -15,7 +16,7 @@ use anyhow::Context;
 use clap::Parser;
 use matos_args::{
     AttachmentArgs, AuthzArgs, DatabaseArgs, DelegationArgs, ExecutorArgs, GithubArgs, HealthArgs,
-    IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs,
+    IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs, SlackArgs, SmtpArgs,
 };
 use matos_auth::{ExchangeArgs, ProvisionerArgs};
 use matos_bus_iggy::{IggyArgs, IggyEventBus};
@@ -23,6 +24,7 @@ use matos_core::{
     AgentTaskConfig, AgentTaskPipeline, ExecuteConfig, ExecutePipeline, Executor,
     InterventionConfig, InterventionPipeline, MatosUseCase, MeetingPipeline, PipelineConfig,
     domain::{
+        agent::SecretToken,
         execution::ExecutorStatus,
         integration::intervention::INTERVENTION_DEADLINE,
         provider::ModelAssignments,
@@ -33,6 +35,7 @@ use matos_core::{
         attachment::{AttachmentStorage, S3AttachmentStore, S3Config},
         crypto::SecretCipher,
         event::{OutboxRelay, OutboxRelayConfig},
+        notification::{NotificationChannels, SlackBot, SmtpMailer},
         postgres,
     },
 };
@@ -49,7 +52,8 @@ use tokio::{net::TcpListener, sync::watch};
 use crate::{
     approvals::ApprovalSweeper, attachments::AttachmentSweeper, budgets::BudgetSweeper,
     dispatch::Dispatcher, identities::IdentitySweeper, inbox::InboxProjector, indexer::CardIndexer,
-    orchestrator::Orchestrator, receipts::ReceiptSweeper, scheduler::RoutineScheduler,
+    notifications::Notifier, orchestrator::Orchestrator, receipts::ReceiptSweeper,
+    scheduler::RoutineScheduler,
 };
 
 #[derive(Debug, Parser)]
@@ -124,6 +128,10 @@ struct Args {
     /// Base URL of the console, to link a card from its pull request.
     #[arg(long = "console-url", env = "CONSOLE_URL")]
     console_url: Option<String>,
+    #[command(flatten)]
+    smtp: SmtpArgs,
+    #[command(flatten)]
+    slack: SlackArgs,
     #[command(flatten)]
     health: HealthArgs,
     #[command(flatten)]
@@ -287,6 +295,7 @@ async fn main() -> anyhow::Result<()> {
         }
     };
     let inbox = InboxProjector::new(usecase.clone());
+    let notifier = Notifier::new(usecase.clone(), notification_channels(&args)?);
     let receipts = ReceiptSweeper::new(usecase.clone());
     let budget_sweeper = BudgetSweeper::new(usecase.clone());
     let approval_sweeper = ApprovalSweeper::new(usecase.clone());
@@ -340,7 +349,7 @@ async fn main() -> anyhow::Result<()> {
     let relay = OutboxRelay::new(pool, bus, OutboxRelayConfig::default());
     let mut relay_stop = stopped.clone();
     let identities_stopped = stopped.clone();
-    let (relayed, orchestrated, (), (), (), (), (), (), (), (), health, ()) = tokio::join!(
+    let (relayed, orchestrated, (), (), (), (), (), (), (), (), (), health, ()) = tokio::join!(
         relay.run(async move {
             let _ = relay_stop.wait_for(|stop| *stop).await;
         }),
@@ -353,6 +362,7 @@ async fn main() -> anyhow::Result<()> {
             }
         },
         inbox.run(stopped.clone()),
+        notifier.run(stopped.clone()),
         receipts.run(stopped.clone()),
         budget_sweeper.run(stopped.clone()),
         approval_sweeper.run(stopped.clone()),
@@ -392,6 +402,34 @@ async fn main() -> anyhow::Result<()> {
     health.context("health server")?;
     tracing::info!("worker stopped");
     Ok(())
+}
+
+/// The channels notifications go through. Without any, or without
+/// `CONSOLE_URL` for their links, the planner still runs and plans nothing,
+/// so enabling a channel later does not replay the backlog.
+fn notification_channels(args: &Args) -> anyhow::Result<NotificationChannels> {
+    let smtp = args.smtp.smtp().map_err(anyhow::Error::msg)?;
+    let slack = args.slack.slack().map_err(anyhow::Error::msg)?;
+    let Some(console_url) = args.console_url.as_deref() else {
+        if smtp.is_some() || slack.is_some() {
+            tracing::warn!(
+                "CONSOLE_URL is unset: notifications are disabled, their links would lead nowhere"
+            );
+        }
+        return Ok(NotificationChannels::new("", None, None));
+    };
+    let email = smtp
+        .map(|smtp| SmtpMailer::new(&smtp.url, &smtp.from))
+        .transpose()
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
+    if email.is_none() {
+        tracing::info!("NOTIFY_SMTP_URL is unset: notifications are not emailed");
+    }
+    let slack = slack.map(|slack| SlackBot::new(SecretToken::new(slack.bot_token)));
+    if slack.is_none() {
+        tracing::info!("NOTIFY_SLACK_BOT_TOKEN is unset: notifications are not sent to Slack");
+    }
+    Ok(NotificationChannels::new(console_url, email, slack))
 }
 
 fn network_policy(args: &IntegrationsArgs) -> NetworkPolicy {
