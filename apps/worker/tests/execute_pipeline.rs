@@ -1763,6 +1763,8 @@ async fn the_pull_request_states_the_lint_result() {
             lint: matos_core::domain::execution::QualityStatus::Failed,
             excerpt: Some("error: unused variable `x`".into()),
             repository: None,
+            test: None,
+            test_excerpt: None,
         }]),
         Arc::new(Mutex::new(Vec::new())),
     );
@@ -1811,6 +1813,8 @@ async fn a_lint_excerpt_naming_the_model_is_dropped() {
             lint: matos_core::domain::execution::QualityStatus::Failed,
             excerpt: Some("warning from claude-sonnet-5-5".into()),
             repository: None,
+            test: None,
+            test_excerpt: None,
         }]),
         Arc::new(Mutex::new(Vec::new())),
     );
@@ -2531,6 +2535,8 @@ fn both_pushed_lines() -> Vec<TaskLine> {
         lint: matos_core::domain::execution::QualityStatus::Passed,
         excerpt: None,
         repository: Some("acme/api".into()),
+        test: None,
+        test_excerpt: None,
     }));
     markers.push(TaskLine::Matos(TaskMarker::ExtraRepositories {
         cloned: vec!["acme/api".into()],
