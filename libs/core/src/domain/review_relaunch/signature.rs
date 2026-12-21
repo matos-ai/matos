@@ -25,6 +25,20 @@ pub fn verify_signature(
     hmac::verify(&key, body, &tag).map_err(|_| SignatureError::Invalid)
 }
 
+/// Accepts `header` when one of `secrets` signed `body`.
+pub fn verify_signature_with_any(
+    secrets: &[&[u8]],
+    body: &[u8],
+    header: Option<&str>,
+) -> Result<(), SignatureError> {
+    let header = header.ok_or(SignatureError::Missing)?;
+    secrets
+        .iter()
+        .any(|secret| verify_signature(secret, body, Some(header)).is_ok())
+        .then_some(())
+        .ok_or(SignatureError::Invalid)
+}
+
 /// The header GitHub would send for `body`.
 pub fn sign(secret: &[u8], body: &[u8]) -> String {
     let key = hmac::Key::new(hmac::HMAC_SHA256, secret);
@@ -63,6 +77,28 @@ mod tests {
         let header = "sha256=757107ea0eb2509fc211221cce984b8a37570b6d7586c22c46f4379c8b043e17";
         assert_eq!(verify_signature(SECRET, BODY, Some(header)), Ok(()));
         assert_eq!(sign(SECRET, BODY), header);
+    }
+
+    #[test]
+    fn any_of_the_secrets_may_have_signed() {
+        let header = sign(SECRET, BODY);
+        let secrets: [&[u8]; 2] = [b"the app secret", SECRET];
+        assert_eq!(
+            verify_signature_with_any(&secrets, BODY, Some(&header)),
+            Ok(())
+        );
+        assert_eq!(
+            verify_signature_with_any(&secrets[..1], BODY, Some(&header)),
+            Err(SignatureError::Invalid)
+        );
+        assert_eq!(
+            verify_signature_with_any(&[], BODY, Some(&header)),
+            Err(SignatureError::Invalid)
+        );
+        assert_eq!(
+            verify_signature_with_any(&secrets, BODY, None),
+            Err(SignatureError::Missing)
+        );
     }
 
     #[test]

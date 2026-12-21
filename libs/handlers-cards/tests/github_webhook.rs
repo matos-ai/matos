@@ -5,8 +5,11 @@ use std::sync::Arc;
 use matos_auth::{AcceptedClients, FerrisKeyVerifier};
 use matos_core::{
     MatosUseCase,
-    domain::{agent::SecretToken, review_relaunch::signature::sign},
-    infrastructure::postgres,
+    domain::{
+        agent::SecretToken, authorization::Subject, execution::GithubAppCredentials,
+        review_relaunch::signature::sign,
+    },
+    infrastructure::{crypto::SecretCipher, postgres},
 };
 use matos_github::{GithubApps, GithubBases};
 use matos_handlers::AppState;
@@ -33,7 +36,8 @@ async fn serve(secret: Option<&str>) -> Option<(String, PgPool)> {
         return None;
     };
     let pool = postgres::connect(&url, 2).await.unwrap();
-    let usecase = MatosUseCase::with_test_policies(pool.clone());
+    let usecase = MatosUseCase::with_test_policies(pool.clone())
+        .with_secrets_cipher(SecretCipher::new(&[7; 32]).unwrap());
     let github = Arc::new(
         GithubApps::new(
             usecase.clone(),
@@ -64,6 +68,17 @@ async fn deliver(
     body: &[u8],
     signature: Option<String>,
 ) -> (u16, Value) {
+    deliver_from(url, None, event, delivery, body, signature).await
+}
+
+async fn deliver_from(
+    url: &str,
+    app_id: Option<i64>,
+    event: &str,
+    delivery: &str,
+    body: &[u8],
+    signature: Option<String>,
+) -> (u16, Value) {
     let mut request = reqwest::Client::new()
         .post(url)
         .header("content-type", "application/json")
@@ -72,6 +87,9 @@ async fn deliver(
         .body(body.to_vec());
     if let Some(signature) = signature {
         request = request.header("x-hub-signature-256", signature);
+    }
+    if let Some(app_id) = app_id {
+        request = request.header("x-github-hook-installation-target-id", app_id.to_string());
     }
     let response = request.send().await.unwrap();
     let status = response.status().as_u16();
@@ -197,4 +215,99 @@ async fn a_body_over_one_mebibyte_is_refused() {
     )
     .await;
     assert_eq!(status, 413);
+}
+
+/// An App created with its webhook: GitHub signs with the secret it gave it.
+async fn app_with_webhook_secret(pool: &PgPool, secret: &str) -> i64 {
+    let organization_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO organizations (id, slug, name, issuer_url) VALUES ($1, $2, 'Test', $3)",
+    )
+    .bind(organization_id)
+    .bind(format!("test-{}", organization_id.simple()))
+    .bind(format!("http://idp.test/realms/{organization_id}"))
+    .execute(pool)
+    .await
+    .unwrap();
+    let organization_id = matos_common::OrganizationId(organization_id);
+    let app_id = (Uuid::now_v7().as_u128() & 0x3FFF_FFFF_FFFF_FFFF) as i64;
+    MatosUseCase::with_test_policies(pool.clone())
+        .with_secrets_cipher(SecretCipher::new(&[7; 32]).unwrap())
+        .save_github_app(
+            Subject {
+                id: "admin".into(),
+                organization_id,
+                actor: None,
+                is_admin: true,
+            },
+            GithubAppCredentials {
+                organization_id,
+                app_id,
+                slug: "matos-acme".into(),
+                client_id: "Iv1.client".into(),
+                client_secret: SecretToken::new("client-secret"),
+                private_key_pem: SecretToken::new("pem"),
+                webhook_secret: SecretToken::new(secret),
+                html_url: "https://github.com/apps/matos-acme".into(),
+                owner_login: "acme".into(),
+                owner_type: "Organization".into(),
+                created_by: "admin".into(),
+                created_at: chrono::Utc::now(),
+            },
+        )
+        .await
+        .unwrap();
+    app_id
+}
+
+#[tokio::test]
+async fn an_app_signs_with_its_own_secret_without_a_global_one() {
+    let Some((url, pool)) = serve(None).await else {
+        return;
+    };
+    let app_id = app_with_webhook_secret(&pool, "the-app-secret").await;
+    let body = suite();
+
+    let (status, _) = deliver_from(
+        &url,
+        Some(app_id),
+        "check_suite",
+        &Uuid::now_v7().to_string(),
+        &body,
+        Some(sign(b"the-app-secret", &body)),
+    )
+    .await;
+    assert_eq!(status, 202);
+
+    let delivery = Uuid::now_v7().to_string();
+    let (status, _) = deliver_from(
+        &url,
+        Some(app_id),
+        "check_suite",
+        &delivery,
+        &body,
+        Some(sign(SECRET.as_bytes(), &body)),
+    )
+    .await;
+    assert_eq!(status, 401);
+    assert_eq!(stored(&pool, &delivery).await, 0);
+}
+
+#[tokio::test]
+async fn the_global_secret_still_signs_for_an_app_that_has_its_own() {
+    let Some((url, pool)) = serve(Some(SECRET)).await else {
+        return;
+    };
+    let app_id = app_with_webhook_secret(&pool, "the-app-secret").await;
+    let body = suite();
+    let (status, _) = deliver_from(
+        &url,
+        Some(app_id),
+        "check_suite",
+        &Uuid::now_v7().to_string(),
+        &body,
+        Some(sign(SECRET.as_bytes(), &body)),
+    )
+    .await;
+    assert_eq!(status, 202);
 }

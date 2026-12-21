@@ -372,6 +372,21 @@ impl GithubAppRepository for PgGithubAppRepository<'_, '_> {
         .map_err(map_sqlx_error)
     }
 
+    async fn organization_of_app(
+        &mut self,
+        app_id: i64,
+    ) -> Result<Option<OrganizationId>, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query_scalar!(
+            "SELECT organization_id FROM github_apps WHERE app_id = $1",
+            app_id,
+        )
+        .fetch_optional(&mut ***tx)
+        .await
+        .map(|id| id.map(OrganizationId))
+        .map_err(map_sqlx_error)
+    }
+
     async fn insert(&mut self, app: &GithubAppCredentials) -> Result<(), CoreError> {
         let cipher = self.cipher()?;
         let id = app.organization_id;

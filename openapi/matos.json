@@ -5029,7 +5029,7 @@
           }
         ],
         "requestBody": {
-          "description": "A GitHub App delivery, 1 MiB at most, signed in `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`",
+          "description": "A GitHub App delivery, 1 MiB at most, signed in `X-Hub-Signature-256` with the secret GitHub gave the App (`X-GitHub-Hook-Installation-Target-ID`) or `GITHUB_WEBHOOK_SECRET`",
           "content": {
             "application/json": {
               "schema": {
@@ -5081,7 +5081,7 @@
             }
           },
           "404": {
-            "description": "`GITHUB_WEBHOOK_SECRET` is unset: the hook is off",
+            "description": "Neither the App nor `GITHUB_WEBHOOK_SECRET` has a secret: the hook is off",
             "content": {
               "application/json": {
                 "schema": {

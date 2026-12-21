@@ -6,6 +6,7 @@ use uuid::Uuid;
 use super::MatosUseCase;
 use crate::{
     domain::{
+        agent::SecretToken,
         authorization::{AccessRequest, Action, ResourceKind, Subject, require},
         card::{
             Card, Column,
@@ -406,6 +407,24 @@ impl MatosUseCase {
         PgGithubAppRepository::new(&tx, self.secrets.as_deref())
             .get(organization_id)
             .await
+    }
+
+    /// The secret GitHub signs the deliveries of this App with, when GitHub
+    /// gave one at its creation: an App made without a hook has none.
+    #[transactional()]
+    pub async fn github_app_webhook_secret(
+        &self,
+        app_id: i64,
+    ) -> Result<Option<SecretToken>, CoreError> {
+        let mut apps = PgGithubAppRepository::new(&tx, self.secrets.as_deref());
+        let Some(organization_id) = apps.organization_of_app(app_id).await? else {
+            return Ok(None);
+        };
+        Ok(apps
+            .get(organization_id)
+            .await?
+            .map(|app| app.webhook_secret)
+            .filter(|secret| !secret.expose().is_empty()))
     }
 
     #[transactional(task_grant)]

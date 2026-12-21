@@ -160,6 +160,7 @@ async fn main() -> anyhow::Result<()> {
     let github = github_integration(
         &args.github,
         args.console_url.clone(),
+        args.public_api_url.as_deref(),
         args.secrets.key.as_deref(),
         usecase.clone(),
     )?;
@@ -296,6 +297,7 @@ async fn stopped_signal(mut stopped: tokio::sync::watch::Receiver<bool>) {
 fn github_integration(
     args: &GithubArgs,
     console_url: Option<String>,
+    public_api_url: Option<&str>,
     secrets_key: Option<&str>,
     usecase: MatosUseCase,
 ) -> anyhow::Result<GithubIntegration> {
@@ -317,17 +319,24 @@ fn github_integration(
     if console_url.is_none() {
         tracing::warn!("CONSOLE_URL is unset: organizations cannot create their GitHub App");
     }
+    if public_api_url.is_none() {
+        tracing::warn!(
+            "PUBLIC_API_URL is unset: a new GitHub App is not subscribed to the webhook"
+        );
+    }
     Ok(GithubIntegration {
         apps: Arc::new(apps),
         signer,
         console_url,
+        webhook_url: public_api_url
+            .map(|base| format!("{}/api/v1/github/webhook", base.trim_end_matches('/'))),
     })
 }
 
 fn github_webhook_secret(args: &GithubArgs) -> Option<SecretToken> {
     if args.webhook_secret.is_none() {
         tracing::warn!(
-            "GITHUB_WEBHOOK_SECRET is unset: reviews and failing checks do not relaunch the agents"
+            "GITHUB_WEBHOOK_SECRET is unset: only the Apps created with a webhook deliver their events"
         );
     }
     args.webhook_secret.as_deref().map(SecretToken::new)

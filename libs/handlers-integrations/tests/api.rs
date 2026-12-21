@@ -281,6 +281,7 @@ fn integration(
         apps: Arc::new(apps),
         signer,
         console_url: console_url.map(str::to_owned),
+        webhook_url: None,
     }
 }
 
