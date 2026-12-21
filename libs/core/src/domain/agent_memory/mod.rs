@@ -163,7 +163,7 @@ pub fn looks_secret(line: &str) -> bool {
             .any(|prefix| has_token_prefix(line, prefix))
         || has_jwt(line)
         || has_password(&line.to_lowercase())
-        || longest_encoded_run(line) >= ENCODED_RUN_MIN
+        || has_encoded_run(line)
 }
 
 const TOKEN_PREFIXES: [&str; 9] = [
@@ -222,18 +222,16 @@ fn has_password(lower: &str) -> bool {
     })
 }
 
-fn longest_encoded_run(line: &str) -> usize {
-    let mut longest = 0;
-    let mut current = 0;
-    for c in line.chars() {
-        if c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '=' {
-            current += 1;
-            longest = longest.max(current);
-        } else {
-            current = 0;
-        }
-    }
-    longest
+fn has_encoded_run(line: &str) -> bool {
+    line.split(|c: char| !(c.is_ascii_alphanumeric() || c == '+' || c == '/' || c == '='))
+        .filter(|run| run.len() >= ENCODED_RUN_MIN)
+        .any(|run| {
+            let hex = run.chars().all(|c| c.is_ascii_hexdigit());
+            let mixed = run.chars().any(|c| c.is_ascii_digit())
+                && run.chars().any(|c| c.is_ascii_uppercase())
+                && run.chars().any(|c| c.is_ascii_lowercase());
+            hex || mixed
+        })
 }
 
 fn without_bullet(line: &str) -> &str {
@@ -311,6 +309,7 @@ mod tests {
             "AKIA seul n'est pas une clé",
             "Le mot de passe est lu depuis la variable PGPASSWORD",
             "deadbeefdeadbeefdeadbeefdeadbee",
+            "Les routes sont dans apps/console/src/routes/team/agents/detail",
             "",
         ] {
             assert!(!looks_secret(fact), "{fact}");
