@@ -20,6 +20,7 @@ TF_VAR_ferriskey_url="${FERRISKEY_URL}" \
 ISSUER="$(terraform -chdir="${TF_DIR}" output -raw issuer)"
 REALM="$(terraform -chdir="${TF_DIR}" output -raw realm)"
 CONSOLE_CLIENT_ID="$(terraform -chdir="${TF_DIR}" output -raw console_client_id)"
+CLI_CLIENT_ID="$(terraform -chdir="${TF_DIR}" output -raw cli_client_id)"
 API_CLIENT_UUID="$(terraform -chdir="${TF_DIR}" output -raw api_client_uuid)"
 API_RESOURCE="$(terraform -chdir="${TF_DIR}" output -raw api_resource)"
 MCP_CLIENT_ID="$(terraform -chdir="${TF_DIR}" output -raw mcp_client_id)"
@@ -140,6 +141,9 @@ cat <<SUMMARY
      VITE_OIDC_ISSUER_URL=${ISSUER}
      VITE_OIDC_CLIENT_ID=${CONSOLE_CLIENT_ID}
      VITE_OIDC_RESOURCE=${API_RESOURCE}
+
+   CLI (device authorization grant, public client):
+     client_id=${CLI_CLIENT_ID}  resource=${API_RESOURCE}
 
    API and worker (.env) — secrets are printed, not written: they belong in
    whatever holds your secrets, not in the working tree:

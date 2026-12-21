@@ -87,12 +87,15 @@ pub struct AuthArgs {
         long = "auth-accepted-clients",
         env = "AUTH_ACCEPTED_CLIENTS",
         value_delimiter = ',',
-        default_value = "matos-console"
+        default_value = "matos-console,matos-cli"
     )]
     pub accepted_clients: Vec<String>,
 
     /// Required `aud` with `oidc`: the API's resource indicator (RFC 8707),
-    /// which the console requests at login.
+    /// which the console requests at login. A public client (console, CLI)
+    /// must send it as the RFC 8707 `resource` parameter on the
+    /// authorization/device and token requests, otherwise `aud` does not
+    /// match and the API returns 401.
     #[arg(
         long = "auth-audience",
         env = "AUTH_AUDIENCE",
