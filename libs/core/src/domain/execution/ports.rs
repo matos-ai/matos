@@ -215,6 +215,12 @@ pub trait GithubAppRepository: Send {
         organization_id: OrganizationId,
     ) -> impl Future<Output = Result<Option<GithubAppSummary>, CoreError>> + Send;
 
+    /// Across organizations: the App's id alone designates it.
+    fn organization_of_app(
+        &mut self,
+        app_id: i64,
+    ) -> impl Future<Output = Result<Option<OrganizationId>, CoreError>> + Send;
+
     fn insert(
         &mut self,
         app: &GithubAppCredentials,

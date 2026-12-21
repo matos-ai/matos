@@ -56,7 +56,8 @@ pub struct SourceAdapters {
 }
 
 pub struct GithubHookAdapters {
-    /// `GITHUB_WEBHOOK_SECRET`; unset, the GitHub webhook answers 404.
+    /// `GITHUB_WEBHOOK_SECRET`, tried after the secret of the App that sent the
+    /// delivery. With neither, the GitHub webhook answers 404.
     pub secret: Option<SecretToken>,
 }
 
