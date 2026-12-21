@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import { subjectUrl } from '#/domain/routines/github'
 import {
 	ORIGIN_LABEL,
 	type RoutineRun,
@@ -13,6 +14,23 @@ import { formatDateTimeSeconds } from '#/lib/format'
 interface Props {
 	runs: ReadonlyArray<RoutineRun>
 	now: number
+}
+
+function Subject({ subject }: { subject: string }) {
+	const url = subjectUrl(subject)
+	const className = 'block font-mono text-[11.5px] [overflow-wrap:anywhere]'
+	return url ? (
+		<a
+			href={url}
+			target="_blank"
+			rel="noreferrer"
+			className={`${className} text-primary-ink`}
+		>
+			{subject}
+		</a>
+	) : (
+		<span className={`${className} text-muted-foreground`}>{subject}</span>
+	)
 }
 
 export function RunsTable({ runs, now }: Props) {
@@ -39,7 +57,10 @@ export function RunsTable({ runs, now }: Props) {
 								{relativeTime(run.scheduled_for, now)}
 							</time>
 						</Td>
-						<Td>{ORIGIN_LABEL[run.origin]}</Td>
+						<Td>
+							{ORIGIN_LABEL[run.origin]}
+							{run.subject ? <Subject subject={run.subject} /> : null}
+						</Td>
 						<Td>
 							<RunBadge run={run} />
 						</Td>
