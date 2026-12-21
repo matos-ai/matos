@@ -216,6 +216,25 @@ mod tests {
     }
 
     #[test]
+    fn the_memory_marker_is_parsed() {
+        assert_eq!(
+            parse_line(
+                r#"{"type":"matos","event":"memory","facts":["Tests : `make test`","Le \"main\" est protégé"]}"#
+            ),
+            Some(TaskLine::Matos(TaskMarker::Memory {
+                facts: vec![
+                    "Tests : `make test`".into(),
+                    "Le \"main\" est protégé".into()
+                ]
+            }))
+        );
+        assert_eq!(
+            parse_line(r#"{"type":"matos","event":"memory"}"#),
+            Some(TaskLine::Matos(TaskMarker::Memory { facts: vec![] }))
+        );
+    }
+
+    #[test]
     fn other_json_objects_are_agent_events() {
         let line = r#"{"type":"assistant","message":{"content":[]}}"#;
         let expected: Value = serde_json::from_str(line).unwrap();

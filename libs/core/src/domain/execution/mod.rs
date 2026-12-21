@@ -631,6 +631,11 @@ pub enum TaskMarker {
         #[serde(default)]
         missing: Vec<String>,
     },
+    /// Durable facts the agent proposes for its memory, one per line.
+    Memory {
+        #[serde(default)]
+        facts: Vec<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
