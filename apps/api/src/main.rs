@@ -14,7 +14,7 @@ use matos_auth::{AcceptedClients, ExchangeArgs, FerrisKeyTokenExchange, FerrisKe
 use matos_bus_iggy::IggyArgs;
 use matos_core::{
     MatosUseCase,
-    domain::conversation::CAPTAIN_AGENT,
+    domain::{agent::SecretToken, conversation::CAPTAIN_AGENT},
     infrastructure::{
         attachment::{AttachmentStorage, S3AttachmentStore, S3Config},
         crypto::SecretCipher,
@@ -236,6 +236,9 @@ async fn main() -> anyhow::Result<()> {
             sources: router::SourceAdapters {
                 public_api_url: args.public_api_url.clone(),
             },
+            github_hook: router::GithubHookAdapters {
+                secret: github_webhook_secret(&args.github),
+            },
             attachments: router::AttachmentAdapters {
                 hard_max_bytes: args.attachments.hard_max_bytes,
             },
@@ -298,6 +301,15 @@ fn github_integration(
         signer,
         console_url,
     })
+}
+
+fn github_webhook_secret(args: &GithubArgs) -> Option<SecretToken> {
+    if args.webhook_secret.is_none() {
+        tracing::warn!(
+            "GITHUB_WEBHOOK_SECRET is unset: reviews and failing checks do not relaunch the agents"
+        );
+    }
+    args.webhook_secret.as_deref().map(SecretToken::new)
 }
 
 fn integrations_connector(args: &IntegrationsArgs) -> anyhow::Result<HttpConnector> {
