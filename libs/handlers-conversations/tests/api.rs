@@ -336,6 +336,8 @@ fn caller_as(organization: &Organization, subject: &str, actor: Option<&str>) ->
                 act: None,
             }),
             roles: vec!["matos-admin".into()],
+            scopes: vec![],
+            expires_at: None,
         },
         organization: organization.clone(),
         token: SecretToken::new(MEMBER_TOKEN),

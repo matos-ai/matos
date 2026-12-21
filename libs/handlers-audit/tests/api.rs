@@ -108,6 +108,8 @@ async fn fixture(who: Who) -> Option<Fixture> {
                 Who::Member => vec![],
                 Who::Admin | Who::Agent => vec!["matos-admin".into()],
             },
+            scopes: vec![],
+            expires_at: None,
         },
         organization: organization.clone(),
         token: SecretToken::new("user-token"),

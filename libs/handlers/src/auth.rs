@@ -73,6 +73,8 @@ impl LocalUser {
                 display_name: Some("Local".to_owned()),
                 actor: None,
                 roles: vec![ADMIN_ROLE.to_owned()],
+                scopes: vec![],
+                expires_at: None,
             },
             organization: self.organization.clone(),
             token: SecretToken::new(String::new()),

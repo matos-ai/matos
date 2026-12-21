@@ -108,6 +108,8 @@ impl Fixture {
                     act: None,
                 }),
                 roles,
+                scopes: vec![],
+                expires_at: None,
             },
             organization: self.organization.clone(),
             token: SecretToken::new("user-token"),

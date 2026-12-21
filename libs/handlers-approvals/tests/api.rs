@@ -108,6 +108,8 @@ async fn fixture_as(
                 act: None,
             }),
             roles: roles.iter().map(|role| (*role).to_owned()).collect(),
+            scopes: vec![],
+            expires_at: None,
         },
         organization: organization.clone(),
         token: SecretToken::new("user-token"),
