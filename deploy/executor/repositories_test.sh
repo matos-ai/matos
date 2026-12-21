@@ -100,7 +100,7 @@ check "an extra is on the run branch" "$BRANCH" "$(git -C "$COMPANION_WORKSPACE/
 check "an extra has a pushable remote" "file://$remote/acme/sdk.git" "$(git -C "$COMPANION_WORKSPACE/sdk" remote get-url --push origin)"
 
 bad_line="acme/sdk${tab}$COMPANION_WORKSPACE/x${tab}main${tab}ten${tab}100${tab}"
-rm -rf "$COMPANION_WORKSPACE/sdk" "$COMPANION_WORKSPACE/lib"
+rm -rf "${COMPANION_WORKSPACE:?}/sdk" "${COMPANION_WORKSPACE:?}/lib"
 rc=0
 bad_out="$(EXTRA_REPOSITORIES="$bad_line" extras_clone 2>"$work/stderr")" || rc=$?
 check "an invalid line fails the run" 1 "$rc"
@@ -248,10 +248,14 @@ status=0
 issue_context_install || status=$?
 check "the install succeeds" 0 "$status"
 check "the md files are installed" "12.md 7.md index.md" "$(ls "$ISSUE_CONTEXT_PATH" | tr '\n' ' ' | sed 's/ $//')"
-check "the hidden entries are not copied" 0 "$(ls -A "$ISSUE_CONTEXT_PATH" | grep -c '^\.')"
+check "the hidden entries are not copied" 0 "$(find "$ISSUE_CONTEXT_PATH" -mindepth 1 -maxdepth 1 -name ".*" | wc -l | tr -d " ")"
 check "a symlinked file is copied as a regular file" regular "$([ -f "$ISSUE_CONTEXT_PATH/index.md" ] && [ ! -L "$ISSUE_CONTEXT_PATH/index.md" ] && echo regular)"
 check "the content is kept" twelve "$(cat "$ISSUE_CONTEXT_PATH/12.md")"
-check "the copies are not writable" "no no" "$([ -w "$ISSUE_CONTEXT_PATH/index.md" ] && echo yes || echo no) $([ -w "$ISSUE_CONTEXT_PATH" ] && echo yes || echo no)"
+if [ "$(id -u)" = 0 ]; then
+  echo "skip the copies are not writable: root ignores file permissions"
+else
+  check "the copies are not writable" "no no" "$([ -w "$ISSUE_CONTEXT_PATH/index.md" ] && echo yes || echo no) $([ -w "$ISSUE_CONTEXT_PATH" ] && echo yes || echo no)"
+fi
 chmod -R u+w "$work/ctx"
 rm -rf "$work/ctx" "$mount"
 mkdir -p "$mount"
