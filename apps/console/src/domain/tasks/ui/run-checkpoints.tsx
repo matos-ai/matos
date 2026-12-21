@@ -1,11 +1,29 @@
 import { Check } from 'lucide-react'
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { InlineAlert } from '#/components/layout/inline-alert'
-import { parsePatch, stepLabel } from '#/domain/tasks/checkpoints'
+import {
+	type DiffLine,
+	parsePatch,
+	stepLabel,
+} from '#/domain/tasks/checkpoints'
+import {
+	extendSelection,
+	inSelection,
+	type LineSelection,
+	type LineTarget,
+	notesEndingAt,
+	numberPatch,
+} from '#/domain/tasks/diff-notes'
+import {
+	useCreateDiffNote,
+	useDiffNotes,
+	usePatchDiffNote,
+} from '#/domain/tasks/hooks/use-diff-notes'
 import {
 	useRunCheckpoint,
 	useRunCheckpoints,
 } from '#/domain/tasks/hooks/use-run-checkpoints'
+import { InlineNote, NoteForm } from '#/domain/tasks/ui/diff-notes'
 import { cn } from '#/lib/utils'
 
 const LINE_CLASS = {
@@ -22,9 +40,12 @@ const DIFF =
 export function RunCheckpoints({
 	runId,
 	enabled,
+	cardId = null,
 }: {
 	runId: string
 	enabled: boolean
+	/** La carte du run : on peut alors annoter les lignes du diff. */
+	cardId?: string | null
 }) {
 	const list = useRunCheckpoints(runId, enabled)
 	const [selected, setSelected] = useState<number | null>(null)
@@ -53,7 +74,9 @@ export function RunCheckpoints({
 					</li>
 				))}
 			</ul>
-			{current ? <StepDiff runId={runId} step={current} /> : null}
+			{current ? (
+				<StepDiff runId={runId} step={current} cardId={cardId} />
+			) : null}
 		</section>
 	)
 }
@@ -61,9 +84,11 @@ export function RunCheckpoints({
 function StepDiff({
 	runId,
 	step,
+	cardId,
 }: {
 	runId: string
 	step: { seq: number; truncated: boolean; files: ReadonlyArray<string> }
+	cardId: string | null
 }) {
 	const detail = useRunCheckpoint(runId, step.truncated ? null : step.seq)
 	if (step.truncated) {
@@ -91,18 +116,149 @@ function StepDiff({
 	const lines = parsePatch(detail.data.patch)
 	return (
 		<section aria-label="Modification proposée">
-			<pre className={DIFF}>
-				{lines.map((line, index) => (
-					<div
-						// biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no identity
-						key={index}
-						data-kind={line.kind}
-						className={cn('whitespace-pre', LINE_CLASS[line.kind])}
-					>
-						{line.text || ' '}
-					</div>
-				))}
-			</pre>
+			{cardId ? (
+				<AnnotatedDiff
+					lines={lines}
+					cardId={cardId}
+					runId={runId}
+					seq={step.seq}
+				/>
+			) : (
+				<pre className={DIFF}>
+					{lines.map((line, index) => (
+						<div
+							// biome-ignore lint/suspicious/noArrayIndexKey: diff lines have no identity
+							key={index}
+							data-kind={line.kind}
+							className={cn('whitespace-pre', LINE_CLASS[line.kind])}
+						>
+							{line.text || ' '}
+						</div>
+					))}
+				</pre>
+			)}
 		</section>
+	)
+}
+
+const SIDE_NAME = { new: 'nouveau', old: 'ancien' } as const
+
+function gutterLabel(target: LineTarget): string {
+	return `Ligne ${target.line} de ${target.path} (côté ${SIDE_NAME[target.side]})`
+}
+
+function AnnotatedDiff({
+	lines,
+	cardId,
+	runId,
+	seq,
+}: {
+	lines: ReadonlyArray<DiffLine>
+	cardId: string
+	runId: string
+	seq: number
+}) {
+	const notes = useDiffNotes(cardId).data?.items ?? []
+	const create = useCreateDiffNote(cardId)
+	const patch = usePatchDiffNote(cardId)
+	const [selection, setSelection] = useState<LineSelection | null>(null)
+	const numbered = numberPatch(lines)
+	const save = (range: LineSelection, body: string) =>
+		create.mutate(
+			{
+				path: { card_id: cardId },
+				body: {
+					run_id: runId,
+					step_id: seq,
+					path: range.path,
+					start_line: range.start,
+					end_line: range.end,
+					side: range.side,
+					body,
+				},
+			},
+			{ onSuccess: () => setSelection(null) },
+		)
+	return (
+		<div className="grid gap-1.5">
+			<p className="m-0 text-xs text-muted-foreground">
+				Clique sur un numéro de ligne pour l'annoter, Maj-clic pour étendre.
+			</p>
+			<div className={DIFF}>
+				{numbered.map((line) => {
+					const { target } = line
+					const selected = target !== null && inSelection(selection, target)
+					const ending = target ? notesEndingAt(notes, target) : []
+					const formHere =
+						selection !== null &&
+						target !== null &&
+						selected &&
+						target.line === selection.end
+					return (
+						<Fragment key={line.position}>
+							<div
+								className={cn(
+									'flex',
+									selected && 'rounded-sm bg-signal-attention-soft',
+								)}
+							>
+								{target ? (
+									<button
+										type="button"
+										aria-label={gutterLabel(target)}
+										aria-pressed={selected}
+										onClick={(event) =>
+											setSelection(
+												extendSelection(selection, target, event.shiftKey),
+											)
+										}
+										className="w-9 shrink-0 pr-2 text-right text-muted-foreground outline-none select-none hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+									>
+										{target.line}
+									</button>
+								) : (
+									<span aria-hidden="true" className="w-9 shrink-0" />
+								)}
+								<div
+									data-kind={line.kind}
+									className={cn('flex-1 whitespace-pre', LINE_CLASS[line.kind])}
+								>
+									{line.text || ' '}
+								</div>
+							</div>
+							{ending.map((note) => (
+								<InlineNote
+									key={note.id}
+									note={note}
+									resolving={patch.isPending}
+									onResolve={() =>
+										patch.mutate({
+											path: { card_id: cardId, note_id: note.id },
+											body: { status: 'resolved' },
+										})
+									}
+								/>
+							))}
+							{formHere ? (
+								<div className="my-1">
+									<NoteForm
+										label="Note sur les lignes choisies"
+										submitLabel="Ajouter la note"
+										pending={create.isPending}
+										onCancel={() => setSelection(null)}
+										onSubmit={(body) => save(selection, body)}
+									/>
+								</div>
+							) : null}
+						</Fragment>
+					)
+				})}
+			</div>
+			{create.isError ? (
+				<InlineAlert tone="danger">
+					La note n'a pas été enregistrée.
+				</InlineAlert>
+			) : null}
+		</div>
 	)
 }

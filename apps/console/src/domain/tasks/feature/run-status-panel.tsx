@@ -186,7 +186,11 @@ export function RunDetails({
 						) : (
 							<AgentTurn active={false} events={details} flat live="" />
 						)}
-						<RunCheckpoints runId={run.id} enabled />
+						<RunCheckpoints
+							runId={run.id}
+							enabled
+							cardId={run.card_id ?? null}
+						/>
 					</div>
 				) : null}
 			</div>

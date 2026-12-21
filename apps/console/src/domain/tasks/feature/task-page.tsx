@@ -105,6 +105,7 @@ import {
 	ComposerChips,
 } from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
+import { DiffNoteDrafts } from '#/domain/tasks/ui/diff-notes'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
 import { FixCiButton } from '#/domain/tasks/ui/fix-ci-button'
 import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
@@ -680,6 +681,11 @@ export function TaskPage({ pathId }: Props) {
 									) : null}
 								</div>
 							) : null}
+							<DiffNoteDrafts
+								cardId={task.id}
+								onSent={adopt}
+								className="ml-[50px]"
+							/>
 							<TaskIssueTriage
 								cardId={task.id}
 								runId={latestRun?.id ?? null}
