@@ -8,6 +8,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/attachments.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/checkpoint.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/toolchain.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/compress.sh"
 
 : "${GIT_REMOTE:?}" "${BASE_BRANCH:?}" "${BRANCH:?}" "${MODEL:?}" "${MAX_TURNS:?}" "${PROMPT:?}"
 : "${MATOS_TASK_TOKEN:?}"
@@ -99,11 +100,21 @@ api_key_model_discovery = false
 enabled = false
 CODEX_CONFIG
   } >"$CODEX_HOME/config.toml"
+  if compress_available; then
+    compress_codex_hooks >"$CODEX_HOME/hooks.json"
+  fi
 }
 
 write_claude_settings() {
   mkdir -p "$HOME/.claude"
-  checkpoint_claude_settings >"$HOME/.claude/settings.json"
+  {
+    if [ "$mode" = change ]; then
+      checkpoint_claude_settings
+    fi
+    if compress_available; then
+      compress_claude_settings
+    fi
+  } | jq -s 'reduce .[] as $part ({}; . * $part)' >"$HOME/.claude/settings.json"
 }
 
 write_antigravity_config() {
@@ -145,6 +156,9 @@ provider = "matos"
 alias = "matos"
 max_context_length = 262144
 VIBE_CONFIG
+  if compress_available; then
+    compress_vibe_hooks >"$VIBE_HOME/hooks.toml"
+  fi
 }
 
 run_vibe() {
@@ -200,6 +214,9 @@ run_agent() {
 }
 
 cd repo
+if compress_available; then
+  compress_write_config
+fi
 case "$harness" in
   claude-code) export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1 ;;
   codex) write_codex_config ;;
@@ -216,6 +233,9 @@ if [ "$mode" = audit ]; then
   rm -f "$REPORT_PATH" "$PLAN_PATH" "$ISSUES_PATH" "$TRIAGE_PATH"
   # Read-only: no Edit, and nothing is ever committed or pushed (the proxy
   # refuses a push of this run anyway). Write is kept for the report only.
+  if [ "$harness" = claude-code ]; then
+    write_claude_settings
+  fi
   run_agent audit || agent_status=$?
   echo "$harness exited with $agent_status" >&2
   emit_report "$REPORT_PATH" || echo "no report at $REPORT_PATH" >&2
