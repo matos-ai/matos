@@ -5051,7 +5051,7 @@
             }
           },
           "202": {
-            "description": "`handled`: a review or failing checks on a pull request a run opened relaunched the card's agent (at most twice automatically), noted the feedback on the card, or handed the card back to its member; `ignored`: another event, or a pull request Matos did not open",
+            "description": "`handled`: a review or failing checks on a pull request a run opened relaunched the card's agent (at most twice automatically), noted the feedback on the card, or handed the card back to its member; `ignored`: another event, or a pull request Matos did not open; `queued`: an `issues`, `issue_comment` or `pull_request` event, waiting for the worker to start the routines whose GitHub trigger it matches",
             "content": {
               "application/json": {
                 "schema": {
@@ -10316,7 +10316,7 @@
             }
           },
           "422": {
-            "description": "A missing, unexpected or invalid schedule",
+            "description": "A missing, unexpected or invalid schedule or GitHub filters",
             "content": {
               "application/json": {
                 "schema": {
@@ -13878,6 +13878,17 @@
             ],
             "description": "True by default."
           },
+          "github": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubTriggerDto",
+                "description": "Required for a GitHub trigger, refused for the others."
+              }
+            ]
+          },
           "kind": {
             "$ref": "#/components/schemas/TriggerKindDto"
           },
@@ -13888,7 +13899,7 @@
               },
               {
                 "$ref": "#/components/schemas/ScheduleDto",
-                "description": "Required for a planning trigger, refused for a webhook."
+                "description": "Required for a planning trigger, refused for the others."
               }
             ]
           }
@@ -17202,6 +17213,15 @@
           }
         }
       },
+      "GithubEventDto": {
+        "type": "string",
+        "enum": [
+          "pull_request_opened",
+          "issue_opened",
+          "labeled",
+          "mention"
+        ]
+      },
       "GithubInstallationResponse": {
         "type": "object",
         "required": [
@@ -17284,12 +17304,61 @@
           }
         }
       },
+      "GithubTriggerDto": {
+        "type": "object",
+        "description": "The GitHub event a trigger starts on, and its filters. Only members,\nowners and collaborators of the repository start a passage, bots never.",
+        "required": [
+          "event"
+        ],
+        "properties": {
+          "base_branch": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Pull requests only: the branch they target."
+          },
+          "command": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`mention` only: what the comment starts with, `/matos` by default."
+          },
+          "event": {
+            "$ref": "#/components/schemas/GithubEventDto"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for `labeled`; for an opened issue or pull request, only one\nthat has it starts a passage."
+          },
+          "reply": {
+            "type": "boolean",
+            "description": "True by default: Matos comments the issue or pull request when the\nagent's run ends."
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`owner/repo`; empty means every repository the routine's agent may use."
+          },
+          "skip_drafts": {
+            "type": "boolean",
+            "description": "True by default: a draft pull request starts nothing until it is ready."
+          }
+        }
+      },
       "GithubWebhookOutcome": {
         "type": "string",
         "enum": [
           "handled",
           "ignored",
-          "duplicate"
+          "duplicate",
+          "queued"
         ]
       },
       "GithubWebhookResponse": {
@@ -19823,7 +19892,7 @@
           },
           "title_template": {
             "type": "string",
-            "description": "`{nom}` and `{date}` are replaced in each card's title."
+            "description": "`{nom}` and `{date}` are replaced in each card's title; for a GitHub\npassage, `{depot}`, `{numero}` and `{titre}` too, and a template\nwithout them gets ` · owner/repo#number`."
           },
           "triggers": {
             "type": "array",
@@ -19953,6 +20022,13 @@
           },
           "status": {
             "$ref": "#/components/schemas/RoutineRunStatusDto"
+          },
+          "subject": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "GitHub passages only: the issue or pull request, `owner/repo#number`."
           },
           "trigger_id": {
             "oneOf": [
@@ -20249,7 +20325,8 @@
         "enum": [
           "planning",
           "manual",
-          "webhook"
+          "webhook",
+          "github"
         ]
       },
       "RunResponse": {
@@ -21703,7 +21780,8 @@
         "type": "string",
         "enum": [
           "planning",
-          "webhook"
+          "webhook",
+          "github"
         ]
       },
       "TriggerResponse": {
@@ -21716,6 +21794,17 @@
         "properties": {
           "enabled": {
             "type": "boolean"
+          },
+          "github": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubTriggerDto",
+                "description": "GitHub triggers only."
+              }
+            ]
           },
           "id": {
             "$ref": "#/components/schemas/RoutineTriggerId"
@@ -22355,6 +22444,17 @@
             "type": [
               "boolean",
               "null"
+            ]
+          },
+          "github": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/GithubTriggerDto",
+                "description": "GitHub triggers only; replaces every filter."
+              }
             ]
           },
           "schedule": {

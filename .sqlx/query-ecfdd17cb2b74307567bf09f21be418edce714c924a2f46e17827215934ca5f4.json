@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, organization_id, routine_id, kind, enabled, frequency, every_hours,\n                   at_time, weekdays, cron, next_run_at, webhook_token_hash, webhook_token_hint,\n                   created_at\n            FROM routine_triggers\n            WHERE routine_id = ANY($1)\n            ORDER BY created_at, id\n            ",
+  "query": "\n            SELECT id, organization_id, routine_id, kind, enabled, frequency, every_hours,\n                   at_time, weekdays, cron, next_run_at, webhook_token_hash, webhook_token_hint,\n                   github_config, created_at\n            FROM routine_triggers\n            WHERE routine_id = ANY($1)\n            ORDER BY created_at, id\n            ",
   "describe": {
     "columns": [
       {
@@ -70,6 +70,11 @@
       },
       {
         "ordinal": 13,
+        "name": "github_config",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 14,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
@@ -93,8 +98,9 @@
       true,
       true,
       true,
+      true,
       false
     ]
   },
-  "hash": "6030a87bf60973ac2bc2590fe4f4a0ae93b5ed9135f5852aa3ca525f52d22799"
+  "hash": "ecfdd17cb2b74307567bf09f21be418edce714c924a2f46e17827215934ca5f4"
 }

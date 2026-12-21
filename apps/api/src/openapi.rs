@@ -116,10 +116,10 @@ use matos_handlers_providers::{
 use matos_handlers_routines::{
     self as routines,
     response::{
-        AgentRunStatusDto, CardColumnDto, FrequencyDto, IfMissedDto, IfOpenDto,
-        IssuedTriggerResponse, RoutineListResponse, RoutineResponse, RoutineRunListResponse,
-        RoutineRunResponse, RoutineRunStatusDto, RunCountsResponse, RunOriginDto, ScheduleDto,
-        TriggerKindDto, TriggerResponse,
+        AgentRunStatusDto, CardColumnDto, FrequencyDto, GithubEventDto, GithubTriggerDto,
+        IfMissedDto, IfOpenDto, IssuedTriggerResponse, RoutineListResponse, RoutineResponse,
+        RoutineRunListResponse, RoutineRunResponse, RoutineRunStatusDto, RunCountsResponse,
+        RunOriginDto, ScheduleDto, TriggerKindDto, TriggerResponse,
     },
     routines::{CreateRoutineRequest, UpdateRoutineRequest},
     triggers::{AddTriggerRequest, UpdateTriggerRequest},
@@ -520,6 +520,8 @@ use utoipa::{
         ScheduleDto,
         FrequencyDto,
         TriggerKindDto,
+        GithubTriggerDto,
+        GithubEventDto,
         IfOpenDto,
         IfMissedDto,
         RunOriginDto,

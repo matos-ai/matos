@@ -8,7 +8,7 @@ use crate::domain::{
     authorization::Subject,
     card::service::CreateTask,
     routine::{
-        IssuedTrigger, Routine, RoutineListing, RoutineRun, RoutineRunView, Trigger,
+        IssuedTrigger, Routine, RoutineListing, RoutineRun, RoutineRunView, Trigger, github,
         ports::RoutineRepository,
         service::{
             AddTrigger, CreateRoutine, Job, JobOutcome, RoutineHookRefusal, RoutineRunService,
@@ -238,8 +238,17 @@ impl MatosUseCase {
     /// Creates the card on behalf of the routine's creator, then starts the
     /// agent's run exactly as `start_agent_run` does. A refused run keeps the
     /// card and records why.
-    async fn run_routine_job(&self, job: Job) -> Result<RoutineRun, CoreError> {
+    pub(super) async fn run_routine_job(&self, job: Job) -> Result<RoutineRun, CoreError> {
         let routine = &job.routine;
+        let title = routine.card_title(job.run.scheduled_for);
+        let (title, description, repositories) = match job.signal.as_deref() {
+            Some(signal) => (
+                github::card_title(&title, routine.title_template.as_str(), signal),
+                github::card_description(&routine.prompt, signal),
+                vec![signal.repository.to_string()],
+            ),
+            None => (title, routine.prompt.clone(), Vec::new()),
+        };
         let subject = Subject {
             id: routine.created_by.clone(),
             organization_id: routine.organization_id,
@@ -250,14 +259,14 @@ impl MatosUseCase {
             .create_task(
                 subject.clone(),
                 CreateTask {
-                    title: routine.card_title(job.run.scheduled_for),
-                    description: routine.prompt.clone(),
+                    title,
+                    description,
                     priority: routine.priority,
                     client: None,
                     project: routine.project_id,
                     assignee_agent: Some(routine.agent_id),
                     parent: None,
-                    repositories: Vec::new(),
+                    repositories,
                     attachment_ids: Vec::new(),
                 },
             )

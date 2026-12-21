@@ -1,7 +1,10 @@
 use chrono::{DateTime, Utc};
 use matos_common::{CoreError, OrganizationId, RoutineId, RoutineTriggerId};
 
-use super::{Routine, RoutineListing, RoutineRun, RoutineRunView, Trigger};
+use super::{
+    Routine, RoutineListing, RoutineRun, RoutineRunView, Trigger,
+    github::{GithubRoutineEvent, Settlement},
+};
 use crate::domain::source::TokenHash;
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
@@ -56,6 +59,13 @@ pub trait RoutineRepository: Send {
         limit: i64,
     ) -> impl Future<Output = Result<Vec<(Routine, Trigger)>, CoreError>> + Send;
 
+    /// The enabled GitHub triggers of the organization's active routines,
+    /// locked until the passages they start are recorded.
+    fn github_triggers(
+        &mut self,
+        organization_id: OrganizationId,
+    ) -> impl Future<Output = Result<Vec<(Routine, Trigger)>, CoreError>> + Send;
+
     fn mark_ran(
         &mut self,
         organization_id: OrganizationId,
@@ -76,7 +86,8 @@ pub trait RoutineRunRepository: Send {
         trigger_id: RoutineTriggerId,
     ) -> impl Future<Output = Result<Option<RoutineRun>, CoreError>> + Send;
 
-    fn count_webhook_since(
+    /// Passages a webhook or a GitHub event started.
+    fn count_triggered_since(
         &mut self,
         trigger_id: RoutineTriggerId,
         since: DateTime<Utc>,
@@ -86,6 +97,14 @@ pub trait RoutineRunRepository: Send {
     fn previous_card_open(
         &mut self,
         routine_id: RoutineId,
+    ) -> impl Future<Output = Result<bool, CoreError>> + Send;
+
+    /// Whether the routine's last card about this issue or pull request is
+    /// neither done nor rejected.
+    fn subject_card_open(
+        &mut self,
+        routine_id: RoutineId,
+        subject: &str,
     ) -> impl Future<Output = Result<bool, CoreError>> + Send;
 
     /// Newest first, with the total count.
@@ -103,4 +122,32 @@ pub trait RoutineRunRepository: Send {
         before: DateTime<Utc>,
         reason: &str,
     ) -> impl Future<Output = Result<u64, CoreError>> + Send;
+}
+
+#[cfg_attr(any(test, feature = "mock"), mockall::automock)]
+pub trait GithubRoutineEventRepository: Send {
+    /// Queues a delivery; settled ones older than `forget_before` are dropped.
+    fn enqueue(
+        &mut self,
+        event: &GithubRoutineEvent,
+        forget_before: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
+
+    /// Locks, skipping those another worker holds, up to `limit` pending
+    /// deliveries never claimed or claimed before `stale_before`, and marks
+    /// them claimed at `now`.
+    fn claim(
+        &mut self,
+        now: DateTime<Utc>,
+        stale_before: DateTime<Utc>,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<GithubRoutineEvent>, CoreError>> + Send;
+
+    /// Records what became of a delivery and drops its payload.
+    fn settle(
+        &mut self,
+        delivery_id: &str,
+        settlement: &Settlement,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
 }

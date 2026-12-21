@@ -19,6 +19,7 @@ use crate::domain::{
         service::{Decision, FeedbackReader, Pace, RelaunchService},
         trigger::{Cause, Sender, Trigger, parse_trigger},
     },
+    routine::github::ROUTINE_EVENTS,
 };
 
 /// What a GitHub delivery did.
@@ -31,6 +32,9 @@ pub enum WebhookOutcome {
     /// A pull request of a card: its agent was relaunched, or the feedback
     /// noted, or the card handed back.
     Handled,
+    /// An issue, comment or pull request event, queued for the routines'
+    /// GitHub triggers.
+    Queued,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -98,7 +102,19 @@ impl MatosUseCase {
         if !self.record_delivery(delivery_id, event).await? {
             return Ok(WebhookOutcome::Duplicate);
         }
-        let handled = self.handle_github_event(github, event, body).await;
+        let handled = if ROUTINE_EVENTS.contains(&event) {
+            self.queue_github_routine_event(delivery_id, event, body)
+                .await
+                .map(|queued| {
+                    if queued {
+                        WebhookOutcome::Queued
+                    } else {
+                        WebhookOutcome::Ignored
+                    }
+                })
+        } else {
+            self.handle_github_event(github, event, body).await
+        };
         if handled.is_err()
             && let Err(error) = self.forget_delivery(delivery_id).await
         {
@@ -399,7 +415,7 @@ impl MatosUseCase {
     }
 
     #[transactional(pull_request_relaunch)]
-    async fn installation_organizations(
+    pub(super) async fn installation_organizations(
         &self,
         installation_id: i64,
     ) -> Result<Vec<OrganizationId>, CoreError> {

@@ -51,7 +51,17 @@ export namespace Schemas {
   export type ActiveRunListResponse = { items: Array<ActiveRunResponse> };
   export type ActorKindDto = "member" | "agent" | "system";
   export type AddKeyRequest = Partial<{ api_key: string; base_url: string | null; label: string; priority: number }>;
-  export type TriggerKindDto = "planning" | "webhook";
+  export type GithubEventDto = "pull_request_opened" | "issue_opened" | "labeled" | "mention";
+  export type GithubTriggerDto = {
+    base_branch?: (string | null) | undefined;
+    command?: (string | null) | undefined;
+    event: GithubEventDto;
+    label?: (string | null) | undefined;
+    reply?: boolean | undefined;
+    repositories?: Array<string> | undefined;
+    skip_drafts?: boolean | undefined;
+  };
+  export type TriggerKindDto = "planning" | "webhook" | "github";
   export type FrequencyDto = "every_hours" | "daily" | "weekly" | "monthly" | "cron";
   export type ScheduleDto = {
     cron?: (string | null) | undefined;
@@ -62,6 +72,7 @@ export namespace Schemas {
   };
   export type AddTriggerRequest = {
     enabled?: (boolean | null) | undefined;
+    github?: (null | GithubTriggerDto) | undefined;
     kind: TriggerKindDto;
     schedule?: (null | ScheduleDto) | undefined;
   };
@@ -652,7 +663,7 @@ export namespace Schemas {
     app: null | GithubAppResponse;
     installation: null | GithubInstallationResponse;
   }>;
-  export type GithubWebhookOutcome = "handled" | "ignored" | "duplicate";
+  export type GithubWebhookOutcome = "handled" | "ignored" | "duplicate" | "queued";
   export type GithubWebhookResponse = { outcome: GithubWebhookOutcome };
   export type GrantAccessDto = "read" | "write";
   export type GrantOverrideRequest = { extra_cents: number; reason: string };
@@ -760,7 +771,7 @@ export namespace Schemas {
   export type RunCountsResponse = { created: number; failed: number; skipped: number };
   export type RoutineId = string;
   export type RoutineRunId = string;
-  export type RunOriginDto = "planning" | "manual" | "webhook";
+  export type RunOriginDto = "planning" | "manual" | "webhook" | "github";
   export type RoutineRunStatusDto = "pending" | "queued" | "created" | "skipped" | "failed";
   export type RoutineTriggerId = string;
   export type RoutineRunResponse = {
@@ -777,10 +788,12 @@ export namespace Schemas {
     scheduled_for: string;
     started_at: string;
     status: RoutineRunStatusDto;
+    subject?: (string | null) | undefined;
     trigger_id?: (null | RoutineTriggerId) | undefined;
   };
   export type TriggerResponse = {
     enabled: boolean;
+    github?: (null | GithubTriggerDto) | undefined;
     id: RoutineTriggerId;
     kind: TriggerKindDto;
     next_run_at?: (string | null) | undefined;
@@ -1254,7 +1267,11 @@ export namespace Schemas {
     skills: Array<string> | null;
     slug: string | null;
   }>;
-  export type UpdateTriggerRequest = Partial<{ enabled: boolean | null; schedule: null | ScheduleDto }>;
+  export type UpdateTriggerRequest = Partial<{
+    enabled: boolean | null;
+    github: null | GithubTriggerDto;
+    schedule: null | ScheduleDto;
+  }>;
   export type UploadAttachmentRequest = { file: string };
   export type UserSpendResponse = {
     cost_micros: number;

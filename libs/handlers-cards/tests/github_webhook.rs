@@ -311,3 +311,39 @@ async fn the_global_secret_still_signs_for_an_app_that_has_its_own() {
     .await;
     assert_eq!(status, 202);
 }
+
+#[tokio::test]
+async fn an_issue_comment_or_pull_request_event_is_queued_for_the_routines() {
+    let Some((url, pool)) = serve(Some(SECRET)).await else {
+        return;
+    };
+    let body = serde_json::to_vec(&json!({
+        "action": "opened",
+        "installation": {"id": 99},
+        "repository": {"full_name": "acme/api"},
+        "sender": {"login": "alice", "type": "User"},
+        "pull_request": {"number": 1},
+    }))
+    .unwrap();
+    let delivery = Uuid::now_v7().to_string();
+    let signature = Some(sign(SECRET.as_bytes(), &body));
+
+    let (status, outcome) =
+        deliver(&url, "pull_request", &delivery, &body, signature.clone()).await;
+    assert_eq!(status, 202);
+    assert_eq!(outcome["outcome"], "queued");
+    let (status, _) = deliver(&url, "pull_request", &delivery, &body, signature).await;
+    assert_eq!(status, 200, "a redelivery is not queued twice");
+
+    let (event, installation, pending): (String, i64, String) = sqlx::query_as(
+        "SELECT event, installation_id, status FROM github_routine_events WHERE delivery_id = $1",
+    )
+    .bind(&delivery)
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        (event.as_str(), installation, pending.as_str()),
+        ("pull_request", 99, "pending")
+    );
+}

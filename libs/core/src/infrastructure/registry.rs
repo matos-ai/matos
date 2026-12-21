@@ -25,6 +25,7 @@ pub mod domain {
     pub struct DiffNote;
     pub struct GithubApp;
     pub struct GithubInstallation;
+    pub struct GithubRoutineEvent;
     pub struct Inbox;
     pub struct InboxFeed;
     pub struct McpConnector;

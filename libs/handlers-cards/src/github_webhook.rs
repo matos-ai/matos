@@ -41,6 +41,7 @@ pub enum GithubWebhookOutcome {
     Handled,
     Ignored,
     Duplicate,
+    Queued,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
@@ -60,7 +61,7 @@ fn header<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     request_body(content = String, description = "A GitHub App delivery, 1 MiB at most, signed in `X-Hub-Signature-256` with the secret GitHub gave the App (`X-GitHub-Hook-Installation-Target-ID`) or `GITHUB_WEBHOOK_SECRET`", content_type = "application/json"),
     responses(
         (status = 200, description = "The delivery (`X-GitHub-Delivery`) was received before: nothing is done", body = GithubWebhookResponse),
-        (status = 202, description = "`handled`: a review or failing checks on a pull request a run opened relaunched the card's agent (at most twice automatically), noted the feedback on the card, or handed the card back to its member; `ignored`: another event, or a pull request Matos did not open", body = GithubWebhookResponse),
+        (status = 202, description = "`handled`: a review or failing checks on a pull request a run opened relaunched the card's agent (at most twice automatically), noted the feedback on the card, or handed the card back to its member; `ignored`: another event, or a pull request Matos did not open; `queued`: an `issues`, `issue_comment` or `pull_request` event, waiting for the worker to start the routines whose GitHub trigger it matches", body = GithubWebhookResponse),
         (status = 400, description = "`X-GitHub-Event` or `X-GitHub-Delivery` is missing or invalid, or the payload does not decode", body = matos_handlers::errors::ApiErrorResponse),
         (status = 401, description = "The signature is missing or does not match", body = matos_handlers::errors::ApiErrorResponse),
         (status = 404, description = "Neither the App nor `GITHUB_WEBHOOK_SECRET` has a secret: the hook is off", body = matos_handlers::errors::ApiErrorResponse),
@@ -117,6 +118,7 @@ pub async fn handler(
         WebhookOutcome::Duplicate => (StatusCode::OK, GithubWebhookOutcome::Duplicate),
         WebhookOutcome::Ignored => (StatusCode::ACCEPTED, GithubWebhookOutcome::Ignored),
         WebhookOutcome::Handled => (StatusCode::ACCEPTED, GithubWebhookOutcome::Handled),
+        WebhookOutcome::Queued => (StatusCode::ACCEPTED, GithubWebhookOutcome::Queued),
     };
     Ok((status, Json(GithubWebhookResponse { outcome })))
 }
