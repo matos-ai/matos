@@ -179,6 +179,7 @@ impl TryFrom<StepRow> for Step {
                 model: row.model.unwrap_or_default(),
                 input_tokens: u64::try_from(row.input_tokens).unwrap_or_default(),
                 output_tokens: u64::try_from(row.output_tokens).unwrap_or_default(),
+                ..Usage::default()
             },
             cost_micros: row.cost_micros,
             price_estimated: row.price_estimated,

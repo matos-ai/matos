@@ -1687,6 +1687,7 @@ mod tests {
                     model: "emb".into(),
                     input_tokens: tokens,
                     output_tokens: 0,
+                    ..Default::default()
                 },
             ))))
         });
@@ -1754,6 +1755,7 @@ mod tests {
                 model: "chat".into(),
                 input_tokens: 100,
                 output_tokens: 5,
+                ..Default::default()
             },
         }
     }

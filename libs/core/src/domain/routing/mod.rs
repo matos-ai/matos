@@ -250,6 +250,7 @@ mod tests {
                 model: "m".into(),
                 input_tokens: 1,
                 output_tokens: 1,
+                ..Default::default()
             },
         }
     }

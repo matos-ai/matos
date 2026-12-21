@@ -180,6 +180,7 @@ impl RigEmbedder {
                 model: model.to_owned(),
                 input_tokens: tokens,
                 output_tokens: 0,
+                ..Default::default()
             },
         ))
     }

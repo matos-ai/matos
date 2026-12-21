@@ -2121,6 +2121,8 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             model: step.usage.model.clone(),
             input_tokens: finished.digest.input_tokens,
             output_tokens: finished.digest.output_tokens,
+            cache_read_tokens: finished.digest.cache_read_tokens,
+            cache_creation_tokens: finished.digest.cache_creation_tokens,
         };
         step.cost_micros = self.cost_of(&usage.model, &finished.digest);
         step.usage = usage;

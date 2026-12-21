@@ -216,6 +216,7 @@ impl IntegratorRuntime for Script {
                 model: "chat".into(),
                 input_tokens: 100,
                 output_tokens: 20,
+                ..Default::default()
             },
             cost_micros: 1_234,
             price_estimated: false,

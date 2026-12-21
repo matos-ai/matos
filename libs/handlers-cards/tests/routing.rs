@@ -88,6 +88,7 @@ fn answer(agent_id: String, reason: &str, target: &ModelTarget) -> RouterAnswer 
             model: target.model.model.clone(),
             input_tokens: INPUT_TOKENS,
             output_tokens: OUTPUT_TOKENS,
+            ..Default::default()
         },
     }
 }

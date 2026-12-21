@@ -267,6 +267,7 @@ impl AgentRuntime for FakeRuntime {
                     model,
                     input_tokens: 1_000,
                     output_tokens: 200,
+                    ..Default::default()
                 },
             });
         }
@@ -295,6 +296,7 @@ impl AgentRuntime for FakeRuntime {
                 model,
                 input_tokens: 1_000,
                 output_tokens: 200,
+                ..Default::default()
             },
         })
     }
@@ -316,6 +318,7 @@ impl AgentRuntime for FakeRuntime {
                     model: "fake-chat".into(),
                     input_tokens: 30,
                     output_tokens: 5,
+                    ..Default::default()
                 },
             }),
             None => Err(CoreError::Internal("the judge is down".into())),
@@ -381,6 +384,7 @@ impl AgentRuntime for FakeRuntime {
                 model: "fake".into(),
                 input_tokens: 500,
                 output_tokens: 100,
+                ..Default::default()
             }
         } else {
             Usage {
@@ -420,6 +424,7 @@ impl Embedder for FakeEmbedder {
                 model: "fake-embedding".into(),
                 input_tokens: 10 * texts.len() as u64,
                 output_tokens: 0,
+                ..Default::default()
             },
         ))
     }
