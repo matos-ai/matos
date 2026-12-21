@@ -216,6 +216,10 @@ mcpKanban:
 worker:
   enabled: true
   replicaCount: 1
+  # -- Rendered only with replicaCount above 1: a budget on a single pod would block node drains.
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
   # -- HEALTH_PORT: /health/live and /health/ready, for the probes only.
   healthPort: 4101
   image:
@@ -322,6 +326,10 @@ executor:
 egressProxy:
   # -- Deployed with executor.enabled. The only network exit of the task pods.
   replicaCount: 2
+  # -- Rendered only with replicaCount above 1. A drain keeps one proxy up so running tasks keep their exit.
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
   image:
     repository: ""
     tag: ""
