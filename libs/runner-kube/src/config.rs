@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, num::NonZeroU16, time::Duration};
 
 use k8s_openapi::{
     api::core::v1::ResourceRequirements, apimachinery::pkg::api::resource::Quantity,
@@ -26,6 +26,14 @@ impl Default for TaskVolumes {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CacheConfig {
+    pub storage_class: String,
+    pub size: String,
+    pub slots: NonZeroU16,
+    pub bind_timeout: Duration,
+}
+
 #[derive(Debug, Clone)]
 pub struct KubeRunnerConfig {
     pub namespace: String,
@@ -38,6 +46,7 @@ pub struct KubeRunnerConfig {
     pub volumes: TaskVolumes,
     pub ttl_seconds_after_finished: i32,
     pub command: Option<Vec<String>>,
+    pub cache: Option<CacheConfig>,
 }
 
 impl KubeRunnerConfig {
@@ -77,6 +86,11 @@ impl KubeRunnerConfig {
         self
     }
 
+    pub fn with_cache(mut self, cache: Option<CacheConfig>) -> Self {
+        self.cache = cache;
+        self
+    }
+
     pub fn with_codex_image(mut self, image: Option<String>) -> Self {
         self.codex_image = image;
         self
@@ -104,6 +118,7 @@ impl KubeRunnerConfig {
             volumes: TaskVolumes::default(),
             ttl_seconds_after_finished: DEFAULT_TTL_SECONDS,
             command: None,
+            cache: None,
         }
     }
 }
@@ -142,6 +157,7 @@ mod tests {
         assert_eq!(config.proxy_base_url, "http://proxy:4130");
         let limits = config.resources.limits.unwrap();
         assert_eq!(limits["ephemeral-storage"].0, "6Gi");
+        assert!(config.cache.is_none());
     }
 
     #[test]

@@ -5,8 +5,9 @@ use k8s_openapi::{
         batch::v1::{Job, JobSpec},
         core::v1::{
             Capabilities, Container, EmptyDirVolumeSource, EnvVar, EnvVarSource, HostAlias,
-            PodDNSConfig, PodSecurityContext, PodSpec, PodTemplateSpec, SeccompProfile, Secret,
-            SecretKeySelector, SecretVolumeSource, SecurityContext, Volume, VolumeMount,
+            PersistentVolumeClaimVolumeSource, PodDNSConfig, PodSecurityContext, PodSpec,
+            PodTemplateSpec, SeccompProfile, Secret, SecretKeySelector, SecretVolumeSource,
+            SecurityContext, Volume, VolumeMount,
         },
     },
     apimachinery::pkg::{
@@ -26,11 +27,13 @@ use matos_core::domain::execution::{
     triage::TRIAGE_PATH,
 };
 
-use crate::{config::KubeRunnerConfig, error::RunnerError};
+use crate::{cache::CacheMount, config::KubeRunnerConfig, error::RunnerError};
 
 pub const PART_OF_LABEL: &str = "app.kubernetes.io/part-of";
 pub const RUN_ID_LABEL: &str = "matos.dev/run-id";
 pub const TOKEN_KEY: &str = "task-token";
+const CACHE_VOLUME: &str = "cache";
+const CACHE_MOUNT: &str = "/cache";
 const CONTEXT_VOLUME: &str = "issue-context";
 const CONTEXT_MODE: i32 = 0o444;
 const EXECUTOR_UID: i64 = 1000;
@@ -245,6 +248,7 @@ pub fn build_job(
     config: &KubeRunnerConfig,
     spec: &TaskSpec,
     proxy: Option<&ProxyHost>,
+    cache: Option<CacheMount<'_>>,
 ) -> Result<Job, RunnerError> {
     let name = job_name(spec.run_id);
     let labels = labels(spec.run_id);
@@ -286,11 +290,29 @@ pub fn build_job(
             ..Default::default()
         });
     }
+    let mut env = environment(config, spec, &name);
+    if let Some(cache) = cache {
+        mounts.push(VolumeMount {
+            name: CACHE_VOLUME.to_owned(),
+            mount_path: CACHE_MOUNT.to_owned(),
+            ..Default::default()
+        });
+        volumes.push(Volume {
+            name: CACHE_VOLUME.to_owned(),
+            persistent_volume_claim: Some(PersistentVolumeClaimVolumeSource {
+                claim_name: cache.claim.name().to_owned(),
+                read_only: Some(false),
+            }),
+            ..Default::default()
+        });
+        env.push(plain("MATOS_CACHE_DIR", CACHE_MOUNT));
+        env.push(plain("MATOS_CACHE_SLOTS", cache.slots.to_string()));
+    }
     let container = Container {
         name: "executor".to_owned(),
         image: Some(image(config, spec.model.harness())?.to_owned()),
         command: config.command.clone(),
-        env: Some(environment(config, spec, &name)),
+        env: Some(env),
         resources: Some(config.resources.clone()),
         security_context: Some(SecurityContext {
             allow_privilege_escalation: Some(false),
@@ -530,7 +552,7 @@ mod tests {
 
     #[test]
     fn the_job_is_named_after_the_run_and_bounded() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         assert_eq!(
             job.metadata.name.as_deref(),
             Some("run-0a1b2c3d-0000-7000-8000-000000000000")
@@ -545,7 +567,7 @@ mod tests {
 
     #[test]
     fn job_and_pod_carry_the_labels() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let template_labels = job
             .spec
             .as_ref()
@@ -560,7 +582,7 @@ mod tests {
 
     #[test]
     fn the_pod_is_locked_down() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let pod = pod(&job);
         assert_eq!(pod.restart_policy.as_deref(), Some("Never"));
         assert_eq!(pod.automount_service_account_token, Some(false));
@@ -585,7 +607,7 @@ mod tests {
 
     #[test]
     fn the_pod_resolves_the_proxy_from_its_hosts_file_and_nothing_else() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let spec_of_pod = pod(&job);
         assert_eq!(spec_of_pod.dns_policy.as_deref(), Some("None"));
         assert_eq!(
@@ -599,14 +621,14 @@ mod tests {
             aliases[0].hostnames,
             Some(vec!["matos-egress-proxy.matos.svc".to_owned()])
         );
-        let literal = build_job(&config(), &spec(), None).unwrap();
+        let literal = build_job(&config(), &spec(), None, None).unwrap();
         assert_eq!(pod(&literal).host_aliases, None);
         assert_eq!(pod(&literal).dns_policy.as_deref(), Some("None"));
     }
 
     #[test]
     fn the_writable_paths_and_the_container_are_size_bounded() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let pod = pod(&job);
         let limits: BTreeMap<_, _> = pod
             .volumes
@@ -640,7 +662,7 @@ mod tests {
 
     #[test]
     fn the_only_writable_paths_are_empty_dirs() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let pod = pod(&job);
         let volumes = pod.volumes.as_ref().unwrap();
         assert!(volumes.iter().all(|volume| volume.empty_dir.is_some()));
@@ -665,7 +687,7 @@ mod tests {
 
     #[test]
     fn the_task_token_is_the_only_secret_and_never_inline() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let secret_name = "run-0a1b2c3d-0000-7000-8000-000000000000";
         let mut referenced = Vec::new();
         for var in pod(&job).containers[0].env.as_ref().unwrap() {
@@ -703,7 +725,7 @@ mod tests {
             ..spec()
         };
 
-        let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
 
         let listed: serde_json::Value =
             serde_json::from_str(env(&job, "ATTACHMENTS").value.as_deref().unwrap()).unwrap();
@@ -737,7 +759,7 @@ mod tests {
 
     #[test]
     fn a_run_without_files_gets_no_attachment_variable() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
 
         let names: Vec<&str> = pod(&job).containers[0]
             .env
@@ -751,7 +773,7 @@ mod tests {
 
     #[test]
     fn the_environment_points_at_the_proxy() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let proxy = "http://matos-egress-proxy.matos.svc:4130";
         assert_eq!(
             env(&job, "ANTHROPIC_BASE_URL").value.as_deref(),
@@ -776,13 +798,13 @@ mod tests {
 
     #[test]
     fn the_mode_and_the_report_path_reach_the_container() {
-        let change = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let change = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         assert_eq!(env(&change, "MATOS_MODE").value.as_deref(), Some("change"));
         let audit = TaskSpec {
             mode: ExecutionMode::Audit,
             ..spec()
         };
-        let job = build_job(&config(), &audit, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &audit, Some(&proxy()), None).unwrap();
         assert_eq!(env(&job, "MATOS_MODE").value.as_deref(), Some("audit"));
         let report = env(&job, "REPORT_PATH").value.clone().unwrap();
         assert_eq!(report, "/workspace/.matos/report.md");
@@ -796,7 +818,7 @@ mod tests {
 
     #[test]
     fn the_commit_author_the_leak_terms_and_the_fallback_reach_the_container() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let value = |name| env(&job, name).value.clone().unwrap();
         assert_eq!(value("COMMIT_AUTHOR_NAME"), "Ada Lovelace");
         assert_eq!(value("COMMIT_AUTHOR_EMAIL"), "ada@example.test");
@@ -810,7 +832,7 @@ mod tests {
 
     #[test]
     fn the_push_guard_rules_reach_the_container() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let value = |name| env(&job, name).value.clone().unwrap();
         assert_eq!(value("GUARD_DENY_PATHS"), ".github/workflows/\n*.pem");
         assert_eq!(value("GUARD_ALLOW_PATHS"), "docs/");
@@ -820,7 +842,7 @@ mod tests {
 
     #[test]
     fn the_repository_commands_reach_the_container_only_when_declared() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let names: Vec<_> = pod(&job).containers[0]
             .env
             .as_ref()
@@ -841,7 +863,7 @@ mod tests {
             },
             ..spec()
         };
-        let job = build_job(&config(), &declared, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &declared, Some(&proxy()), None).unwrap();
         assert_eq!(
             env(&job, "MATOS_SETUP_COMMAND").value.as_deref(),
             Some("pnpm install")
@@ -877,12 +899,12 @@ mod tests {
             ],
             ..spec()
         };
-        let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
         assert_eq!(
             env(&job, "COMPANIONS").value.as_deref(),
             Some("acme/sdk\t/workspace/sdk\t0a1b2c3\nacme/docs\t/workspace/docs\t")
         );
-        let none = build_job(&config(), &self::spec(), Some(&proxy())).unwrap();
+        let none = build_job(&config(), &self::spec(), Some(&proxy()), None).unwrap();
         assert_eq!(env(&none, "COMPANIONS").value.as_deref(), Some(""));
     }
 
@@ -910,20 +932,20 @@ mod tests {
             ],
             ..spec()
         };
-        let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
         assert_eq!(
             env(&job, "EXTRA_REPOSITORIES").value.as_deref(),
             Some(
                 "acme/api\t/workspace/api\tdevelop\t80\t3000\tdeploy/,charts/\nacme/docs\t/workspace/docs\tmain\t50\t2000\t"
             )
         );
-        let none = build_job(&config(), &self::spec(), Some(&proxy())).unwrap();
+        let none = build_job(&config(), &self::spec(), Some(&proxy()), None).unwrap();
         assert_eq!(env(&none, "EXTRA_REPOSITORIES").value.as_deref(), Some(""));
     }
 
     #[test]
     fn the_package_registries_and_the_git_base_are_routes_of_the_proxy() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         let proxy = "http://matos-egress-proxy.matos.svc:4130";
         let value = |name| env(&job, name).value.clone().unwrap();
         assert_eq!(value("GIT_REMOTE_BASE"), format!("{proxy}/git"));
@@ -941,7 +963,7 @@ mod tests {
             model: ExecutorModel::new(Harness::ClaudeCode, "claude-opus-5").unwrap(),
             ..spec()
         };
-        let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
         for name in [
             "MODEL",
             "ANTHROPIC_SMALL_FAST_MODEL",
@@ -998,7 +1020,7 @@ mod tests {
             (antigravity_config(), antigravity_spec()),
             (vibe_config(), vibe_spec()),
         ] {
-            let job = build_job(&config, &spec, Some(&proxy())).unwrap();
+            let job = build_job(&config, &spec, Some(&proxy()), None).unwrap();
             assert_no_inline_secret(&job);
             assert_eq!(
                 env(&job, "MATOS_HARNESS").value.as_deref(),
@@ -1009,7 +1031,7 @@ mod tests {
 
     #[test]
     fn a_codex_pod_talks_to_the_openai_route_of_the_proxy() {
-        let job = build_job(&codex_config(), &codex_spec(), Some(&proxy())).unwrap();
+        let job = build_job(&codex_config(), &codex_spec(), Some(&proxy()), None).unwrap();
         assert_eq!(
             env(&job, "MATOS_OPENAI_BASE_URL").value.as_deref(),
             Some("http://matos-egress-proxy.matos.svc:4130/openai/v1")
@@ -1040,7 +1062,13 @@ mod tests {
 
     #[test]
     fn an_antigravity_pod_talks_to_the_google_route_of_the_proxy() {
-        let job = build_job(&antigravity_config(), &antigravity_spec(), Some(&proxy())).unwrap();
+        let job = build_job(
+            &antigravity_config(),
+            &antigravity_spec(),
+            Some(&proxy()),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             env(&job, "GOOGLE_GEMINI_BASE_URL").value.as_deref(),
             Some("http://matos-egress-proxy.matos.svc:4130/google")
@@ -1071,7 +1099,7 @@ mod tests {
 
     #[test]
     fn a_vibe_pod_talks_to_the_mistral_route_of_the_proxy_with_the_wire_model() {
-        let job = build_job(&vibe_config(), &vibe_spec(), Some(&proxy())).unwrap();
+        let job = build_job(&vibe_config(), &vibe_spec(), Some(&proxy()), None).unwrap();
         assert_eq!(
             env(&job, "MATOS_MISTRAL_BASE_URL").value.as_deref(),
             Some("http://matos-egress-proxy.matos.svc:4130/mistral")
@@ -1107,23 +1135,28 @@ mod tests {
 
     #[test]
     fn the_image_follows_the_harness() {
-        let codex = build_job(&codex_config(), &codex_spec(), Some(&proxy())).unwrap();
+        let codex = build_job(&codex_config(), &codex_spec(), Some(&proxy()), None).unwrap();
         assert_eq!(
             pod(&codex).containers[0].image.as_deref(),
             Some("matos-executor-codex:1")
         );
-        let antigravity =
-            build_job(&antigravity_config(), &antigravity_spec(), Some(&proxy())).unwrap();
+        let antigravity = build_job(
+            &antigravity_config(),
+            &antigravity_spec(),
+            Some(&proxy()),
+            None,
+        )
+        .unwrap();
         assert_eq!(
             pod(&antigravity).containers[0].image.as_deref(),
             Some("matos-executor-antigravity:1")
         );
-        let vibe = build_job(&vibe_config(), &vibe_spec(), Some(&proxy())).unwrap();
+        let vibe = build_job(&vibe_config(), &vibe_spec(), Some(&proxy()), None).unwrap();
         assert_eq!(
             pod(&vibe).containers[0].image.as_deref(),
             Some("matos-executor-mistral-vibe:1")
         );
-        let claude = build_job(&codex_config(), &spec(), Some(&proxy())).unwrap();
+        let claude = build_job(&codex_config(), &spec(), Some(&proxy()), None).unwrap();
         assert_eq!(
             pod(&claude).containers[0].image.as_deref(),
             Some("matos-executor:1")
@@ -1136,21 +1169,21 @@ mod tests {
 
     #[test]
     fn a_codex_execution_without_a_codex_image_fails_before_any_job() {
-        let error = build_job(&config(), &codex_spec(), Some(&proxy())).unwrap_err();
+        let error = build_job(&config(), &codex_spec(), Some(&proxy()), None).unwrap_err();
         assert!(matches!(error, RunnerError::NoHarnessImage("codex")));
         assert!(error.to_string().contains("codex"));
     }
 
     #[test]
     fn an_antigravity_execution_without_an_antigravity_image_fails_before_any_job() {
-        let error = build_job(&config(), &antigravity_spec(), Some(&proxy())).unwrap_err();
+        let error = build_job(&config(), &antigravity_spec(), Some(&proxy()), None).unwrap_err();
         assert!(matches!(error, RunnerError::NoHarnessImage("antigravity")));
         assert!(error.to_string().contains("antigravity"));
     }
 
     #[test]
     fn a_vibe_execution_without_a_vibe_image_fails_before_any_job() {
-        let error = build_job(&config(), &vibe_spec(), Some(&proxy())).unwrap_err();
+        let error = build_job(&config(), &vibe_spec(), Some(&proxy()), None).unwrap_err();
         assert!(matches!(error, RunnerError::NoHarnessImage("mistral-vibe")));
         assert!(error.to_string().contains("mistral-vibe"));
     }
@@ -1186,7 +1219,7 @@ mod tests {
 
     #[test]
     fn without_context_the_job_has_no_context_volume_mount_or_variable() {
-        let job = build_job(&config(), &spec(), Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
         assert!(
             pod(&job)
                 .volumes
@@ -1211,7 +1244,7 @@ mod tests {
     #[test]
     fn the_triage_path_is_always_set() {
         for spec in [spec(), with_context()] {
-            let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+            let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
             assert_eq!(
                 env(&job, "TRIAGE_PATH").value.as_deref(),
                 Some("/workspace/.matos/triage.json")
@@ -1222,7 +1255,7 @@ mod tests {
     #[test]
     fn the_context_is_a_read_only_secret_volume_outside_the_workspace() {
         let spec = with_context();
-        let job = build_job(&config(), &spec, Some(&proxy())).unwrap();
+        let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
         let volume = pod(&job)
             .volumes
             .as_ref()
@@ -1276,6 +1309,81 @@ mod tests {
         assert_eq!(
             context_secret_name(spec.run_id),
             "run-0a1b2c3d-0000-7000-8000-000000000000-context"
+        );
+    }
+
+    fn cache_claim() -> crate::cache::CacheClaim {
+        crate::cache::CacheClaim::of(&spec().repository)
+    }
+
+    fn env_of<'a>(job: &'a Job, name: &str) -> Option<&'a str> {
+        pod(job).containers[0]
+            .env
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|variable| variable.name == name)
+            .and_then(|variable| variable.value.as_deref())
+    }
+
+    #[test]
+    fn a_mounted_cache_adds_its_volume_mount_and_variables() {
+        let claim = cache_claim();
+        let mount = CacheMount {
+            claim: &claim,
+            slots: std::num::NonZeroU16::new(3).unwrap(),
+        };
+        let job = build_job(&config(), &spec(), Some(&proxy()), Some(mount)).unwrap();
+        let pod = pod(&job);
+        let volume = pod
+            .volumes
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|volume| volume.name == "cache")
+            .unwrap();
+        let source = volume.persistent_volume_claim.as_ref().unwrap();
+        assert_eq!(source.claim_name, claim.name());
+        assert_ne!(source.read_only, Some(true));
+        let mounted = pod.containers[0]
+            .volume_mounts
+            .as_ref()
+            .unwrap()
+            .iter()
+            .find(|mount| mount.name == "cache")
+            .unwrap();
+        assert_eq!(mounted.mount_path, "/cache");
+        assert_ne!(mounted.read_only, Some(true));
+        assert_eq!(env_of(&job, "MATOS_CACHE_DIR"), Some("/cache"));
+        assert_eq!(env_of(&job, "MATOS_CACHE_SLOTS"), Some("3"));
+    }
+
+    #[test]
+    fn without_a_cache_the_job_has_no_trace_of_it() {
+        let job = build_job(&config(), &spec(), Some(&proxy()), None).unwrap();
+        let pod = pod(&job);
+        assert!(
+            pod.volumes
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|volume| volume.name != "cache" && volume.persistent_volume_claim.is_none())
+        );
+        assert!(
+            pod.containers[0]
+                .volume_mounts
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|mount| mount.name != "cache")
+        );
+        assert!(
+            pod.containers[0]
+                .env
+                .as_ref()
+                .unwrap()
+                .iter()
+                .all(|variable| !variable.name.starts_with("MATOS_CACHE_"))
         );
     }
 }

@@ -57,6 +57,7 @@ COPY --chmod=0644 compress.sh /usr/local/bin/compress.sh
 COPY --chmod=0644 memory.sh /usr/local/bin/memory.sh
 COPY --from=rtk /usr/local/bin/rtk /usr/local/bin/rtk
 COPY --chmod=0644 toolchain.sh /usr/local/bin/toolchain.sh
+COPY --chmod=0644 cache.sh /usr/local/bin/cache.sh
 
 ENV HOME=/home/executor
 WORKDIR /workspace
@@ -118,6 +119,7 @@ COPY --chmod=0644 harness.sh /usr/local/bin/harness.sh
 COPY --chmod=0644 compress.sh /usr/local/bin/compress.sh
 COPY --from=rtk /usr/local/bin/rtk /usr/local/bin/rtk
 COPY --chmod=0644 toolchain.sh /usr/local/bin/toolchain.sh
+COPY --chmod=0644 cache.sh /usr/local/bin/cache.sh
 ENV HOME=/home/executor
 WORKDIR /workspace
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]

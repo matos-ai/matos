@@ -934,6 +934,30 @@
             }
           },
           "additionalProperties": false
+        },
+        "cache": {
+          "type": "object",
+          "properties": {
+            "storageClass": {
+              "type": "string"
+            },
+            "size": {
+              "type": [
+                "string",
+                "number"
+              ]
+            },
+            "slots": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 64
+            },
+            "bindTimeoutSeconds": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          "additionalProperties": false
         }
       },
       "additionalProperties": false

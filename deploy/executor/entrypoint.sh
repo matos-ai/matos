@@ -10,6 +10,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/toolchain.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/harness.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/compress.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/memory.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/cache.sh"
 
 : "${GIT_REMOTE:?}" "${BASE_BRANCH:?}" "${BRANCH:?}" "${MODEL:?}" "${MAX_TURNS:?}" "${PROMPT:?}"
 : "${MATOS_TASK_TOKEN:?}"
@@ -70,6 +71,7 @@ issue_context_install
 
 export CARGO_HOME="${CARGO_HOME:-$HOME/.cargo}"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$COMPANION_WORKSPACE/.matos/target}"
+cache_setup
 companions_clone
 write_registry_config
 toolchain_setup

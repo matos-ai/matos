@@ -342,6 +342,19 @@ executor:
   volumes:
     workspace: 4Gi
     tmp: 1Gi
+  # -- Build cache of each repository: one ReadWriteMany PVC per repository in the tasks namespace,
+  # created by the worker on the first run and never deleted by Matos. It keeps the Rust target/
+  # and the cargo registry between runs. Purge: kubectl -n <namespace> delete pvc -l matos.dev/cache=build
+  cache:
+    # -- StorageClass of the cache PVCs (EXECUTOR_CACHE_STORAGE_CLASS). It must provide ReadWriteMany
+    # with Immediate binding, e.g. longhorn. Empty disables the cache.
+    storageClass: ""
+    # -- Size of each repository's PVC (EXECUTOR_CACHE_SIZE).
+    size: 30Gi
+    # -- Runs of one repository that use the cache at once (EXECUTOR_CACHE_SLOTS). Other runs build without it.
+    slots: 2
+    # -- Seconds the worker waits for a new PVC to bind (EXECUTOR_CACHE_BIND_TIMEOUT_SECS). Past it the run starts without cache.
+    bindTimeoutSeconds: 60
 
 egressProxy:
   # -- Deployed with executor.enabled. The only network exit of the task pods.

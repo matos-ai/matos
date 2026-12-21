@@ -45,6 +45,12 @@ data:
   EXECUTOR_STORAGE_LIMIT: {{ .Values.executor.limits.ephemeralStorage | quote }}
   EXECUTOR_WORKSPACE_SIZE: {{ .Values.executor.volumes.workspace | quote }}
   EXECUTOR_TMP_SIZE: {{ .Values.executor.volumes.tmp | quote }}
+  {{- with .Values.executor.cache.storageClass }}
+  EXECUTOR_CACHE_STORAGE_CLASS: {{ . | quote }}
+  EXECUTOR_CACHE_SIZE: {{ $.Values.executor.cache.size | quote }}
+  EXECUTOR_CACHE_SLOTS: {{ $.Values.executor.cache.slots | quote }}
+  EXECUTOR_CACHE_BIND_TIMEOUT_SECS: {{ $.Values.executor.cache.bindTimeoutSeconds | quote }}
+  {{- end }}
   {{- end }}
   {{- include "matos.githubBases" . | nindent 2 }}
   INTEGRATIONS_ALLOW_INSECURE_HTTP: {{ .Values.config.integrations.allowInsecureHttp | quote }}

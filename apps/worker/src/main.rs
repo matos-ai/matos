@@ -10,7 +10,7 @@ mod orchestrator;
 mod receipts;
 mod scheduler;
 
-use std::{sync::Arc, time::Duration};
+use std::{num::NonZeroU16, sync::Arc, time::Duration};
 
 use anyhow::Context;
 use clap::Parser;
@@ -41,7 +41,7 @@ use matos_core::{
 };
 use matos_github::{GithubApps, GithubBases};
 use matos_integrations::{HttpConnector, McpHttp, NetworkPolicy};
-use matos_runner_kube::{KubeRunnerConfig, KubeTaskRunner};
+use matos_runner_kube::{CacheConfig, KubeRunnerConfig, KubeTaskRunner};
 use matos_runtime_rig::{
     EmbeddingArgs, LlmArgs, RigAgentRuntime, RigEmbedder, RigIntegrator, executor_prices,
     price_book,
@@ -463,6 +463,19 @@ async fn executor_from(args: &Args, usecase: MatosUseCase) -> Executor<KubeTaskR
     }
 }
 
+fn cache_config(args: &matos_args::ExecutorArgs) -> Option<CacheConfig> {
+    let storage_class = args
+        .cache_storage_class
+        .as_deref()
+        .filter(|c| !c.is_empty())?;
+    Some(CacheConfig {
+        storage_class: storage_class.to_owned(),
+        size: args.cache_size.clone(),
+        slots: NonZeroU16::new(args.cache_slots)?,
+        bind_timeout: Duration::from_secs(args.cache_bind_timeout_secs),
+    })
+}
+
 async fn build_executor(
     args: &Args,
     usecase: MatosUseCase,
@@ -484,7 +497,8 @@ async fn build_executor(
             &args.executor.storage_limit,
             &args.executor.workspace_size,
             &args.executor.tmp_size,
-        );
+        )
+        .with_cache(cache_config(&args.executor));
     config.namespace = namespace.to_owned();
     let runner = KubeTaskRunner::try_default(config)
         .await
