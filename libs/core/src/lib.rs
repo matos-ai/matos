@@ -6,9 +6,10 @@ pub mod infrastructure;
 
 pub use application::{
     AgentDelegation, AgentTaskConfig, AgentTaskPipeline, AgentTaskSource, DelegateSubtask,
-    ExecuteConfig, ExecutePipeline, ExecutionContext, Executor, IdentitySweep, InterventionConfig,
-    InterventionPipeline, LOCAL_ISSUER, MatosUseCase, MeetingPipeline, PipelineConfig, RouteCard,
-    RoutedCard, RunCancellation, RunCardLinks, RunContext, RunDelegation, RunTimeline,
-    StartedAgentRun, StartedExecution, StartedIntervention, SubmittedTranscript,
+    ExecuteConfig, ExecutePipeline, ExecutionContext, Executor, FixCiRefusal, IdentitySweep,
+    InterventionConfig, InterventionPipeline, LOCAL_ISSUER, MatosUseCase, MeetingPipeline,
+    PipelineConfig, RouteCard, RoutedCard, RunCancellation, RunCardLinks, RunContext,
+    RunDelegation, RunTimeline, StartedAgentRun, StartedExecution, StartedFix, StartedIntervention,
+    SubmittedTranscript, WebhookOutcome,
 };
 pub use domain::organization::{Organization, OrganizationSlug};
