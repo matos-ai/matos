@@ -176,6 +176,99 @@ export function draftOf(
 	return draft
 }
 
+type CatalogModel = Schemas.ModelResponse
+
+const LIGHT_ROLES = [
+	'judge',
+	'router',
+] as const satisfies ReadonlyArray<RoleKey>
+const STANDARD_ROLES = [
+	'extractor',
+	'writer',
+] as const satisfies ReadonlyArray<RoleKey>
+
+function costOf(model: CatalogModel): number | null {
+	const input = model.price?.input_per_mtok_micros
+	const output = model.price?.output_per_mtok_micros
+	return input == null || output == null ? null : input + output
+}
+
+function byCost(models: ReadonlyArray<CatalogModel>): CatalogModel[] {
+	return models
+		.filter((model) => costOf(model) !== null)
+		.sort((a, b) => (costOf(a) ?? 0) - (costOf(b) ?? 0))
+}
+
+function refOf(model: CatalogModel | undefined): string | undefined {
+	return model && encodeRef({ provider: model.provider, model: model.id })
+}
+
+/**
+ * Un modèle par rôle, choisi sur les prix du catalogue du fournisseur cloud le mieux fourni :
+ * le moins cher pour les vérifications courtes, le prix médian pour la lecture et l'écriture,
+ * jamais le plus cher par défaut.
+ */
+export function suggestedDraft(
+	models: ReadonlyArray<CatalogModel>,
+): Partial<RoleDraft> {
+	const chatByProvider = new Map<ProviderKind, CatalogModel[]>()
+	for (const model of byCost(models)) {
+		if (!model.capabilities.chat || model.provider === 'openai_compatible')
+			continue
+		chatByProvider.set(model.provider, [
+			...(chatByProvider.get(model.provider) ?? []),
+			model,
+		])
+	}
+	const [provider, chat] = [...chatByProvider].reduce<
+		[ProviderKind | null, CatalogModel[]]
+	>(
+		(best, entry) => (entry[1].length > best[1].length ? entry : best),
+		[null, []],
+	)
+	const draft: Partial<Record<RoleKey, string>> = {}
+	if (chat.length) {
+		const cheapest = refOf(chat[0])
+		const median = refOf(chat[Math.floor((chat.length - 1) / 2)])
+		for (const role of LIGHT_ROLES) draft[role] = cheapest
+		for (const role of STANDARD_ROLES) draft[role] = median
+	}
+	const preferred = (capable: (model: CatalogModel) => boolean) => {
+		const candidates = models.filter(capable)
+		const priced = byCost(candidates)
+		const own = (list: CatalogModel[]) =>
+			list.find((model) => model.provider === provider)
+		return refOf(own(priced) ?? priced[0] ?? own(candidates) ?? candidates[0])
+	}
+	draft.embeddings = preferred(
+		(model) =>
+			model.capabilities.embeddings && model.provider !== 'openai_compatible',
+	)
+	draft.transcriber = preferred(
+		(model) =>
+			model.capabilities.transcription && model.provider !== 'anthropic',
+	)
+	draft.reader = preferred(
+		(model) => model.capabilities.ocr && model.provider === 'mistral',
+	)
+	return Object.fromEntries(
+		Object.entries(draft).filter(([, value]) => value),
+	) as Partial<RoleDraft>
+}
+
+/** Les suggestions, pour les seuls rôles encore sans modèle. */
+export function prefillOf(
+	saved: RoleDraft,
+	suggested: Partial<RoleDraft>,
+): Partial<RoleDraft> {
+	const prefill: Partial<Record<RoleKey, string>> = {}
+	for (const { key } of ROLE_SPECS) {
+		const value = suggested[key]
+		if (!saved[key] && value) prefill[key] = value
+	}
+	return prefill
+}
+
 /** Rôles obligatoires encore sans modèle. */
 export function missingRoles(draft: RoleDraft): RoleSpec[] {
 	return ROLE_SPECS.filter(
