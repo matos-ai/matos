@@ -980,6 +980,7 @@ export namespace Schemas {
   export type ProviderListResponse = { providers: Array<ProviderGroupResponse> };
   export type PutGithubPersonalTokenRequest = { token: string };
   export type ReadDocumentRequest = { file: string };
+  export type ReplaceTeamAgentMemoryRequest = { content: string };
   export type RepositoryResponse = {
     full_name: string;
     html_url: string;
@@ -1126,6 +1127,11 @@ export namespace Schemas {
     updated_at: string;
   };
   export type TeamAgentListResponse = { items: Array<TeamAgentResponse> };
+  export type TeamAgentMemoryResponse = {
+    content: string;
+    updated_at?: (string | null) | undefined;
+    updated_by?: (string | null) | undefined;
+  };
   export type TeamAgentRevisionResponse = { author: string; changed: string; created_at: string; revision: number };
   export type TeamAgentRevisionListResponse = { items: Array<TeamAgentRevisionResponse> };
   export type TeamAgentTemplateResponse = {
@@ -3449,6 +3455,36 @@ export namespace Endpoints {
       404: Schemas.ApiErrorResponse;
     };
   };
+  export type get_GetTeamAgentMemory = {
+    method: "GET";
+    path: "/api/v1/team/agents/{agent_id}/memory";
+    requestFormat: "json";
+    parameters: {
+      path: { agent_id: string };
+    };
+    responses: {
+      200: Schemas.TeamAgentMemoryResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+    };
+  };
+  export type put_ReplaceTeamAgentMemory = {
+    method: "PUT";
+    path: "/api/v1/team/agents/{agent_id}/memory";
+    requestFormat: "json";
+    parameters: {
+      path: { agent_id: string };
+      body: Schemas.ReplaceTeamAgentMemoryRequest;
+    };
+    responses: {
+      200: Schemas.TeamAgentMemoryResponse;
+      401: Schemas.ApiErrorResponse;
+      403: Schemas.ApiErrorResponse;
+      404: Schemas.ApiErrorResponse;
+      422: Schemas.ApiErrorResponse;
+    };
+  };
   export type get_ListTeamAgentRevisions = {
     method: "GET";
     path: "/api/v1/team/agents/{agent_id}/revisions";
@@ -3654,6 +3690,7 @@ export type EndpointByMethod = {
     "/api/v1/team/agents": Endpoints.get_ListTeamAgents;
     "/api/v1/team/agents/{agent_id}": Endpoints.get_GetTeamAgent;
     "/api/v1/team/agents/{agent_id}/identity": Endpoints.get_GetTeamAgentIdentity;
+    "/api/v1/team/agents/{agent_id}/memory": Endpoints.get_GetTeamAgentMemory;
     "/api/v1/team/agents/{agent_id}/revisions": Endpoints.get_ListTeamAgentRevisions;
     "/api/v1/version": Endpoints.get_GetVersion;
     "/health/live": Endpoints.get_GetLiveness;
@@ -3743,6 +3780,7 @@ export type EndpointByMethod = {
     "/api/v1/me/notifications": Endpoints.put_SetMyNotificationSettings;
     "/api/v1/organization/default-agent": Endpoints.put_SetDefaultAgent;
     "/api/v1/providers/{kind}/routing": Endpoints.put_PutProviderRouting;
+    "/api/v1/team/agents/{agent_id}/memory": Endpoints.put_ReplaceTeamAgentMemory;
   };
   patch: {
     "/api/v1/cards/{card_id}": Endpoints.patch_PatchCard;
