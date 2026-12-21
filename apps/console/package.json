@@ -48,7 +48,7 @@
 		"axe-core": "4.14.1",
 		"jsdom": "28.1.0",
 		"typed-openapi": "2.2.4",
-		"typescript": "5.9.3",
+		"typescript": "7.1.2",
 		"vite": "8.4.4",
 		"vitest": "3.2.4"
 	},
