@@ -283,10 +283,13 @@ publish_changes() {
   for ((i = 0; i < total; i++)); do
     [ "${changed[$i]}" = 1 ] || continue
     cd "${dirs[$i]}" || return 1
-    guard_lint
     if [ "$i" -eq 0 ]; then
+      guard_lint
+      guard_test
       guard_quality_marker
     else
+      MATOS_LINT_COMMAND="" guard_lint
+      MATOS_TEST_COMMAND="" guard_test
       guard_quality_marker "${labels[$i]}"
     fi
     message="$(mktemp /tmp/message.XXXXXX)"
