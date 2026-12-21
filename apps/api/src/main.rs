@@ -8,7 +8,7 @@ use matos_analytics::{AnalyticsArgs, DataFusionAnalytics, Dataset};
 use matos_args::{
     AttachmentArgs, AuthArgs, AuthProvider, AuthzArgs, DatabaseArgs, DelegationArgs, EventBus,
     EventBusArgs, GithubArgs, IntegrationsArgs, LogArgs, ObservabilityArgs, Policies, SecretsArgs,
-    ServerArgs,
+    ServerArgs, SlackArgs,
 };
 use matos_auth::{AcceptedClients, ExchangeArgs, FerrisKeyTokenExchange, FerrisKeyVerifier};
 use matos_bus_iggy::IggyArgs;
@@ -18,6 +18,7 @@ use matos_core::{
     infrastructure::{
         attachment::{AttachmentStorage, S3AttachmentStore, S3Config},
         crypto::SecretCipher,
+        notification::SlackInteractivity,
         postgres,
     },
 };
@@ -64,6 +65,8 @@ struct Args {
     /// Unset, they follow the request's X-Forwarded-* or Host headers.
     #[arg(id = "public_api_url", long = "public-api-url", env = "PUBLIC_API_URL")]
     public_api_url: Option<String>,
+    #[command(flatten)]
+    slack: SlackArgs,
     #[command(flatten)]
     event_bus: EventBusArgs,
     #[command(flatten)]
@@ -153,6 +156,7 @@ async fn main() -> anyhow::Result<()> {
         args.secrets.key.as_deref(),
         usecase.clone(),
     )?;
+    let slack = slack_interactivity(&args.slack)?;
     let connector = integrations_connector(&args.integrations)?;
     let mcp_http = McpHttp::new(network_policy(&args.integrations))
         .context("building the MCP connectors client")?;
@@ -228,6 +232,7 @@ async fn main() -> anyhow::Result<()> {
         analytics,
         catalog::build()?,
         router::Adapters {
+            slack,
             intake: router::IntakeAdapters {
                 transcribers: catalog::build_transcribers()?,
                 document_readers: catalog::build_document_readers()?,
@@ -319,6 +324,19 @@ fn github_webhook_secret(args: &GithubArgs) -> Option<SecretToken> {
         );
     }
     args.webhook_secret.as_deref().map(SecretToken::new)
+}
+
+fn slack_interactivity(args: &SlackArgs) -> anyhow::Result<Option<SlackInteractivity>> {
+    match args.slack().map_err(anyhow::Error::msg)? {
+        Some(slack) => Ok(Some(
+            SlackInteractivity::new(SecretToken::new(slack.signing_secret))
+                .context("building the Slack interactivity")?,
+        )),
+        None => {
+            tracing::info!("NOTIFY_SLACK_* is unset: the Slack interactions endpoint answers 404");
+            Ok(None)
+        }
+    }
 }
 
 fn integrations_connector(args: &IntegrationsArgs) -> anyhow::Result<HttpConnector> {

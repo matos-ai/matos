@@ -29,6 +29,9 @@ pub mod domain {
     pub struct McpConnector;
     pub struct Member;
     pub struct ModelAssignment;
+    pub struct NotificationDelivery;
+    pub struct NotificationFeed;
+    pub struct NotificationSettings;
     pub struct Organization;
     pub struct Project;
     pub struct PullRequestRelaunch;

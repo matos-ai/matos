@@ -75,6 +75,7 @@ use matos_handlers_identity::{
     default_agent::{DefaultAgentResponse, SetDefaultAgentRequest},
     list_members::{MemberListResponse, MemberResponse},
     me::{MeOrganization, MeResponse},
+    notifications::{NotificationSettingsResponse, UpdateNotificationSettingsRequest},
     tokens::{CreateTokenRequest, CreatedTokenResponse, TokenListResponse, TokenResponse},
 };
 use matos_handlers_inbox as inbox;
@@ -197,6 +198,8 @@ use utoipa::{
         identity::tokens::create_handler,
         identity::tokens::list_handler,
         identity::tokens::revoke_handler,
+        identity::notifications::get_handler,
+        identity::notifications::put_handler,
         runs::submit_transcript::handler,
         runs::list_runs::handler,
         runs::list_active_runs::handler,
@@ -254,6 +257,7 @@ use utoipa::{
         approvals::envelopes::list_handler,
         approvals::envelopes::create_handler,
         approvals::envelopes::revoke_handler,
+        approvals::slack_interactions::handler,
         audit::events::handler,
         audit::summary::handler,
         audit::budgets::get_handler,
@@ -369,6 +373,8 @@ use utoipa::{
         CreatedTokenResponse,
         TokenListResponse,
         TokenResponse,
+        NotificationSettingsResponse,
+        UpdateNotificationSettingsRequest,
         SetAttachmentLimitRequest,
         AttachmentResponse,
         UploadAttachmentRequest,
@@ -906,6 +912,38 @@ mod tests {
         assert!(schemas["ApprovalResponse"]["properties"]["on_approve"].is_object());
         assert!(schemas["ApprovalResponse"]["properties"]["expires_at"].is_object());
         assert!(schemas["DecideApprovalResponse"].is_object());
+    }
+
+    #[test]
+    fn the_notification_settings_and_the_slack_hook_are_documented() {
+        let spec = serde_json::to_value(ApiDoc::openapi()).unwrap();
+        let paths = &spec["paths"];
+        assert!(paths["/api/v1/me/notifications"]["get"].is_object());
+        assert!(paths["/api/v1/me/notifications"]["put"].is_object());
+        let hook = &paths["/api/v1/slack/interactions"]["post"];
+        assert_eq!(hook["operationId"], "receiveSlackInteraction");
+        assert!(hook["security"].is_null());
+        assert!(hook["requestBody"]["content"]["application/x-www-form-urlencoded"].is_object());
+        assert!(hook["responses"]["401"].is_object());
+        let schemas = &spec["components"]["schemas"];
+        let settings = &schemas["NotificationSettingsResponse"]["properties"];
+        for field in [
+            "email",
+            "email_enabled",
+            "slack_user_id",
+            "slack_enabled",
+            "notify_approvals",
+            "notify_questions",
+            "notify_failed_runs",
+            "include_content",
+            "updated_at",
+        ] {
+            assert!(settings[field].is_object(), "{field}");
+        }
+        assert!(
+            schemas["UpdateNotificationSettingsRequest"]["properties"]["include_content"]
+                .is_object()
+        );
     }
 
     #[test]

@@ -137,7 +137,7 @@ Le jeu d'évaluation de l'extraction s'exécute contre le vrai modèle : `cargo 
 
 ## Déployer
 
-Une image par service (`Dockerfile` à cibles multiples : `api`, `worker`, `mcp-kanban`, `exporter`, `egress-proxy`, `migrations`, `console`) et une image par exécutant (`deploy/executor/Dockerfile` : `executor` pour Claude Code, `executor-codex`, `executor-antigravity`, `executor-mistral-vibe`) et un chart Helm dans [`deploy/helm/matos`](deploy/helm/matos). Postgres, Iggy, FerrisKey et l'endpoint LLM sont des dépendances externes.
+Une image par service (`Dockerfile` à cibles multiples : `api`, `worker`, `mcp-kanban`, `exporter`, `egress-proxy`, `migrations`, `console`) et une image par exécutant (`deploy/executor/Dockerfile` : `executor` pour Claude Code, `executor-codex`, `executor-antigravity`, `executor-mistral-vibe`) et un chart Helm dans [`deploy/helm/matos`](deploy/helm/matos). Postgres, Iggy, FerrisKey et l'endpoint LLM sont des dépendances externes. Les notifications Slack et e-mail (Slack App, SMTP, confidentialité par défaut) se règlent comme décrit dans [le README du chart](deploy/helm/matos/README.md#notifications-slack-e-mail).
 
 ## Documentation
 

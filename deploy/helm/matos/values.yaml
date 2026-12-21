@@ -30,6 +30,9 @@ secrets:
     - PROVISIONER_CLIENT_ID
     - PROVISIONER_CLIENT_SECRET
     - GITHUB_WEBHOOK_SECRET
+    - NOTIFY_SMTP_URL
+    - NOTIFY_SLACK_BOT_TOKEN
+    - NOTIFY_SLACK_SIGNING_SECRET
 
 config:
   # -- Value of LOG_FILTER (tracing EnvFilter).
@@ -166,6 +169,8 @@ api:
     - IGGY_USERNAME
     - IGGY_PASSWORD
     - GITHUB_WEBHOOK_SECRET
+    - NOTIFY_SLACK_BOT_TOKEN
+    - NOTIFY_SLACK_SIGNING_SECRET
   # -- Extra environment variables (list of EnvVar).
   extraEnv: []
   podAnnotations: {}
@@ -233,8 +238,14 @@ worker:
     tag: ""
   # -- Value of MCP_URL. Empty uses the in-cluster mcp-kanban Service.
   mcpUrl: ""
-  # -- Value of CONSOLE_URL, linked from the pull requests of executions. Empty omits the link.
+  # -- Value of CONSOLE_URL, linked from the pull requests of executions and from the notifications. Empty omits the
+  # link and disables the notifications.
   consoleUrl: ""
+  notifications:
+    # -- Value of NOTIFY_EMAIL_FROM, the sender of the notification emails, e.g. `Matos <matos@example.com>`. Email
+    # is sent only with it and the NOTIFY_SMTP_URL key of the Secret; Slack only with the NOTIFY_SLACK_BOT_TOKEN and
+    # NOTIFY_SLACK_SIGNING_SECRET keys.
+    emailFrom: ""
   llm:
     # -- OpenAI-compatible endpoint (LLM_BASE_URL).
     baseUrl: http://ollama:11434/v1
@@ -281,6 +292,9 @@ worker:
     - IGGY_USERNAME
     - IGGY_PASSWORD
     - LLM_API_KEY
+    - NOTIFY_SMTP_URL
+    - NOTIFY_SLACK_BOT_TOKEN
+    - NOTIFY_SLACK_SIGNING_SECRET
   extraEnv: []
   podAnnotations: {}
   # -- Must exceed the time a run takes to stop. Interrupted runs resume at the first unfinished step.
@@ -538,6 +552,10 @@ networkPolicy:
     s3:
       to: []
       ports: [443]
+    # -- The SMTP relay of the notification emails, reached by the worker when worker.notifications.emailFrom is set.
+    smtp:
+      to: []
+      ports: [465, 587]
     # -- The clients' Odoo and n8n instances, reached by the api (connection test, restore) and the worker (interventions).
     # Add 8069 or 5678 for an instance served on its default port.
     integrations:

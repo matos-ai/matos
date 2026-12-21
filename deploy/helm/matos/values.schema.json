@@ -772,6 +772,15 @@
         "consoleUrl": {
           "type": "string"
         },
+        "notifications": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "emailFrom": {
+              "type": "string"
+            }
+          }
+        },
         "llm": {
           "type": "object",
           "properties": {
@@ -1713,6 +1722,23 @@
               }
             },
             "s3": {
+              "type": "object",
+              "properties": {
+                "to": {
+                  "type": "array",
+                  "items": {
+                    "type": "object"
+                  }
+                },
+                "ports": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              }
+            },
+            "smtp": {
               "type": "object",
               "properties": {
                 "to": {

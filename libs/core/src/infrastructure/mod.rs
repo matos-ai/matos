@@ -21,6 +21,7 @@ pub mod inbox;
 pub mod integration;
 pub mod mcp;
 pub mod member;
+pub mod notification;
 pub mod organization;
 pub mod postgres;
 pub mod project;

@@ -3,6 +3,7 @@ pub mod currency;
 pub mod default_agent;
 pub mod list_members;
 pub mod me;
+pub mod notifications;
 pub mod tokens;
 
 use axum::Router;
@@ -24,4 +25,6 @@ pub fn router() -> Router<AppState> {
         .typed_post(tokens::create_handler)
         .typed_get(tokens::list_handler)
         .typed_delete(tokens::revoke_handler)
+        .typed_get(notifications::get_handler)
+        .typed_put(notifications::put_handler)
 }

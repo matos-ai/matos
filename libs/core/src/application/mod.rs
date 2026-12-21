@@ -27,6 +27,7 @@ mod integration_revert;
 mod intervene_pipeline;
 mod intervention;
 mod mcp;
+mod notification;
 mod organization;
 mod pipeline;
 mod provider;

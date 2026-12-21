@@ -27,6 +27,9 @@ data:
   {{- with .Values.worker.consoleUrl }}
   CONSOLE_URL: {{ . | quote }}
   {{- end }}
+  {{- with .Values.worker.notifications.emailFrom }}
+  NOTIFY_EMAIL_FROM: {{ . | quote }}
+  {{- end }}
   {{- if .Values.executor.enabled }}
   EXECUTOR_NAMESPACE: {{ .Values.executor.namespace | quote }}
   EXECUTOR_IMAGE: {{ include "matos.image" (dict "root" . "component" "executor" "values" .Values.executor) | quote }}
