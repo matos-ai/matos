@@ -22,6 +22,7 @@ Le chart ne crée aucune valeur secrète. Créer le Secret `secrets.existingSecr
 | `PROVISIONER_CLIENT_ID`, `PROVISIONER_CLIENT_SECRET` (optionnelles ; sans elles, les agents gardent une identité en attente) | worker |
 | `IGGY_USERNAME`, `IGGY_PASSWORD` | api, worker, exporter |
 | `LLM_API_KEY` (optionnelle) | api, worker |
+| `GITHUB_WEBHOOK_SECRET` (optionnelle ; le secret du webhook de l'App GitHub, sans lui `POST /api/v1/github/webhook` répond 404) | api |
 
 Les identifiants S3 vivent dans un second Secret, `s3.existingSecret` (par défaut `matos-s3`), avec les clés `access-key` et `secret-key` : lues par api et worker (`S3_ACCESS_KEY`, `S3_SECRET_KEY`) et, avec RustFS fourni par le chart, identifiants root de RustFS (3 caractères au moins pour la clé, 8 pour le secret).
 
