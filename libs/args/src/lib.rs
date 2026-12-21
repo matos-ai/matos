@@ -675,6 +675,42 @@ pub struct ExecutorArgs {
         default_value = "1Gi"
     )]
     pub tmp_size: String,
+
+    /// Storage class of the per-repository build cache. Unset or empty, no cache.
+    #[arg(
+        id = "executor_cache_storage_class",
+        long = "executor-cache-storage-class",
+        env = "EXECUTOR_CACHE_STORAGE_CLASS"
+    )]
+    pub cache_storage_class: Option<String>,
+
+    /// Size of each per-repository build cache volume.
+    #[arg(
+        id = "executor_cache_size",
+        long = "executor-cache-size",
+        env = "EXECUTOR_CACHE_SIZE",
+        default_value = "30Gi"
+    )]
+    pub cache_size: String,
+
+    /// Locked slots in a build cache: the runs of one repository that can use it at once.
+    #[arg(
+        id = "executor_cache_slots",
+        long = "executor-cache-slots",
+        env = "EXECUTOR_CACHE_SLOTS",
+        default_value_t = 2,
+        value_parser = clap::value_parser!(u16).range(1..)
+    )]
+    pub cache_slots: u16,
+
+    /// Seconds to wait for a build cache volume to bind before running without it.
+    #[arg(
+        id = "executor_cache_bind_timeout_secs",
+        long = "executor-cache-bind-timeout-secs",
+        env = "EXECUTOR_CACHE_BIND_TIMEOUT_SECS",
+        default_value_t = 60
+    )]
+    pub cache_bind_timeout_secs: u64,
 }
 
 #[derive(Debug, Clone, Args)]
@@ -1034,6 +1070,35 @@ mod tests {
         assert_eq!(defaults.storage_limit, "6Gi");
         assert_eq!(defaults.workspace_size, "4Gi");
         assert_eq!(defaults.tmp_size, "1Gi");
+    }
+
+    #[test]
+    fn the_build_cache_is_off_by_default_with_its_defaults_ready() {
+        let defaults = ExecutorCli::parse_from(["bin"]).executor;
+        assert_eq!(defaults.cache_storage_class, None);
+        assert_eq!(defaults.cache_size, "30Gi");
+        assert_eq!(defaults.cache_slots, 2);
+        assert_eq!(defaults.cache_bind_timeout_secs, 60);
+        let cli = ExecutorCli::parse_from([
+            "bin",
+            "--executor-cache-storage-class",
+            "longhorn",
+            "--executor-cache-slots",
+            "4",
+            "--executor-cache-bind-timeout-secs",
+            "5",
+        ]);
+        assert_eq!(
+            cli.executor.cache_storage_class.as_deref(),
+            Some("longhorn")
+        );
+        assert_eq!(cli.executor.cache_slots, 4);
+        assert_eq!(cli.executor.cache_bind_timeout_secs, 5);
+    }
+
+    #[test]
+    fn a_build_cache_needs_at_least_one_slot() {
+        assert!(ExecutorCli::try_parse_from(["bin", "--executor-cache-slots", "0"]).is_err());
     }
 
     #[test]
