@@ -1,6 +1,6 @@
 # Chantier : gouvernance et routage des modèles
 
-Statut : en cours, ouvert le 2026-12-19. Taille L, découpé en cinq PR indépendantes.
+Statut : réalisée, ouvert le 2026-12-19. Taille L, découpé en cinq PR indépendantes, toutes fusionnées.
 
 Ce fichier est l'artefact d'état du chantier : décisions, découpage, état de chaque PR, contrats figés. Chaque PR y ajoute sa section détaillée avant son code.
 
@@ -40,7 +40,7 @@ Une PR par ligne, chacune partant de `main`. Les PR passent l'une après l'autre
 | 1 | `feat/command-receipts` | `Idempotency-Key` sur les requêtes qui modifient | — | mergée (#80) |
 | 2 | `feat/provider-key-failover` | Plusieurs clés par fournisseur, sélection, bascule, clé enregistrée par étape | — | mergée (#81) |
 | 3 | `feat/per-call-budget` | Estimation et réservation avant chaque appel, alerte, pause, dérogation | PR 2 (handlers du proxy) | mergée (#82) |
-| 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | en revue |
+| 4 | `feat/approval-envelopes` | Pré-approbations bornées, expiration, plafond d'autonomie Cedar | — | mergée (#91) |
 | 5 | `feat/executor-checkpoints` | Instantané git après chaque outil d'écriture, diff par étape | — | mergée (#89) |
 
 Défaut connu repris par la PR 3 : un modèle sans prix connu coûte 0 (`libs/runtime-rig/src/integrator/mod.rs:191`), donc il échappe au budget.
@@ -344,10 +344,10 @@ fn executor_keys(&self, provider: ProviderKind, organization_id: OrganizationId,
 Workstreams
   | # | Mission | Dépend de | Fichiers possédés | État |
   |---|---|---|---|---|
-  | 2ab | Domaine, migration, repositories, use cases, `candidates`, routes HTTP | — | `libs/common`, `libs/core/src/{domain,infrastructure,application}/{provider,user_provider}*`, `libs/handlers-providers/**`, migration ; retouches de compilation ailleurs (champs ajoutés aux littéraux) | en cours |
-  | 2c | Classement des erreurs, bascule dans le worker, `run_steps` | 2ab | `libs/runtime-rig/**`, `libs/core/src/application/{pipeline,agent_task_pipeline}.rs`, `libs/core/src/domain/run/**` | à lancer |
-  | 2d | Bascule dans le proxy | 2ab | `apps/egress-proxy/**` | à lancer |
-  | 2e | Console | 2ab (client régénéré) | `apps/console/src/**` hors `api/` | à lancer |
+  | 2ab | Domaine, migration, repositories, use cases, `candidates`, routes HTTP | — | `libs/common`, `libs/core/src/{domain,infrastructure,application}/{provider,user_provider}*`, `libs/handlers-providers/**`, migration ; retouches de compilation ailleurs (champs ajoutés aux littéraux) | mergée (#81) |
+  | 2c | Classement des erreurs, bascule dans le worker, `run_steps` | 2ab | `libs/runtime-rig/**`, `libs/core/src/application/{pipeline,agent_task_pipeline}.rs`, `libs/core/src/domain/run/**` | mergée (#165) |
+  | 2d | Bascule dans le proxy | 2ab | `apps/egress-proxy/**` | mergée (#165) |
+  | 2e | Console | 2ab (client régénéré) | `apps/console/src/**` hors `api/` | mergée (#81) |
   2a et 2b sont fusionnés : retirer les use cases par fournisseur casse `handlers-providers` entre les deux. 2c et 2d tournent en parallèle sur un seul dossier `target/` (disque limité). Fichiers gardés par l'orchestrateur après 2ab : `migrations/`, les `mod.rs` de `libs/core`, `Cargo.toml`, `apps/api/src/router.rs`, `apps/api/src/openapi.rs`. Régénérés à l'intégration : `.sqlx/`, `Cargo.lock`, `apps/console/src/api/api.client.ts`.
 
   Contrats d'application figés pour 2c et 2d (livrés par 2ab) :
