@@ -2,6 +2,7 @@ use axum::{Extension, Json, extract::State, http::StatusCode};
 use axum_extra::routing::TypedPath;
 use matos_common::CardId;
 use matos_core::domain::attachment::AttachmentId;
+use matos_github::GithubApps;
 use matos_handlers::{ApiError, AppState, Caller};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
@@ -77,20 +78,9 @@ pub async fn handler(
         .collect();
     let (comment, attachments) = state
         .usecase
-        .comment_card_attached(subject.clone(), card_id, request.body, attachment_ids)
+        .comment_card_attached(subject, card_id, request.body, attachment_ids)
         .await?;
-    state
-        .usecase
-        .withdraw_pending_plans(subject.organization_id, card_id)
-        .await?;
-    let agent_run = if request.interrupt {
-        match cancel_active_runs(&state, &caller, card_id).await {
-            Ok(()) => hand_off(&state, &github, &caller, card_id, Handoff::Replied).await,
-            Err(outcome) => Some(outcome),
-        }
-    } else {
-        hand_off(&state, &github, &caller, card_id, Handoff::Replied).await
-    };
+    let agent_run = after_reply(&state, &github, &caller, card_id, request.interrupt).await?;
     Ok((
         StatusCode::CREATED,
         Json(PostedCommentResponse {
@@ -98,4 +88,28 @@ pub async fn handler(
             agent_run,
         }),
     ))
+}
+
+/// What follows a member's reply on a card: pending plans are withdrawn and
+/// the card's agent starts again, after its active run is stopped when
+/// `interrupt` asks for it.
+pub(crate) async fn after_reply(
+    state: &AppState,
+    github: &GithubApps,
+    caller: &Caller,
+    card_id: CardId,
+    interrupt: bool,
+) -> Result<Option<AgentRunOutcome>, ApiError> {
+    state
+        .usecase
+        .withdraw_pending_plans(caller.organization.id, card_id)
+        .await?;
+    Ok(if interrupt {
+        match cancel_active_runs(state, caller, card_id).await {
+            Ok(()) => hand_off(state, github, caller, card_id, Handoff::Replied).await,
+            Err(outcome) => Some(outcome),
+        }
+    } else {
+        hand_off(state, github, caller, card_id, Handoff::Replied).await
+    })
 }

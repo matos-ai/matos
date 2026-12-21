@@ -7,6 +7,7 @@ use matos_core::domain::{
         attributes::{Criterion, Estimate, Priority},
         detail::CardDetail,
     },
+    diff_note::{DiffNote, DiffNoteStatus, Side},
 };
 use matos_handlers_attachments::AttachmentResponse;
 use matos_handlers_runs::response::{
@@ -14,6 +15,7 @@ use matos_handlers_runs::response::{
 };
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
+use uuid::Uuid;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "snake_case")]
@@ -300,5 +302,106 @@ impl CardDetailResponse {
     ) -> Self {
         self.routing = routing.map(Into::into);
         self
+    }
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffNoteSideDto {
+    New,
+    Old,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum DiffNoteStatusDto {
+    Draft,
+    Sent,
+    Resolved,
+}
+
+impl From<Side> for DiffNoteSideDto {
+    fn from(side: Side) -> Self {
+        match side {
+            Side::New => Self::New,
+            Side::Old => Self::Old,
+        }
+    }
+}
+
+impl From<DiffNoteSideDto> for Side {
+    fn from(side: DiffNoteSideDto) -> Self {
+        match side {
+            DiffNoteSideDto::New => Self::New,
+            DiffNoteSideDto::Old => Self::Old,
+        }
+    }
+}
+
+impl From<DiffNoteStatus> for DiffNoteStatusDto {
+    fn from(status: DiffNoteStatus) -> Self {
+        match status {
+            DiffNoteStatus::Draft => Self::Draft,
+            DiffNoteStatus::Sent => Self::Sent,
+            DiffNoteStatus::Resolved => Self::Resolved,
+        }
+    }
+}
+
+impl From<DiffNoteStatusDto> for DiffNoteStatus {
+    fn from(status: DiffNoteStatusDto) -> Self {
+        match status {
+            DiffNoteStatusDto::Draft => Self::Draft,
+            DiffNoteStatusDto::Sent => Self::Sent,
+            DiffNoteStatusDto::Resolved => Self::Resolved,
+        }
+    }
+}
+
+/// A member's note on lines of a diff.
+#[derive(Debug, Serialize, ToSchema)]
+pub struct DiffNoteResponse {
+    pub id: Uuid,
+    pub card_id: CardId,
+    /// The run whose diff was commented; null once that run is deleted.
+    pub run_id: Option<RunId>,
+    /// The step of that run, its checkpoint number.
+    pub step_id: Option<i32>,
+    /// `owner/name`, for a run over several repositories.
+    pub repository: Option<String>,
+    pub path: String,
+    /// From 1, `start_line <= end_line`.
+    pub start_line: i32,
+    pub end_line: i32,
+    pub side: DiffNoteSideDto,
+    pub body: String,
+    pub status: DiffNoteStatusDto,
+    pub author_subject: String,
+    pub created_at: DateTime<Utc>,
+    pub updated_at: DateTime<Utc>,
+    pub sent_at: Option<DateTime<Utc>>,
+    pub resolved_at: Option<DateTime<Utc>>,
+}
+
+impl From<DiffNote> for DiffNoteResponse {
+    fn from(note: DiffNote) -> Self {
+        Self {
+            id: note.id.0,
+            card_id: note.card_id,
+            run_id: note.anchor.run_id,
+            step_id: note.anchor.step_id,
+            repository: note.anchor.repository.as_ref().map(ToString::to_string),
+            path: note.anchor.path.as_str().to_owned(),
+            start_line: note.anchor.lines.start(),
+            end_line: note.anchor.lines.end(),
+            side: note.anchor.side.into(),
+            body: note.body.as_str().to_owned(),
+            status: note.status.into(),
+            author_subject: note.author_subject,
+            created_at: note.created_at,
+            updated_at: note.updated_at,
+            sent_at: note.sent_at,
+            resolved_at: note.resolved_at,
+        }
     }
 }
