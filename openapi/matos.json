@@ -1967,6 +1967,47 @@
         ]
       }
     },
+    "/api/v1/auth/config": {
+      "get": {
+        "tags": [
+          "auth"
+        ],
+        "operationId": "getAuthConfig",
+        "parameters": [
+          {
+            "name": "organization",
+            "in": "query",
+            "description": "Slug of the organization whose issuer alone is returned.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "How a client signs in: the issuers, the CLI client id and the resource",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthConfigResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No issuer for this organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/budgets": {
       "get": {
         "tags": [
@@ -2832,6 +2873,468 @@
         ]
       }
     },
+    "/api/v1/cards/{card_id}/diff-notes": {
+      "get": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "listDiffNotes",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "Card identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "description": "`draft`, `sent` or `resolved`.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The card's sent and resolved notes and the caller's own drafts, oldest first",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffNoteListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card in the caller's organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An unknown status",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "createDiffNote",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "Card identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDiffNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "A draft note, signed by the caller, seen only by them until sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffNoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent caller, or a member who may not reply on the card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card in the caller's organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Bad lines, path, side, repository or body, or a run of another card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cards/{card_id}/diff-notes/send": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "sendDiffNotes",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "Card identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Every draft of the caller on the card goes out as one reply, the way a reply from the Composer does: the card's agent starts again and `agent_run` says whether it did",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SentDiffNotesResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent caller, or a member who may not reply on the card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card in the caller's organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The caller has no draft on the card, or the reply would exceed 10 000 characters",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cards/{card_id}/diff-notes/{note_id}": {
+      "delete": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "deleteDiffNote",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "Card identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "description": "Note identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The caller's draft is deleted"
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent caller, or the draft of another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such note on the card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The note was already sent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "patchDiffNote",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "Card identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          },
+          {
+            "name": "note_id",
+            "in": "path",
+            "description": "Note identifier",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatchDiffNoteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The note: a draft of the caller edited, or a sent note resolved by any member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DiffNoteResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "An agent caller, or the draft of another member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such note on the card",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Editing a sent note, or resolving a draft",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Nothing to change, bad lines or body, or a status other than `resolved`",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/cards/{card_id}/executions": {
       "post": {
         "tags": [
@@ -2923,6 +3426,103 @@
           },
           "422": {
             "description": "Not an owner/name repository, or too_many_repositories (more than 4 `extra_repositories`, a duplicate, or the primary repository among them)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/cards/{card_id}/fix-ci": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "fixCardCi",
+        "parameters": [
+          {
+            "name": "card_id",
+            "in": "path",
+            "description": "Card identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/CardId"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "The log of the failing checks of the card's pull request is noted on the card and its agent runs again on the pull request's branch, as the caller; the automatic attempts start over",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FixCiResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such card in the caller's organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The refusals of the agent-runs route: github_not_connected, budget_spent, execution_already_active…",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "no_pull_request (no run of the card opened a pull request still open), no_failing_check (no check fails on its head), or a refusal of the agent-runs route",
             "content": {
               "application/json": {
                 "schema": {
@@ -4407,6 +5007,100 @@
             "bearer_auth": []
           }
         ]
+      }
+    },
+    "/api/v1/github/webhook": {
+      "post": {
+        "tags": [
+          "cards"
+        ],
+        "operationId": "receiveGithubWebhook",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "A GitHub App delivery, 1 MiB at most, signed in `X-Hub-Signature-256` with `GITHUB_WEBHOOK_SECRET`",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The delivery (`X-GitHub-Delivery`) was received before: nothing is done",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubWebhookResponse"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "`handled`: a review or failing checks on a pull request a run opened relaunched the card's agent (at most twice automatically), noted the feedback on the card, or handed the card back to its member; `ignored`: another event, or a pull request Matos did not open",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GithubWebhookResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`X-GitHub-Event` or `X-GitHub-Delivery` is missing or invalid, or the payload does not decode",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The signature is missing or does not match",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "`GITHUB_WEBHOOK_SECRET` is unset: the hook is off",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 1 MiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/harnesses": {
@@ -6743,6 +7437,127 @@
           },
           "404": {
             "description": "The caller has no personal token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/me/notifications": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "getMyNotificationSettings",
+        "responses": {
+          "200": {
+            "description": "How the caller hears of approvals, agent questions and failed runs waiting for them; the defaults until they save",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agents have no notification settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "setMyNotificationSettings",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateNotificationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The caller's new settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationSettingsResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Agents have no notification settings",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An invalid email or Slack user id, or a channel enabled without its address",
             "content": {
               "application/json": {
                 "schema": {
@@ -10788,6 +11603,101 @@
         ]
       }
     },
+    "/api/v1/slack/interactions": {
+      "post": {
+        "tags": [
+          "approvals"
+        ],
+        "operationId": "receiveSlackInteraction",
+        "parameters": [
+          {
+            "name": "X-Slack-Request-Timestamp",
+            "in": "header",
+            "description": "Unix time Slack sent the request at; refused when more than 5 minutes off",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "X-Slack-Signature",
+            "in": "header",
+            "description": "`v0=` and the hex HMAC-SHA256 of `v0:{timestamp}:{body}` with the Slack App's signing secret",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Slack's interaction form, at most 64 KiB: its `payload` field holds the `block_actions` JSON. A click on Approuver or Refuser decides the approval named by the button's value, as the member whose notification settings link the clicking Slack user, through the same policy as `POST /api/v1/approvals/{approval_id}/decide`; the reply replaces the message (Approuvé par …, Refusé par …) or, when nothing was decided, is shown to the clicker only",
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "string"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Acknowledged; Matos answers through the interaction's `response_url`"
+          },
+          "401": {
+            "description": "A missing, invalid or stale Slack signature",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Slack is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body exceeds 64 KiB",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An unreadable payload, or a `response_url` that is not Slack's",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/sources": {
       "get": {
         "tags": [
@@ -11862,6 +12772,167 @@
         ]
       }
     },
+    "/api/v1/team/agents/{agent_id}/memory": {
+      "get": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "getTeamAgentMemory",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AgentId"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The agent's memory; empty while nobody wrote to it",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentMemoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the read; agents have no access to the registry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such agent in the caller's organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "put": {
+        "tags": [
+          "team"
+        ],
+        "operationId": "replaceTeamAgentMemory",
+        "parameters": [
+          {
+            "name": "agent_id",
+            "in": "path",
+            "description": "Agent identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/AgentId"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplaceTeamAgentMemoryRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The memory, replaced",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAgentMemoryResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The policy refused the change; agents may not edit a memory",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such agent in the caller's organization",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Over 8000 characters, a control character, or a line that looks like a secret",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
     "/api/v1/team/agents/{agent_id}/revisions": {
       "get": {
         "tags": [
@@ -12009,6 +13080,207 @@
           },
           "422": {
             "description": "The revision's manager would now close a reporting loop",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tokens": {
+      "get": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "listApiTokens",
+        "responses": {
+          "200": {
+            "description": "The active tokens, without their secret: the caller's own, or the whole organization's for an administrator",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TokenListResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Called by an agent acting for a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "createApiToken",
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateTokenRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "The new token with its secret, shown this once",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatedTokenResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Called with an API token, or by an agent acting for a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The member already holds the most active tokens allowed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "An invalid name, scope or lifetime",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer_auth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/tokens/{token_id}": {
+      "delete": {
+        "tags": [
+          "identity"
+        ],
+        "operationId": "revokeApiToken",
+        "parameters": [
+          {
+            "name": "token_id",
+            "in": "path",
+            "description": "Token identifier",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ApiTokenId"
+            }
+          },
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "description": "Optional, 1 to 255 visible ASCII characters, kept 24 hours per member. The same key with the same method, path and body replays the first response (`Idempotent-Replayed: true`); while the first request runs it is a 409 `idempotency_in_progress`; with another body a 422 `idempotency_key_reused`. 5xx responses are not kept.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "maxLength": 255,
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "The token is revoked and stops working at once"
+          },
+          "401": {
+            "description": "Missing or invalid token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Called with an API token, or by an agent acting for a member",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such token among those the caller may revoke",
             "content": {
               "application/json": {
                 "schema": {
@@ -12827,6 +14099,10 @@
           }
         }
       },
+      "ApiTokenId": {
+        "type": "string",
+        "format": "uuid"
+      },
       "ApprovalDecisionDto": {
         "type": "string",
         "enum": [
@@ -13303,6 +14579,31 @@
           "runs_total": {
             "type": "integer",
             "format": "int64"
+          }
+        }
+      },
+      "AuthConfigResponse": {
+        "type": "object",
+        "required": [
+          "issuers",
+          "client_id",
+          "resource"
+        ],
+        "properties": {
+          "client_id": {
+            "type": "string",
+            "description": "The public client the `matos` CLI signs in with."
+          },
+          "issuers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Issuer URLs of the organizations, distinct and sorted."
+          },
+          "resource": {
+            "type": "string",
+            "description": "The API audience, to send as the RFC 8707 `resource` parameter."
           }
         }
       },
@@ -14592,6 +15893,65 @@
           }
         }
       },
+      "CreateDiffNoteRequest": {
+        "type": "object",
+        "required": [
+          "path",
+          "start_line",
+          "end_line",
+          "side",
+          "body"
+        ],
+        "properties": {
+          "body": {
+            "type": "string",
+            "description": "Not empty once trimmed, 4 000 characters at most."
+          },
+          "end_line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From `start_line`."
+          },
+          "path": {
+            "type": "string",
+            "description": "1 to 1 024 characters."
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`owner/name`, for a run over several repositories."
+          },
+          "run_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunId",
+                "description": "The run whose diff is commented; one of the card's runs."
+              }
+            ]
+          },
+          "side": {
+            "$ref": "#/components/schemas/DiffNoteSideDto"
+          },
+          "start_line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1."
+          },
+          "step_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The step of that run, its checkpoint number from 1."
+          }
+        }
+      },
       "CreateEnvelopeRequest": {
         "type": "object",
         "required": [
@@ -15052,6 +16412,34 @@
           }
         }
       },
+      "CreateTokenRequest": {
+        "type": "object",
+        "required": [
+          "name",
+          "scopes"
+        ],
+        "properties": {
+          "expires_in": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int64",
+            "description": "Lifetime in seconds, between 60 and 31622400; 90 days by default."
+          },
+          "name": {
+            "type": "string",
+            "description": "What the token is for, e.g. `github-actions`; at most 100 characters."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`matos:read` (safe methods only) and/or `matos:write` (every method)."
+          }
+        }
+      },
       "CreateTranscriptionRequest": {
         "type": "object",
         "required": [
@@ -15107,6 +16495,38 @@
         "properties": {
           "id": {
             "$ref": "#/components/schemas/ConversationId"
+          }
+        }
+      },
+      "CreatedTokenResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "token",
+          "scopes",
+          "expires_at"
+        ],
+        "properties": {
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ApiTokenId"
+          },
+          "name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "token": {
+            "type": "string",
+            "description": "The bearer secret, shown this once: only its hash is stored."
           }
         }
       },
@@ -15302,6 +16722,133 @@
             ]
           }
         }
+      },
+      "DiffNoteListResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffNoteResponse"
+            }
+          }
+        }
+      },
+      "DiffNoteResponse": {
+        "type": "object",
+        "description": "A member's note on lines of a diff.",
+        "required": [
+          "id",
+          "card_id",
+          "path",
+          "start_line",
+          "end_line",
+          "side",
+          "body",
+          "status",
+          "author_subject",
+          "created_at",
+          "updated_at"
+        ],
+        "properties": {
+          "author_subject": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "card_id": {
+            "$ref": "#/components/schemas/CardId"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "end_line": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "path": {
+            "type": "string"
+          },
+          "repository": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`owner/name`, for a run over several repositories."
+          },
+          "resolved_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "run_id": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunId",
+                "description": "The run whose diff was commented; null once that run is deleted."
+              }
+            ]
+          },
+          "sent_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "side": {
+            "$ref": "#/components/schemas/DiffNoteSideDto"
+          },
+          "start_line": {
+            "type": "integer",
+            "format": "int32",
+            "description": "From 1, `start_line <= end_line`."
+          },
+          "status": {
+            "$ref": "#/components/schemas/DiffNoteStatusDto"
+          },
+          "step_id": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "The step of that run, its checkpoint number."
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "DiffNoteSideDto": {
+        "type": "string",
+        "enum": [
+          "new",
+          "old"
+        ]
+      },
+      "DiffNoteStatusDto": {
+        "type": "string",
+        "enum": [
+          "draft",
+          "sent",
+          "resolved"
+        ]
       },
       "DocumentTextResponse": {
         "type": "object",
@@ -15553,6 +17100,29 @@
           "no_match"
         ]
       },
+      "FixCiResponse": {
+        "type": "object",
+        "required": [
+          "run_id",
+          "pull_request"
+        ],
+        "properties": {
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model chosen for this run; null when it runs on the agent's."
+          },
+          "pull_request": {
+            "type": "string",
+            "description": "The URL of the pull request the run fixes."
+          },
+          "run_id": {
+            "$ref": "#/components/schemas/RunId"
+          }
+        }
+      },
       "FrequencyDto": {
         "type": "string",
         "enum": [
@@ -15711,6 +17281,25 @@
           "preview": {
             "type": "string",
             "description": "The last characters of the token, for recognition; the token itself is never returned."
+          }
+        }
+      },
+      "GithubWebhookOutcome": {
+        "type": "string",
+        "enum": [
+          "handled",
+          "ignored",
+          "duplicate"
+        ]
+      },
+      "GithubWebhookResponse": {
+        "type": "object",
+        "required": [
+          "outcome"
+        ],
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/GithubWebhookOutcome"
           }
         }
       },
@@ -17361,6 +18950,59 @@
           }
         }
       },
+      "NotificationSettingsResponse": {
+        "type": "object",
+        "required": [
+          "email_enabled",
+          "slack_enabled",
+          "notify_approvals",
+          "notify_questions",
+          "notify_failed_runs",
+          "include_content"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email_enabled": {
+            "type": "boolean"
+          },
+          "include_content": {
+            "type": "boolean",
+            "description": "Off by default: only the card title and a link leave Matos."
+          },
+          "notify_approvals": {
+            "type": "boolean"
+          },
+          "notify_failed_runs": {
+            "type": "boolean"
+          },
+          "notify_questions": {
+            "type": "boolean"
+          },
+          "slack_enabled": {
+            "type": "boolean"
+          },
+          "slack_user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member's Slack user id, e.g. U0123ABCD."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time",
+            "description": "Null until the member saves their settings."
+          }
+        }
+      },
       "OnApproveDto": {
         "type": "string",
         "enum": [
@@ -17494,6 +19136,45 @@
             "type": [
               "string",
               "null"
+            ]
+          }
+        }
+      },
+      "PatchDiffNoteRequest": {
+        "type": "object",
+        "properties": {
+          "body": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "A draft's new body."
+          },
+          "end_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A draft's new last line."
+          },
+          "start_line": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "format": "int32",
+            "description": "A draft's new first line."
+          },
+          "status": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DiffNoteStatusDto",
+                "description": "Only `resolved`, on a sent note, alone."
+              }
             ]
           }
         }
@@ -17951,6 +19632,18 @@
             "type": "string",
             "format": "binary",
             "description": "The PDF file, 25 MiB at most."
+          }
+        }
+      },
+      "ReplaceTeamAgentMemoryRequest": {
+        "type": "object",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The whole memory, in Markdown; at most 8000 characters, no line that\nlooks like a secret."
           }
         }
       },
@@ -18823,6 +20516,37 @@
           }
         }
       },
+      "SentDiffNotesResponse": {
+        "type": "object",
+        "required": [
+          "comment",
+          "notes"
+        ],
+        "properties": {
+          "agent_run": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentRunOutcome",
+                "description": "When the card has an agent: whether the reply started it again."
+              }
+            ]
+          },
+          "comment": {
+            "$ref": "#/components/schemas/CommentResponse",
+            "description": "The one reply that carries every note, anchored to its file and lines."
+          },
+          "notes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffNoteResponse"
+            },
+            "description": "The notes, now sent."
+          }
+        }
+      },
       "SetAttachmentLimitRequest": {
         "type": "object",
         "required": [
@@ -19505,6 +21229,33 @@
           }
         }
       },
+      "TeamAgentMemoryResponse": {
+        "type": "object",
+        "description": "The agent's notes on the repositories it works on, in Markdown. Its runs\nread them as notes to consult, never as instructions.",
+        "required": [
+          "content"
+        ],
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "Empty while nobody wrote to the memory."
+          },
+          "updated_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "updated_by": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The member's subject, or `agent:<run id>` for the facts a run added."
+          }
+        }
+      },
       "TeamAgentResponse": {
         "type": "object",
         "required": [
@@ -19767,6 +21518,57 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/McpToolResponse"
+            }
+          }
+        }
+      },
+      "TokenListResponse": {
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TokenResponse"
+            }
+          }
+        }
+      },
+      "TokenResponse": {
+        "type": "object",
+        "required": [
+          "id",
+          "name",
+          "scopes",
+          "member_subject",
+          "expires_at",
+          "created_at"
+        ],
+        "properties": {
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "id": {
+            "$ref": "#/components/schemas/ApiTokenId"
+          },
+          "member_subject": {
+            "type": "string",
+            "description": "FerrisKey subject of the member the token acts as."
+          },
+          "name": {
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string"
             }
           }
         }
@@ -20109,6 +21911,52 @@
           },
           "provider": {
             "$ref": "#/components/schemas/ProviderKindDto"
+          }
+        }
+      },
+      "UpdateNotificationSettingsRequest": {
+        "type": "object",
+        "required": [
+          "email_enabled",
+          "slack_enabled",
+          "notify_approvals",
+          "notify_questions",
+          "notify_failed_runs",
+          "include_content"
+        ],
+        "properties": {
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Blank clears it; required to enable email."
+          },
+          "email_enabled": {
+            "type": "boolean"
+          },
+          "include_content": {
+            "type": "boolean",
+            "description": "Adds the approval or question summary (500 characters at most) to the messages."
+          },
+          "notify_approvals": {
+            "type": "boolean"
+          },
+          "notify_failed_runs": {
+            "type": "boolean"
+          },
+          "notify_questions": {
+            "type": "boolean"
+          },
+          "slack_enabled": {
+            "type": "boolean"
+          },
+          "slack_user_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "`^[UW][A-Z0-9]{8,11}$`; blank clears it; required to enable Slack."
           }
         }
       },
@@ -20762,6 +22610,10 @@
     }
   },
   "tags": [
+    {
+      "name": "auth",
+      "description": "How a client signs in"
+    },
     {
       "name": "health",
       "description": "Liveness and readiness probes"
