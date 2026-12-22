@@ -21,6 +21,8 @@ ISSUER="$(terraform -chdir="${TF_DIR}" output -raw issuer)"
 REALM="$(terraform -chdir="${TF_DIR}" output -raw realm)"
 CONSOLE_CLIENT_ID="$(terraform -chdir="${TF_DIR}" output -raw console_client_id)"
 CLI_CLIENT_ID="$(terraform -chdir="${TF_DIR}" output -raw cli_client_id)"
+CONSOLE_CLIENT_UUID="$(terraform -chdir="${TF_DIR}" output -raw console_client_uuid)"
+CONSOLE_POST_LOGOUT_URIS="$(terraform -chdir="${TF_DIR}" output -json console_post_logout_uris)"
 API_CLIENT_UUID="$(terraform -chdir="${TF_DIR}" output -raw api_client_uuid)"
 API_RESOURCE="$(terraform -chdir="${TF_DIR}" output -raw api_resource)"
 MCP_CLIENT_ID="$(terraform -chdir="${TF_DIR}" output -raw mcp_client_id)"
@@ -53,6 +55,17 @@ ensure_policy() {
     admin POST "/clients/${client_uuid}/token-exchange-policies" \
         "{\"target_audience\":\"${target}\",\"allow_impersonation\":${impersonation},\"allow_delegation\":${delegation}}" >/dev/null
 }
+
+# FerrisKey keeps the post-logout redirect URIs apart from the redirect URIs
+# and rejects a sign-out to any URI missing from that list.
+echo "🚪 post-logout redirects of ${CONSOLE_CLIENT_ID}"
+registered_logout_uris="$(admin GET "/clients/${CONSOLE_CLIENT_UUID}/post-logout-redirects" \
+    | jq -c '[(if type == "array" then . else .data end)[]?.value]')"
+for uri in $(jq -r '.[]' <<<"${CONSOLE_POST_LOGOUT_URIS}"); do
+    jq -e --arg u "${uri}" 'index($u)' <<<"${registered_logout_uris}" >/dev/null && continue
+    admin POST "/clients/${CONSOLE_CLIENT_UUID}/post-logout-redirects" \
+        "$(jq -cn --arg u "${uri}" '{value: $u, enabled: true}')" >/dev/null
+done
 
 echo "🔁 token exchange: ${API_RESOURCE} owned by matos-api, api -> agents -> ${MCP_CLIENT_ID}"
 admin PUT /settings "{\"allowed_resources\":[\"${API_RESOURCE}\"]}" >/dev/null
