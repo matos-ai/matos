@@ -673,7 +673,7 @@ fn document_idempotency_key(operation: &mut Operation) {
     operation
         .parameters
         .get_or_insert_with(Vec::new)
-        .push(idempotency_key_parameter());
+        .push(idempotency_key_parameter().into());
 }
 
 fn idempotency_key_parameter() -> Parameter {

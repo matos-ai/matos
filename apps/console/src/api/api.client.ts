@@ -19,9 +19,9 @@ export namespace Schemas {
   export type RunStatusResponse = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
   export type TranscriptId = string;
   export type RunResponse = {
-    agent?: (null | RunAgentRef) | undefined;
-    card_id?: (null | CardId) | undefined;
-    client?: (null | ClientRefResponse) | undefined;
+    agent?: (RunAgentRef | null) | undefined;
+    card_id?: (CardId | null) | undefined;
+    client?: (ClientRefResponse | null) | undefined;
     created_at: string;
     failure?: (string | null) | undefined;
     finished_at?: (string | null) | undefined;
@@ -29,19 +29,19 @@ export namespace Schemas {
     initiated_by: string;
     paused_reason?: (string | null) | undefined;
     pipeline: Array<string>;
-    project?: (null | ProjectRefResponse) | undefined;
+    project?: (ProjectRefResponse | null) | undefined;
     repository?: (string | null) | undefined;
     repository_hint?: (string | null) | undefined;
     started_at?: (string | null) | undefined;
     status: RunStatusResponse;
     title?: (string | null) | undefined;
     trace_id?: (string | null) | undefined;
-    transcript_id?: (null | TranscriptId) | undefined;
+    transcript_id?: (TranscriptId | null) | undefined;
     transcript_title?: (string | null) | undefined;
   };
   export type ActiveRunResponse = {
     cost_micros: number;
-    current_step?: (null | ActiveStepResponse) | undefined;
+    current_step?: (ActiveStepResponse | null) | undefined;
     input_tokens: number;
     output_tokens: number;
     run: RunResponse;
@@ -72,12 +72,12 @@ export namespace Schemas {
   };
   export type AddTriggerRequest = {
     enabled?: (boolean | null) | undefined;
-    github?: (null | GithubTriggerDto) | undefined;
+    github?: (GithubTriggerDto | null) | undefined;
     kind: TriggerKindDto;
-    schedule?: (null | ScheduleDto) | undefined;
+    schedule?: (ScheduleDto | null) | undefined;
   };
   export type AgentSpendResponse = {
-    agent_id?: (null | AgentId) | undefined;
+    agent_id?: (AgentId | null) | undefined;
     cost_micros: number;
     input_tokens: number;
     name: string;
@@ -102,7 +102,7 @@ export namespace Schemas {
   export type AgentRunOutcome = Partial<{
     message: string | null;
     model: string | null;
-    run_id: null | RunId;
+    run_id: RunId | null;
     skipped: string | null;
   }>;
   export type AgentRunStatusDto = "queued" | "running" | "paused" | "succeeded" | "failed" | "cancelled";
@@ -115,7 +115,7 @@ export namespace Schemas {
   export type OnApproveDto = "resume_run" | "apply_plan" | "open_issues" | "record_only";
   export type ApprovalStatusDto = "pending" | "approved" | "rejected" | "expired";
   export type ApprovalResponse = {
-    card_id?: (null | CardId) | undefined;
+    card_id?: (CardId | null) | undefined;
     created_at: string;
     decided_at?: (string | null) | undefined;
     decided_by?: (string | null) | undefined;
@@ -125,9 +125,9 @@ export namespace Schemas {
     id: ApprovalId;
     kind: ApprovalKindDto;
     on_approve: OnApproveDto;
-    requested_by_agent_id?: (null | AgentId) | undefined;
-    resumed_run_id?: (null | RunId) | undefined;
-    run_id?: (null | RunId) | undefined;
+    requested_by_agent_id?: (AgentId | null) | undefined;
+    resumed_run_id?: (RunId | null) | undefined;
+    run_id?: (RunId | null) | undefined;
     status: ApprovalStatusDto;
     title: string;
   };
@@ -135,22 +135,22 @@ export namespace Schemas {
   export type ArtifactId = string;
   export type ArtifactKindDto = "markdown" | "json" | "link";
   export type ArtifactSummaryResponse = {
-    agent_id?: (null | AgentId) | undefined;
+    agent_id?: (AgentId | null) | undefined;
     agent_name?: (string | null) | undefined;
-    card_id?: (null | CardId) | undefined;
+    card_id?: (CardId | null) | undefined;
     card_title?: (string | null) | undefined;
     created_at: string;
     created_by: string;
     id: ArtifactId;
     kind: ArtifactKindDto;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     title: string;
     updated_at: string;
     url?: (string | null) | undefined;
   };
   export type ArtifactListResponse = {
     items: Array<ArtifactSummaryResponse>;
-    next_cursor?: (null | ArtifactId) | undefined;
+    next_cursor?: (ArtifactId | null) | undefined;
   };
   export type ArtifactResponse = ArtifactSummaryResponse & Partial<{ content: string | null }>;
   export type AttachmentLimitResponse = { max_bytes: number };
@@ -196,7 +196,7 @@ export namespace Schemas {
   };
   export type BudgetScopeDto = "organization" | "agent" | "member";
   export type BudgetResponse = {
-    agent_id?: (null | AgentId) | undefined;
+    agent_id?: (AgentId | null) | undefined;
     agent_name?: (string | null) | undefined;
     alert: boolean;
     alert_threshold_percent: number;
@@ -231,24 +231,24 @@ export namespace Schemas {
   export type ProvenanceResponse = { end: number; quote: string; start: number; transcript_id: TranscriptId };
   export type CardResponse = {
     acceptance_criteria: Array<CriterionDto>;
-    assignee_agent_id?: (null | AgentId) | undefined;
+    assignee_agent_id?: (AgentId | null) | undefined;
     assignee_subject?: (string | null) | undefined;
     attachments: Array<AttachmentResponse>;
-    client?: (null | ClientRefResponse) | undefined;
+    client?: (ClientRefResponse | null) | undefined;
     column: ColumnDto;
     created_at: string;
     created_by_agent?: (string | null) | undefined;
-    created_by_run?: (null | RunId) | undefined;
+    created_by_run?: (RunId | null) | undefined;
     created_by_subject: string;
     description: string;
     due_date?: (string | null) | undefined;
-    estimate?: (null | EstimateDto) | undefined;
+    estimate?: (EstimateDto | null) | undefined;
     id: CardId;
     labels: Array<string>;
-    parent_id?: (null | CardId) | undefined;
+    parent_id?: (CardId | null) | undefined;
     priority: PriorityDto;
-    project?: (null | ProjectRefResponse) | undefined;
-    provenance?: (null | ProvenanceResponse) | undefined;
+    project?: (ProjectRefResponse | null) | undefined;
+    provenance?: (ProvenanceResponse | null) | undefined;
     repositories: Array<string>;
     repository_hint?: (string | null) | undefined;
     title: string;
@@ -274,17 +274,17 @@ export namespace Schemas {
     agent_id: AgentId;
     changed_at?: (string | null) | undefined;
     changed_by?: (string | null) | undefined;
-    changed_to_agent_id?: (null | AgentId) | undefined;
+    changed_to_agent_id?: (AgentId | null) | undefined;
     cost_micros: number;
     created_at: string;
-    fallback?: (null | FallbackCauseDto) | undefined;
+    fallback?: (FallbackCauseDto | null) | undefined;
     reason?: (string | null) | undefined;
     router_model?: (string | null) | undefined;
   };
   export type CardDetailResponse = {
     card: CardResponse;
     comments: Array<CommentResponse>;
-    routing?: (null | RoutingResponse) | undefined;
+    routing?: (RoutingResponse | null) | undefined;
     runs: Array<RunResponse>;
   };
   export type CardFlowResponse = {
@@ -297,7 +297,7 @@ export namespace Schemas {
   };
   export type CardListResponse = { items: Array<CardResponse> };
   export type ChangeAgentRequest = { agent_id: AgentId };
-  export type ChangedAgentResponse = { agent_run?: (null | AgentRunOutcome) | undefined; routing: RoutingResponse };
+  export type ChangedAgentResponse = { agent_run?: (AgentRunOutcome | null) | undefined; routing: RoutingResponse };
   export type ChatToolCallResponse = {
     arguments: string;
     latency_ms: number;
@@ -327,7 +327,7 @@ export namespace Schemas {
     updated_at: string;
   };
   export type CheckIntegrationInstanceResponse = {
-    error?: (null | InstanceFailureResponse) | undefined;
+    error?: (InstanceFailureResponse | null) | undefined;
     instance: IntegrationInstanceResponse;
     ok: boolean;
     server_version?: (string | null) | undefined;
@@ -359,7 +359,7 @@ export namespace Schemas {
   export type ProjectResponse = {
     aliases: Array<string>;
     archived: boolean;
-    client?: (null | ClientRefResponse) | undefined;
+    client?: (ClientRefResponse | null) | undefined;
     created_at: string;
     created_by: string;
     description: string;
@@ -424,13 +424,13 @@ export namespace Schemas {
   export type CreateCardRequest = {
     assignee_agent_id?: (string | null) | undefined;
     attachment_ids?: Array<string> | undefined;
-    client_id?: (null | ClientId) | undefined;
+    client_id?: (ClientId | null) | undefined;
     description?: (string | null) | undefined;
     extra_repositories?: Array<string> | undefined;
     model?: (string | null) | undefined;
-    parent_id?: (null | CardId) | undefined;
-    priority?: (null | PriorityDto) | undefined;
-    project_id?: (null | ProjectId) | undefined;
+    parent_id?: (CardId | null) | undefined;
+    priority?: (PriorityDto | null) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     repository?: (string | null) | undefined;
     title: string;
   };
@@ -446,7 +446,7 @@ export namespace Schemas {
     end_line: number;
     path: string;
     repository?: (string | null) | undefined;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     side: DiffNoteSideDto;
     start_line: number;
     step_id?: (number | null) | undefined;
@@ -477,7 +477,7 @@ export namespace Schemas {
   };
   export type CreateProjectRequest = {
     aliases?: (Array<string> | null) | undefined;
-    client_id?: (null | ClientId) | undefined;
+    client_id?: (ClientId | null) | undefined;
     description?: (string | null) | undefined;
     name: string;
     repository?: (string | null) | undefined;
@@ -488,13 +488,13 @@ export namespace Schemas {
     agent_id: AgentId;
     allow_writes?: boolean | undefined;
     enabled?: (boolean | null) | undefined;
-    if_missed?: (null | IfMissedDto) | undefined;
-    if_open?: (null | IfOpenDto) | undefined;
+    if_missed?: (IfMissedDto | null) | undefined;
+    if_open?: (IfOpenDto | null) | undefined;
     name: string;
-    priority?: (null | PriorityDto) | undefined;
-    project_id?: (null | ProjectId) | undefined;
+    priority?: (PriorityDto | null) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     prompt: string;
-    schedule?: (null | ScheduleDto) | undefined;
+    schedule?: (ScheduleDto | null) | undefined;
     slug?: (string | null) | undefined;
     timezone?: (string | null) | undefined;
     title_template?: (string | null) | undefined;
@@ -510,12 +510,12 @@ export namespace Schemas {
     allow_writes?: boolean | undefined;
     auto_run?: boolean | undefined;
     config?: (Record<string, unknown> | null) | undefined;
-    default_agent_id?: (null | AgentId) | undefined;
+    default_agent_id?: (AgentId | null) | undefined;
     description?: (string | null) | undefined;
     enabled?: (boolean | null) | undefined;
     kind?: (string | null) | undefined;
     name: string;
-    project_id?: (null | ProjectId) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     slug: string;
   };
   export type CreateTeamAgentRequest = {
@@ -525,7 +525,7 @@ export namespace Schemas {
     instructions?: (string | null) | undefined;
     model?: (string | null) | undefined;
     name: string;
-    reports_to?: (null | AgentId) | undefined;
+    reports_to?: (AgentId | null) | undefined;
     repository_grants?: (Array<string> | null) | undefined;
     role?: (string | null) | undefined;
     slug: string;
@@ -533,7 +533,7 @@ export namespace Schemas {
   export type CreateTokenRequest = { expires_in?: (number | null) | undefined; name: string; scopes: Array<string> };
   export type CreateTranscriptionRequest = { file: string };
   export type CreatedCardResponse = CardResponse &
-    Partial<{ agent_run: null | AgentRunOutcome; routing: null | RoutingResponse }>;
+    Partial<{ agent_run: AgentRunOutcome | null; routing: RoutingResponse | null }>;
   export type CreatedConversationResponse = { id: ConversationId };
   export type CreatedTokenResponse = {
     expires_at: string;
@@ -560,7 +560,7 @@ export namespace Schemas {
     resource_id?: (string | null) | undefined;
     resource_kind: string;
   };
-  export type DefaultAgentResponse = Partial<{ agent_id: null | AgentId }>;
+  export type DefaultAgentResponse = Partial<{ agent_id: AgentId | null }>;
   export type DiffNoteStatusDto = "draft" | "sent" | "resolved";
   export type DiffNoteResponse = {
     author_subject: string;
@@ -572,7 +572,7 @@ export namespace Schemas {
     path: string;
     repository?: (string | null) | undefined;
     resolved_at?: (string | null) | undefined;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     sent_at?: (string | null) | undefined;
     side: DiffNoteSideDto;
     start_line: number;
@@ -624,13 +624,13 @@ export namespace Schemas {
     branch: string | null;
     dropped_tool_calls: number;
     error: string | null;
-    issue_context: null | IssueContextResponse;
+    issue_context: IssueContextResponse | null;
     no_changes: boolean;
     pull_request: string | null;
     pull_requests: Record<string, string>;
     sha: string | null;
     summary: string | null;
-    triage: null | TriageResponse;
+    triage: TriageResponse | null;
   }>;
   export type FixCiResponse = { model?: (string | null) | undefined; pull_request: string; run_id: RunId };
   export type GithubAppResponse = {
@@ -651,7 +651,7 @@ export namespace Schemas {
     connected: boolean;
     connected_at?: (string | null) | undefined;
     login?: (string | null) | undefined;
-    personal_token?: (null | GithubPersonalTokenResponse) | undefined;
+    personal_token?: (GithubPersonalTokenResponse | null) | undefined;
   };
   export type GithubInstallationResponse = {
     account_login: string;
@@ -660,8 +660,8 @@ export namespace Schemas {
     installation_id: number;
   };
   export type GithubIntegrationResponse = Partial<{
-    app: null | GithubAppResponse;
-    installation: null | GithubInstallationResponse;
+    app: GithubAppResponse | null;
+    installation: GithubInstallationResponse | null;
   }>;
   export type GithubWebhookOutcome = "handled" | "ignored" | "duplicate" | "queued";
   export type GithubWebhookResponse = { outcome: GithubWebhookOutcome };
@@ -684,19 +684,19 @@ export namespace Schemas {
   export type InboxKindDto = "approval" | "run" | "card" | "source" | "routine" | "budget";
   export type InboxItemResponse = {
     body: string;
-    card_id?: (null | CardId) | undefined;
+    card_id?: (CardId | null) | undefined;
     created_at: string;
     id: InboxItemId;
     kind: InboxKindDto;
     link?: (string | null) | undefined;
     read_at?: (string | null) | undefined;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     title: string;
     unread: boolean;
   };
   export type InboxResponse = {
     items: Array<InboxItemResponse>;
-    next_cursor?: (null | InboxItemId) | undefined;
+    next_cursor?: (InboxItemId | null) | undefined;
     total: number;
     unread: number;
   };
@@ -709,7 +709,7 @@ export namespace Schemas {
     after?: unknown | undefined;
     arguments: unknown;
     before?: unknown | undefined;
-    card_id?: (null | CardId) | undefined;
+    card_id?: (CardId | null) | undefined;
     created_at: string;
     finished_at?: (string | null) | undefined;
     id: IntegrationActionId;
@@ -721,16 +721,16 @@ export namespace Schemas {
     outcome: ActionOutcomeDto;
     reason?: (string | null) | undefined;
     reason_code?: (string | null) | undefined;
-    reverted_by_action_id?: (null | IntegrationActionId) | undefined;
+    reverted_by_action_id?: (IntegrationActionId | null) | undefined;
     revertible: boolean;
-    reverts_action_id?: (null | IntegrationActionId) | undefined;
-    run_id?: (null | RunId) | undefined;
+    reverts_action_id?: (IntegrationActionId | null) | undefined;
+    run_id?: (RunId | null) | undefined;
     target: unknown;
     tool: string;
   };
   export type IntegrationActionListResponse = { items: Array<IntegrationActionResponse> };
   export type IntegrationInstanceListResponse = { items: Array<IntegrationInstanceResponse> };
-  export type InterruptCardResponse = Partial<{ agent_run: null | AgentRunOutcome }>;
+  export type InterruptCardResponse = Partial<{ agent_run: AgentRunOutcome | null }>;
   export type InterveneCardRequest = {
     confirm_production_writes?: boolean | undefined;
     expected_version: number;
@@ -739,7 +739,7 @@ export namespace Schemas {
   };
   export type InterveneCardResponse = { card: CardResponse; run_id: RunId };
   export type IssueResponse = {
-    card_id?: (null | CardId) | undefined;
+    card_id?: (CardId | null) | undefined;
     html_url: string;
     labels: Array<string>;
     number: number;
@@ -755,7 +755,7 @@ export namespace Schemas {
     config: Record<string, unknown>;
     created_at: string;
     created_by: string;
-    default_agent_id?: (null | AgentId) | undefined;
+    default_agent_id?: (AgentId | null) | undefined;
     description: string;
     enabled: boolean;
     events_last_24h: number;
@@ -763,7 +763,7 @@ export namespace Schemas {
     kind: SourceKindDto;
     last_event_at?: (string | null) | undefined;
     name: string;
-    project_id?: (null | ProjectId) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     slug: string;
     updated_at: string;
   };
@@ -775,29 +775,29 @@ export namespace Schemas {
   export type RoutineRunStatusDto = "pending" | "queued" | "created" | "skipped" | "failed";
   export type RoutineTriggerId = string;
   export type RoutineRunResponse = {
-    card_column?: (null | CardColumnDto) | undefined;
-    card_id?: (null | CardId) | undefined;
+    card_column?: (CardColumnDto | null) | undefined;
+    card_id?: (CardId | null) | undefined;
     id: RoutineRunId;
     origin: RunOriginDto;
     reason?: (string | null) | undefined;
     routine_id: RoutineId;
     run_finished_at?: (string | null) | undefined;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     run_started_at?: (string | null) | undefined;
-    run_status?: (null | AgentRunStatusDto) | undefined;
+    run_status?: (AgentRunStatusDto | null) | undefined;
     scheduled_for: string;
     started_at: string;
     status: RoutineRunStatusDto;
     subject?: (string | null) | undefined;
-    trigger_id?: (null | RoutineTriggerId) | undefined;
+    trigger_id?: (RoutineTriggerId | null) | undefined;
   };
   export type TriggerResponse = {
     enabled: boolean;
-    github?: (null | GithubTriggerDto) | undefined;
+    github?: (GithubTriggerDto | null) | undefined;
     id: RoutineTriggerId;
     kind: TriggerKindDto;
     next_run_at?: (string | null) | undefined;
-    schedule?: (null | ScheduleDto) | undefined;
+    schedule?: (ScheduleDto | null) | undefined;
     token_hint?: (string | null) | undefined;
   };
   export type RoutineResponse = {
@@ -811,12 +811,12 @@ export namespace Schemas {
     id: RoutineId;
     if_missed: IfMissedDto;
     if_open: IfOpenDto;
-    last_run?: (null | RoutineRunResponse) | undefined;
+    last_run?: (RoutineRunResponse | null) | undefined;
     last_run_at?: (string | null) | undefined;
     name: string;
     next_run_at?: (string | null) | undefined;
     priority: PriorityDto;
-    project_id?: (null | ProjectId) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     prompt: string;
     slug: string;
     timezone: string;
@@ -901,19 +901,19 @@ export namespace Schemas {
   export type MemberListResponse = { items: Array<MemberResponse> };
   export type ModelRefDto = { model: string; provider: ProviderKindDto };
   export type ModelAssignmentsDto = {
-    captain?: (null | ModelRefDto) | undefined;
+    captain?: (ModelRefDto | null) | undefined;
     embeddings: ModelRefDto;
     executor?: (string | null) | undefined;
     extractor: ModelRefDto;
     fallbacks?: (Record<string, Array<ModelRefDto>> | null) | undefined;
-    integrator?: (null | ModelRefDto) | undefined;
+    integrator?: (ModelRefDto | null) | undefined;
     judge: ModelRefDto;
-    reader?: (null | ModelRefDto) | undefined;
-    router?: (null | ModelRefDto) | undefined;
-    transcriber?: (null | ModelRefDto) | undefined;
+    reader?: (ModelRefDto | null) | undefined;
+    router?: (ModelRefDto | null) | undefined;
+    transcriber?: (ModelRefDto | null) | undefined;
     writer: ModelRefDto;
   };
-  export type ModelAssignmentsResponse = Partial<{ assignments: null | ModelAssignmentsDto }>;
+  export type ModelAssignmentsResponse = Partial<{ assignments: ModelAssignmentsDto | null }>;
   export type ProviderErrorResponse = { message: string; provider: ProviderKindDto };
   export type PriceResponse = {
     custom: boolean;
@@ -925,7 +925,7 @@ export namespace Schemas {
     context_window?: (number | null) | undefined;
     display_name: string;
     id: string;
-    price?: (null | PriceResponse) | undefined;
+    price?: (PriceResponse | null) | undefined;
     provider: ProviderKindDto;
   };
   export type ModelCatalogResponse = { errors: Array<ProviderErrorResponse>; models: Array<ModelResponse> };
@@ -952,17 +952,17 @@ export namespace Schemas {
   };
   export type PatchCardRequest = {
     acceptance_criteria?: (Array<CriterionDto> | null) | undefined;
-    assignee_agent_id?: (null | AgentId) | undefined;
+    assignee_agent_id?: (AgentId | null) | undefined;
     assignee_subject?: (string | null) | undefined;
-    client_id?: (null | ClientId) | undefined;
+    client_id?: (ClientId | null) | undefined;
     description?: (string | null) | undefined;
     due_date?: (string | null) | undefined;
-    estimate?: (null | EstimateDto) | undefined;
+    estimate?: (EstimateDto | null) | undefined;
     expected_version: number;
     labels?: (Array<string> | null) | undefined;
-    parent_id?: (null | CardId) | undefined;
-    priority?: (null | PriorityDto) | undefined;
-    project_id?: (null | ProjectId) | undefined;
+    parent_id?: (CardId | null) | undefined;
+    priority?: (PriorityDto | null) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     repositories?: (Array<string> | null) | undefined;
     title?: (string | null) | undefined;
   };
@@ -970,10 +970,10 @@ export namespace Schemas {
     body: string | null;
     end_line: number | null;
     start_line: number | null;
-    status: null | DiffNoteStatusDto;
+    status: DiffNoteStatusDto | null;
   }>;
-  export type PatchedCardResponse = CardResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
-  export type PostedCommentResponse = CommentResponse & Partial<{ agent_run: null | AgentRunOutcome }>;
+  export type PatchedCardResponse = CardResponse & Partial<{ agent_run: AgentRunOutcome | null }>;
+  export type PostedCommentResponse = CommentResponse & Partial<{ agent_run: AgentRunOutcome | null }>;
   export type PreferencesRequest = { default_model: string; is_default?: (boolean | null) | undefined };
   export type PreferencesResponse = { default_model: string; is_default: boolean; kind: ProviderKindDto };
   export type ProjectSpendResponse = {
@@ -982,7 +982,7 @@ export namespace Schemas {
     input_tokens: number;
     name?: (string | null) | undefined;
     output_tokens: number;
-    project_id?: (null | ProjectId) | undefined;
+    project_id?: (ProjectId | null) | undefined;
   };
   export type ProjectCostsResponse = {
     from: string;
@@ -1030,7 +1030,7 @@ export namespace Schemas {
     cost_micros: number;
     detail?: (string | null) | undefined;
     error?: (string | null) | undefined;
-    execution?: (null | ExecutionResponse) | undefined;
+    execution?: (ExecutionResponse | null) | undefined;
     finished_at?: (string | null) | undefined;
     input_tokens: number;
     kind: string;
@@ -1052,17 +1052,17 @@ export namespace Schemas {
   export type SaveBudgetsRequest = Partial<{
     agents: Array<AgentLimitRequest>;
     members: Array<MemberLimitRequest>;
-    organization: null | LimitRequest;
+    organization: LimitRequest | null;
   }>;
   export type SendMessageRequest = Partial<{ message: string | null }>;
   export type SentDiffNotesResponse = {
-    agent_run?: (null | AgentRunOutcome) | undefined;
+    agent_run?: (AgentRunOutcome | null) | undefined;
     comment: CommentResponse;
     notes: Array<DiffNoteResponse>;
   };
   export type SetAttachmentLimitRequest = { max_bytes: number };
   export type SetCurrencyRequest = { currency: string; usd_rate: number };
-  export type SetDefaultAgentRequest = Partial<{ agent_id: null | AgentId }>;
+  export type SetDefaultAgentRequest = Partial<{ agent_id: AgentId | null }>;
   export type SetGithubPersonalTokenActiveRequest = { active: boolean };
   export type SkillId = string;
   export type SkillResponse = {
@@ -1081,11 +1081,11 @@ export namespace Schemas {
   export type SkillListResponse = { items: Array<SkillResponse> };
   export type SourceEventStatusDto = "received" | "card_created" | "ignored" | "failed";
   export type SourceEventResponse = {
-    card_id?: (null | CardId) | undefined;
+    card_id?: (CardId | null) | undefined;
     error?: (string | null) | undefined;
     id: SourceEventId;
     received_at: string;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     source_id: SourceId;
     status: SourceEventStatusDto;
     summary: string;
@@ -1094,10 +1094,10 @@ export namespace Schemas {
   export type SourceListResponse = { items: Array<SourceResponse> };
   export type SubmitTranscriptRequest = {
     body: string;
-    client_id?: (null | ClientId) | undefined;
+    client_id?: (ClientId | null) | undefined;
     meeting_date?: (string | null) | undefined;
     participants?: (Array<string> | null) | undefined;
-    project_id?: (null | ProjectId) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     repository?: (string | null) | undefined;
     title: string;
   };
@@ -1108,7 +1108,7 @@ export namespace Schemas {
     cost_micros: number;
     input_tokens: number;
     output_tokens: number;
-    project_id?: (null | ProjectId) | undefined;
+    project_id?: (ProjectId | null) | undefined;
     title: string;
   };
   export type TaskCostsResponse = { from: string; rows: Array<TaskSpendResponse>; to: string; total: SpentResponse };
@@ -1134,7 +1134,7 @@ export namespace Schemas {
     model: string;
     name: string;
     paused: boolean;
-    reports_to?: (null | AgentId) | undefined;
+    reports_to?: (AgentId | null) | undefined;
     repository_grants: Array<string>;
     revision: number;
     role: string;
@@ -1184,7 +1184,7 @@ export namespace Schemas {
   export type UpdateIntegrationInstanceRequest = Partial<{
     base_url: string | null;
     database: string | null;
-    environment: null | IntegrationEnvironmentDto;
+    environment: IntegrationEnvironmentDto | null;
     login: string | null;
     name: string | null;
     secret: string | null;
@@ -1210,21 +1210,21 @@ export namespace Schemas {
   export type UpdateProjectRequest = Partial<{
     aliases: Array<string> | null;
     archived: boolean | null;
-    client_id: null | ClientId;
+    client_id: ClientId | null;
     description: string | null;
     name: string | null;
     repository: string | null;
   }>;
   export type UpdateRoutineRequest = Partial<{
-    agent_id: null | AgentId;
+    agent_id: AgentId | null;
     allow_writes: boolean | null;
     archived: boolean | null;
     enabled: boolean | null;
-    if_missed: null | IfMissedDto;
-    if_open: null | IfOpenDto;
+    if_missed: IfMissedDto | null;
+    if_open: IfOpenDto | null;
     name: string | null;
-    priority: null | PriorityDto;
-    project_id: null | ProjectId;
+    priority: PriorityDto | null;
+    project_id: ProjectId | null;
     prompt: string | null;
     slug: string | null;
     timezone: string | null;
@@ -1243,11 +1243,11 @@ export namespace Schemas {
     archived: boolean | null;
     auto_run: boolean | null;
     config: Record<string, unknown> | null;
-    default_agent_id: null | AgentId;
+    default_agent_id: AgentId | null;
     description: string | null;
     enabled: boolean | null;
     name: string | null;
-    project_id: null | ProjectId;
+    project_id: ProjectId | null;
     slug: string | null;
   }>;
   export type UpdateTeamAgentRequest = Partial<{
@@ -1261,7 +1261,7 @@ export namespace Schemas {
     model: string | null;
     name: string | null;
     paused: boolean | null;
-    reports_to: null | AgentId;
+    reports_to: AgentId | null;
     repository_grants: Array<string> | null;
     role: string | null;
     skills: Array<string> | null;
@@ -1269,8 +1269,8 @@ export namespace Schemas {
   }>;
   export type UpdateTriggerRequest = Partial<{
     enabled: boolean | null;
-    github: null | GithubTriggerDto;
-    schedule: null | ScheduleDto;
+    github: GithubTriggerDto | null;
+    schedule: ScheduleDto | null;
   }>;
   export type UploadAttachmentRequest = { file: string };
   export type UserSpendResponse = {
@@ -1297,7 +1297,7 @@ export namespace Schemas {
     issue_number?: (number | null) | undefined;
     issue_url?: (string | null) | undefined;
     repository?: (string | null) | undefined;
-    run_id?: (null | RunId) | undefined;
+    run_id?: (RunId | null) | undefined;
     run_status?: (string | null) | undefined;
     title: string;
   };
