@@ -4,7 +4,12 @@
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-TF_DIR="${REPO_ROOT}/deploy/ferriskey/terraform"
+TF_SOURCE="${REPO_ROOT}/deploy/ferriskey/terraform"
+TF_DIR="${TF_DIR:-${TF_SOURCE}}"
+if [ "${TF_DIR}" != "${TF_SOURCE}" ]; then
+    mkdir -p "${TF_DIR}"
+    cp "${TF_SOURCE}"/*.tf "${TF_DIR}/"
+fi
 FERRISKEY_URL="${FERRISKEY_URL:-http://localhost:4110}"
 ORGANIZATION_NAME="${ORGANIZATION_NAME:-Matos Demo}"
 
@@ -137,14 +142,32 @@ for agent in $(jq -r 'keys[]' <<<"${AGENT_CLIENTS}"); do
     AGENT_CREDENTIALS="${AGENT_CREDENTIALS}${AGENT_CREDENTIALS:+,}${agent}=${secret}"
 done
 
+if [ -n "${CREDENTIALS_FILE:-}" ]; then
+    (
+        umask 077
+        printf 'EXCHANGE_CLIENT_ID=matos-api\nEXCHANGE_CLIENT_SECRET=%s\nAGENT_CREDENTIALS=%s\nPROVISIONER_CLIENT_ID=%s\nPROVISIONER_CLIENT_SECRET=%s\n' \
+            "${API_SECRET}" "${AGENT_CREDENTIALS}" "${PROVISIONER_CLIENT_ID}" "${PROVISIONER_SECRET}" >"${CREDENTIALS_FILE}"
+    )
+fi
+
 echo "🏢 organization ${REALM} -> ${ISSUER}"
-docker compose -f "${REPO_ROOT}/docker-compose.yml" exec -T postgres \
-    psql -v ON_ERROR_STOP=1 -U matos -d matos \
+if [ -n "${MATOS_PSQL:-}" ]; then
+    # shellcheck disable=SC2206
+    psql_cmd=(${MATOS_PSQL})
+else
+    psql_cmd=(docker compose -f "${REPO_ROOT}/docker-compose.yml" exec -T postgres psql -U matos -d matos)
+fi
+"${psql_cmd[@]}" -v ON_ERROR_STOP=1 \
     -v slug="${REALM}" -v name="${ORGANIZATION_NAME}" -v issuer="${ISSUER}" >/dev/null <<'SQL'
 INSERT INTO organizations (id, slug, name, issuer_url)
 VALUES (gen_random_uuid(), :'slug', :'name', :'issuer')
 ON CONFLICT (slug) DO UPDATE SET name = EXCLUDED.name, issuer_url = EXCLUDED.issuer_url;
 SQL
+
+if [ -n "${CREDENTIALS_FILE:-}" ]; then
+    echo "✅ ready, credentials in ${CREDENTIALS_FILE}"
+    exit 0
+fi
 
 cat <<SUMMARY
 
