@@ -58,8 +58,5 @@ export function createTestClient() {
 	const wrapper = ({ children }: { children: ReactNode }) => (
 		<QueryClientProvider client={client}>{children}</QueryClientProvider>
 	)
-	const Provider = ({ children }: { children: ReactNode }) => (
-		<QueryClientProvider client={client}>{children}</QueryClientProvider>
-	)
-	return { client, wrapper, Provider }
+	return { client, wrapper, Provider: wrapper }
 }

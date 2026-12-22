@@ -25,8 +25,7 @@ import { ClientDialog } from '#/domain/clients/ui/client-dialog'
 const SEARCH_DELAY_MS = 250
 
 type Editing =
-	| { mode: 'create' }
-	| { mode: 'edit'; client: Schemas.ClientResponse }
+	{ mode: 'create' } | { mode: 'edit'; client: Schemas.ClientResponse }
 
 function useDebounced(value: string): string {
 	const [debounced, setDebounced] = useState(value)

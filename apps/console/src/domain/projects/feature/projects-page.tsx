@@ -26,8 +26,7 @@ import { ProjectCard } from '#/domain/projects/ui/project-card'
 import { ProjectDialog } from '#/domain/projects/ui/project-dialog'
 
 type Editing =
-	| { mode: 'create' }
-	| { mode: 'edit'; project: Schemas.ProjectResponse }
+	{ mode: 'create' } | { mode: 'edit'; project: Schemas.ProjectResponse }
 
 function errorMessage(error: unknown): string {
 	const status = (error as { status?: number } | null)?.status

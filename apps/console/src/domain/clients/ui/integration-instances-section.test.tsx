@@ -324,20 +324,23 @@ describe('IntegrationInstancesSection', () => {
 			'forbidden',
 			'Seuls les administrateurs de l’organisation peuvent gérer les intégrations.',
 		],
-	])('explains a refused creation (%i %s)', async (status, code, message, french) => {
-		asAdmin()
-		serve({
-			...listing([]),
-			[`POST ${LIST}`]: () => json(status, { code, status, message }),
-		})
-		mount()
-		const user = userEvent.setup()
+	])(
+		'explains a refused creation (%i %s)',
+		async (status, code, message, french) => {
+			asAdmin()
+			serve({
+				...listing([]),
+				[`POST ${LIST}`]: () => json(status, { code, status, message }),
+			})
+			mount()
+			const user = userEvent.setup()
 
-		const dialog = await addAnInstance(user)
+			const dialog = await addAnInstance(user)
 
-		expect(await within(dialog).findByText(french)).toBeTruthy()
-		expect(screen.getByRole('dialog')).toBe(dialog)
-	})
+			expect(await within(dialog).findByText(french)).toBeTruthy()
+			expect(screen.getByRole('dialog')).toBe(dialog)
+		},
+	)
 
 	it('edits an instance and leaves the key alone when the field stays empty', async () => {
 		asAdmin()

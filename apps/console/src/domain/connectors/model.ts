@@ -2,10 +2,7 @@ import type { Schemas } from '#/api/api.client'
 import { formatDate } from '#/lib/format'
 
 export type ConnectorState =
-	| 'connected'
-	| 'expired'
-	| 'disconnected'
-	| 'archived'
+	'connected' | 'expired' | 'disconnected' | 'archived'
 
 export function connectorState(
 	connector: Schemas.McpConnectorResponse,

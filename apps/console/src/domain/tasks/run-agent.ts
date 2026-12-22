@@ -150,11 +150,7 @@ export function writesHint(plan: RunPlan): string {
 }
 
 export type RunErrorKind =
-	| 'not_connected'
-	| 'no_provider'
-	| 'github'
-	| 'agent_repositories'
-	| 'message'
+	'not_connected' | 'no_provider' | 'github' | 'agent_repositories' | 'message'
 
 export interface RunErrorInfo {
 	kind: RunErrorKind
