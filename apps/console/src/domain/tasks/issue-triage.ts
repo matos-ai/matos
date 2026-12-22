@@ -95,7 +95,7 @@ export function repositoryOf(
 export function contextBanner(
 	context: Schemas.IssueContextResponse | null,
 ): 'missing_permission' | 'unreachable' | null {
-	if (!context || context.status !== 'unavailable') return null
+	if (context?.status !== 'unavailable') return null
 	return context.reason === 'missing_permission'
 		? 'missing_permission'
 		: 'unreachable'

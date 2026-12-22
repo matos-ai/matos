@@ -205,7 +205,9 @@ describe('TranscriptPage', () => {
 		)
 		expect(await screen.findByText('En attente')).toBeTruthy()
 		const [post] = calls(fetchMock, 'POST /api/v1/transcripts')
-		expect(JSON.parse(String((post?.[1] as RequestInit).body))).toEqual({
+		expect(
+			JSON.parse(String((post?.[1] as RequestInit | undefined)?.body)),
+		).toEqual({
 			title: 'Point lundi',
 			body: 'Alice : salut',
 			meeting_date: '2026-12-01',
@@ -213,7 +215,7 @@ describe('TranscriptPage', () => {
 			project_id: 'p1',
 			client_id: 'cl1',
 		})
-		const headers = new Headers((post?.[1] as RequestInit).headers)
+		const headers = new Headers((post?.[1] as RequestInit | undefined)?.headers)
 		expect(headers.get('Idempotency-Key')).toBeTruthy()
 	})
 
@@ -270,7 +272,9 @@ describe('TranscriptPage', () => {
 			expect(calls(fetchMock, 'POST /api/v1/cards/c1/move')).toHaveLength(1),
 		)
 		const [move] = calls(fetchMock, 'POST /api/v1/cards/c1/move')
-		expect(JSON.parse(String((move?.[1] as RequestInit).body))).toEqual({
+		expect(
+			JSON.parse(String((move?.[1] as RequestInit | undefined)?.body)),
+		).toEqual({
 			to: 'todo',
 			expected_version: 3,
 		})
@@ -290,7 +294,9 @@ describe('TranscriptPage', () => {
 			expect(found).toHaveLength(1)
 			return found
 		})
-		expect(JSON.parse(String((move?.[1] as RequestInit).body))).toEqual({
+		expect(
+			JSON.parse(String((move?.[1] as RequestInit | undefined)?.body)),
+		).toEqual({
 			to: 'rejected',
 			expected_version: 5,
 		})

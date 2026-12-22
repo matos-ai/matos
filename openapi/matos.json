@@ -13767,11 +13767,11 @@
           "current_step": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ActiveStepResponse",
                 "description": "The latest running step; absent while the run waits in the queue."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13881,11 +13881,11 @@
           "github": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GithubTriggerDto",
                 "description": "Required for a GitHub trigger, refused for the others."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -13895,11 +13895,11 @@
           "schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleDto",
                 "description": "Required for a planning trigger, refused for the others."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -14020,10 +14020,10 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -14060,11 +14060,11 @@
           "agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "Null for work no longer tied to an agent."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14175,11 +14175,11 @@
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardId",
                 "description": "The card concerned, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14229,33 +14229,33 @@
           "requested_by_agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "The agent asking for the decision; null when the system asks."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "resumed_run_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunId",
                 "description": "The run started when this tool call or plan was approved, to carry it out."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunId",
                 "description": "The run that asked, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14304,11 +14304,11 @@
           "next_cursor": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ArtifactId",
                 "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -14347,10 +14347,10 @@
           "agent_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentId"
               },
               {
-                "$ref": "#/components/schemas/AgentId"
+                "type": "null"
               }
             ]
           },
@@ -14363,10 +14363,10 @@
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
@@ -14392,10 +14392,10 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -14691,11 +14691,11 @@
           "agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "Null for the organization's budget."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14895,11 +14895,11 @@
           "routing": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RoutingResponse",
                 "description": "How the card found its agent when it was sent with `auto`."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -14996,11 +14996,11 @@
           "assignee_agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "The agent of the team registry the card is assigned to."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -15020,10 +15020,10 @@
           "client": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientRefResponse"
               },
               {
-                "$ref": "#/components/schemas/ClientRefResponse"
+                "type": "null"
               }
             ]
           },
@@ -15044,10 +15044,10 @@
           "created_by_run": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -15067,10 +15067,10 @@
           "estimate": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/EstimateDto"
               },
               {
-                "$ref": "#/components/schemas/EstimateDto"
+                "type": "null"
               }
             ]
           },
@@ -15086,11 +15086,11 @@
           "parent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardId",
                 "description": "The card this one is a subtask of."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -15100,20 +15100,20 @@
           "project": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectRefResponse"
               },
               {
-                "$ref": "#/components/schemas/ProjectRefResponse"
+                "type": "null"
               }
             ]
           },
           "provenance": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProvenanceResponse"
               },
               {
-                "$ref": "#/components/schemas/ProvenanceResponse"
+                "type": "null"
               }
             ]
           },
@@ -15164,11 +15164,11 @@
           "agent_run": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentRunOutcome",
                 "description": "Whether the picked agent started on the card."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -15219,10 +15219,10 @@
           "error": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/InstanceFailureResponse"
               },
               {
-                "$ref": "#/components/schemas/InstanceFailureResponse"
+                "type": "null"
               }
             ]
           },
@@ -15795,10 +15795,10 @@
           "client_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientId"
               },
               {
-                "$ref": "#/components/schemas/ClientId"
+                "type": "null"
               }
             ]
           },
@@ -15825,32 +15825,32 @@
           "parent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardId",
                 "description": "Makes the card a subtask; the nesting stops at three levels."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "priority": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PriorityDto",
                 "description": "Normal when absent."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -15937,11 +15937,11 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunId",
                 "description": "The run whose diff is commented; one of the card's runs."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -16112,10 +16112,10 @@
           "client_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientId"
               },
               {
-                "$ref": "#/components/schemas/ClientId"
+                "type": "null"
               }
             ]
           },
@@ -16160,22 +16160,22 @@
           "if_missed": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/IfMissedDto",
                 "description": "`run_once` by default."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "if_open": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/IfOpenDto",
                 "description": "`skip` by default."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -16185,21 +16185,21 @@
           "priority": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/PriorityDto",
                 "description": "`normal` by default."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -16210,11 +16210,11 @@
           "schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleDto",
                 "description": "Creates a planning trigger with the routine."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -16300,10 +16300,10 @@
           "default_agent_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentId"
               },
               {
-                "$ref": "#/components/schemas/AgentId"
+                "type": "null"
               }
             ]
           },
@@ -16333,10 +16333,10 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -16394,10 +16394,10 @@
           "reports_to": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentId"
               },
               {
-                "$ref": "#/components/schemas/AgentId"
+                "type": "null"
               }
             ]
           },
@@ -16475,22 +16475,22 @@
               "agent_run": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/AgentRunOutcome",
                     "description": "With an agent: whether it started on the card."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               },
               "routing": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/RoutingResponse",
                     "description": "With `assignee_agent_id: \"auto\"`: the agent chosen and why."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               }
@@ -16724,11 +16724,11 @@
           "agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "The agent a new task starts with; null when none is set."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -16806,11 +16806,11 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunId",
                 "description": "The run whose diff was commented; null once that run is deleted."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17050,10 +17050,10 @@
           "issue_context": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/IssueContextResponse"
               },
               {
-                "$ref": "#/components/schemas/IssueContextResponse"
+                "type": "null"
               }
             ]
           },
@@ -17091,10 +17091,10 @@
           "triage": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/TriageResponse"
               },
               {
-                "$ref": "#/components/schemas/TriageResponse"
+                "type": "null"
               }
             ]
           }
@@ -17203,11 +17203,11 @@
           "personal_token": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GithubPersonalTokenResponse",
                 "description": "The caller's own personal access token; `null` when none is stored."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -17253,22 +17253,22 @@
           "app": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GithubAppResponse",
                 "description": "The GitHub App the organization created; `null` until it does."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "installation": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GithubInstallationResponse",
                 "description": "Where that App is installed; `null` until an admin installs it."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -17524,10 +17524,10 @@
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
@@ -17558,10 +17558,10 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -17602,11 +17602,11 @@
           "next_cursor": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/InboxItemId",
                 "description": "Pass it as `cursor` for the next page; null on the last one."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -17711,10 +17711,10 @@
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
@@ -17769,10 +17769,10 @@
           "reverted_by_action_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/IntegrationActionId"
               },
               {
-                "$ref": "#/components/schemas/IntegrationActionId"
+                "type": "null"
               }
             ]
           },
@@ -17782,20 +17782,20 @@
           "reverts_action_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/IntegrationActionId"
               },
               {
-                "$ref": "#/components/schemas/IntegrationActionId"
+                "type": "null"
               }
             ]
           },
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -17926,11 +17926,11 @@
           "agent_run": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentRunOutcome",
                 "description": "Whether the agent started again on the whole thread, or why not\n(`cancel_forbidden` or `cancel_failed` when the run could not be stopped)."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -18057,11 +18057,11 @@
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardId",
                 "description": "The card this issue already became, if any."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -18737,11 +18737,11 @@
           "captain": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ModelRefDto",
                 "description": "The model of the Captain, the chat agent (a chat model that calls\ntools). On a PUT, an absent key keeps the current captain and an\nexplicit `null` clears it; without one, the writer's model serves."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -18777,11 +18777,11 @@
           "integrator": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ModelRefDto",
                 "description": "The model of the Intervenant, the agent that acts on a client's Odoo and\nn8n instances (a chat model that calls tools). On a PUT, an absent key\nkeeps the current one and an explicit `null` clears it; without one,\nthe writer's model serves."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -18791,33 +18791,33 @@
           "reader": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ModelRefDto",
                 "description": "The model that reads PDFs (mistral only). On a PUT, an absent key keeps\nthe current reader and an explicit `null` clears it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "router": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ModelRefDto",
                 "description": "The model of the Routeur, which picks the specialized agent of a task\nsent with `assignee_agent_id: \"auto\"` (a chat model). On a PUT, an\nabsent key keeps the current one and an explicit `null` clears it;\nwithout one, such tasks go to the Généraliste."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "transcriber": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ModelRefDto",
                 "description": "The model that transcribes audio (mistral or openai_compatible only).\nOn a PUT, an absent key keeps the current transcriber and an explicit\n`null` clears it."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -18832,11 +18832,11 @@
           "assignments": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ModelAssignmentsDto",
                 "description": "`null` while the organization has chosen nothing: runs then use the\nworker's default endpoint."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -18964,10 +18964,10 @@
           "price": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PriceResponse"
               },
               {
-                "$ref": "#/components/schemas/PriceResponse"
+                "type": "null"
               }
             ]
           },
@@ -19103,10 +19103,10 @@
           "assignee_agent_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentId"
               },
               {
-                "$ref": "#/components/schemas/AgentId"
+                "type": "null"
               }
             ]
           },
@@ -19119,10 +19119,10 @@
           "client_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientId"
               },
               {
-                "$ref": "#/components/schemas/ClientId"
+                "type": "null"
               }
             ]
           },
@@ -19142,10 +19142,10 @@
           "estimate": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/EstimateDto"
               },
               {
-                "$ref": "#/components/schemas/EstimateDto"
+                "type": "null"
               }
             ]
           },
@@ -19165,30 +19165,30 @@
           "parent_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
           "priority": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PriorityDto"
               },
               {
-                "$ref": "#/components/schemas/PriorityDto"
+                "type": "null"
               }
             ]
           },
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -19238,11 +19238,11 @@
           "status": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/DiffNoteStatusDto",
                 "description": "Only `resolved`, on a sent note, alone."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -19259,11 +19259,11 @@
               "agent_run": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/AgentRunOutcome",
                     "description": "When the change assigned an agent: whether it started on the card."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               }
@@ -19282,11 +19282,11 @@
               "agent_run": {
                 "oneOf": [
                   {
-                    "type": "null"
-                  },
-                  {
                     "$ref": "#/components/schemas/AgentRunOutcome",
                     "description": "When the card has an agent: whether the reply started it again."
+                  },
+                  {
+                    "type": "null"
                   }
                 ]
               }
@@ -19489,10 +19489,10 @@
           "client": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientRefResponse"
               },
               {
-                "$ref": "#/components/schemas/ClientRefResponse"
+                "type": "null"
               }
             ]
           },
@@ -19560,11 +19560,11 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ProjectId",
                 "description": "Null for work outside any project."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -19841,10 +19841,10 @@
           "last_run": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RoutineRunResponse"
               },
               {
-                "$ref": "#/components/schemas/RoutineRunResponse"
+                "type": "null"
               }
             ]
           },
@@ -19872,10 +19872,10 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -19943,21 +19943,21 @@
           "card_column": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/CardColumnDto",
                 "description": "Where the card stands now."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
@@ -19987,10 +19987,10 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -20004,10 +20004,10 @@
           "run_status": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentRunStatusDto"
               },
               {
-                "$ref": "#/components/schemas/AgentRunStatusDto"
+                "type": "null"
               }
             ]
           },
@@ -20033,10 +20033,10 @@
           "trigger_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RoutineTriggerId"
               },
               {
-                "$ref": "#/components/schemas/RoutineTriggerId"
+                "type": "null"
               }
             ]
           }
@@ -20096,11 +20096,11 @@
           "changed_to_agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "The agent the member picked instead with « Changer »."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -20115,11 +20115,11 @@
           "fallback": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/FallbackCauseDto",
                 "description": "Why the task went to the Généraliste; null when the Routeur chose."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -20342,31 +20342,31 @@
           "agent": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/RunAgentRef",
                 "description": "The agent of an agent task run; null for the other runs."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
           "client": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientRefResponse"
               },
               {
-                "$ref": "#/components/schemas/ClientRefResponse"
+                "type": "null"
               }
             ]
           },
@@ -20409,10 +20409,10 @@
           "project": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectRefResponse"
               },
               {
-                "$ref": "#/components/schemas/ProjectRefResponse"
+                "type": "null"
               }
             ]
           },
@@ -20454,10 +20454,10 @@
           "transcript_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/TranscriptId"
               },
               {
-                "$ref": "#/components/schemas/TranscriptId"
+                "type": "null"
               }
             ]
           },
@@ -20529,11 +20529,11 @@
           "organization": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/LimitRequest",
                 "description": "Null removes the organization's budget."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -20603,11 +20603,11 @@
           "agent_run": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentRunOutcome",
                 "description": "When the card has an agent: whether the reply started it again."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -20661,11 +20661,11 @@
           "agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "An agent of the organization that is not archived; null clears it."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -20804,10 +20804,10 @@
           "card_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/CardId"
               },
               {
-                "$ref": "#/components/schemas/CardId"
+                "type": "null"
               }
             ]
           },
@@ -20828,10 +20828,10 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },
@@ -20924,11 +20924,11 @@
           "default_agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "The agent each new card is assigned to."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -20961,10 +20961,10 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -21040,11 +21040,11 @@
           "execution": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ExecutionResponse",
                 "description": "What an `execute` step produced; absent for the other steps."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -21122,10 +21122,10 @@
           "client_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientId"
               },
               {
-                "$ref": "#/components/schemas/ClientId"
+                "type": "null"
               }
             ]
           },
@@ -21148,10 +21148,10 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -21244,10 +21244,10 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ProjectId"
               },
               {
-                "$ref": "#/components/schemas/ProjectId"
+                "type": "null"
               }
             ]
           },
@@ -21409,10 +21409,10 @@
           "reports_to": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentId"
               },
               {
-                "$ref": "#/components/schemas/AgentId"
+                "type": "null"
               }
             ]
           },
@@ -21798,11 +21798,11 @@
           "github": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GithubTriggerDto",
                 "description": "GitHub triggers only."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -21823,11 +21823,11 @@
           "schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleDto",
                 "description": "Planning triggers only."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -21907,10 +21907,10 @@
           "environment": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/IntegrationEnvironmentDto"
               },
               {
-                "$ref": "#/components/schemas/IntegrationEnvironmentDto"
+                "type": "null"
               }
             ]
           },
@@ -22070,10 +22070,10 @@
           "client_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/ClientId"
               },
               {
-                "$ref": "#/components/schemas/ClientId"
+                "type": "null"
               }
             ]
           },
@@ -22103,10 +22103,10 @@
           "agent_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/AgentId"
               },
               {
-                "$ref": "#/components/schemas/AgentId"
+                "type": "null"
               }
             ]
           },
@@ -22133,20 +22133,20 @@
           "if_missed": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/IfMissedDto"
               },
               {
-                "$ref": "#/components/schemas/IfMissedDto"
+                "type": "null"
               }
             ]
           },
           "if_open": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/IfOpenDto"
               },
               {
-                "$ref": "#/components/schemas/IfOpenDto"
+                "type": "null"
               }
             ]
           },
@@ -22159,21 +22159,21 @@
           "priority": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/PriorityDto"
               },
               {
-                "$ref": "#/components/schemas/PriorityDto"
+                "type": "null"
               }
             ]
           },
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ProjectId",
                 "description": "null removes the project."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -22277,11 +22277,11 @@
           "default_agent_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "null removes the default agent."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -22306,11 +22306,11 @@
           "project_id": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ProjectId",
                 "description": "null removes the project."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -22395,11 +22395,11 @@
           "reports_to": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/AgentId",
                 "description": "null removes the manager."
+              },
+              {
+                "type": "null"
               }
             ]
           },
@@ -22449,22 +22449,22 @@
           "github": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/GithubTriggerDto",
                 "description": "GitHub triggers only; replaces every filter."
+              },
+              {
+                "type": "null"
               }
             ]
           },
           "schedule": {
             "oneOf": [
               {
-                "type": "null"
-              },
-              {
                 "$ref": "#/components/schemas/ScheduleDto",
                 "description": "Planning triggers only; replaces the whole schedule."
+              },
+              {
+                "type": "null"
               }
             ]
           }
@@ -22682,10 +22682,10 @@
           "run_id": {
             "oneOf": [
               {
-                "type": "null"
+                "$ref": "#/components/schemas/RunId"
               },
               {
-                "$ref": "#/components/schemas/RunId"
+                "type": "null"
               }
             ]
           },

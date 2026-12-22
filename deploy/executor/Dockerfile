@@ -31,7 +31,7 @@ RUN set -eu; \
     chmod 755 /usr/local/bin/rtk; \
     rm -f "/tmp/$asset"
 
-FROM node:22-slim AS base
+FROM node:26-slim AS base
 
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates build-essential pkg-config libssl-dev curl jq \

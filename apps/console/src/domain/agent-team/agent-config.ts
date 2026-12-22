@@ -33,12 +33,7 @@ export interface AgentForm {
 }
 
 export type StoreField =
-	| 'name'
-	| 'description'
-	| 'role'
-	| 'model'
-	| 'reports'
-	| 'instr'
+	'name' | 'description' | 'role' | 'model' | 'reports' | 'instr'
 export type ConfigFields = Omit<AgentForm, StoreField>
 
 export const FIELD_LABELS: Readonly<Record<keyof AgentForm, string>> = {

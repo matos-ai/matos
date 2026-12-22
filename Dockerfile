@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM lukemathwalker/cargo-chef:0.1.77-rust-1.97.1-bookworm AS chef
+FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.1-bookworm AS chef
 ARG TARGETARCH
 ARG SCCACHE_VERSION=v0.21.0
 WORKDIR /usr/local/src/matos
@@ -46,7 +46,7 @@ RUN --mount=type=cache,id=matos-sccache,target=/var/cache/sccache \
     cargo build --release --locked \
         -p matos-api -p matos-worker -p matos-exporter -p matos-mcp-kanban -p matos-egress-proxy
 
-FROM rust:1.97.1-bookworm AS build-sqlx
+FROM rust:1.100.0-bookworm AS build-sqlx
 RUN cargo install sqlx-cli --version 0.8.6 --no-default-features --features rustls,postgres --locked
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS runtime
@@ -81,15 +81,15 @@ COPY --from=build-sqlx /usr/local/cargo/bin/sqlx /usr/local/bin/sqlx
 COPY migrations /migrations
 ENTRYPOINT ["/usr/local/bin/sqlx", "migrate", "run", "--source", "/migrations"]
 
-FROM node:24-alpine AS build-console
+FROM node:26-alpine AS build-console
 WORKDIR /app
-RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
+RUN npm install -g pnpm@9.15.0
 COPY apps/console/package.json apps/console/pnpm-lock.yaml ./
 RUN pnpm install --frozen-lockfile
 COPY apps/console ./
 RUN pnpm build
 
-FROM nginxinc/nginx-unprivileged:1.28-alpine@sha256:7377697a821c131a924a7105fafbe7414db4e9fcc77a6f08f776f33f141ec3f8 AS console
+FROM nginxinc/nginx-unprivileged:1.31-alpine@sha256:b5047b9b76845eac124358373c6852377c52e4b05834a47647e955dd91cb8f1e AS console
 COPY --chmod=0644 apps/console/nginx.conf /tmp/nginx.conf
 USER root
 RUN sed 's/listen 80;/listen 8080;/' /tmp/nginx.conf > /etc/nginx/conf.d/default.conf \
