@@ -16,6 +16,7 @@ import type { PaletteCommand } from '#/components/layout/palette-filter'
 import { useCommandPalette } from '#/components/layout/use-command-palette'
 import { TooltipProvider } from '#/components/ui/tooltip'
 import { resolveAgentTab } from '#/domain/agent-team/agent-tabs'
+import { AgentBreadcrumb } from '#/domain/agent-team/feature/agent-breadcrumb'
 import { AgentSidebar } from '#/domain/agent-team/feature/agent-sidebar'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { usePendingApprovalsCount } from '#/domain/approvals/hooks/use-approvals'
@@ -188,21 +189,26 @@ function AppLayout() {
 						organization={organization}
 						footer={(isExpanded) => <UserMenuFeature compact={!isExpanded} />}
 					/>
-					{agentPage ? (
-						<AgentSidebar
-							agentId={agentPage.params.agentId}
-							active={resolveAgentTab(agentPage.params.tab)}
-							crumbs={crumbs}
-						/>
-					) : null}
 					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-						<BreadcrumbBar
-							crumbs={crumbs}
-							className={agentPage ? 'lg:hidden' : undefined}
-						/>
-						<main className="flex min-h-0 min-w-0 flex-1 flex-col">
-							<Outlet />
-						</main>
+						{agentPage ? (
+							<AgentBreadcrumb
+								agentId={agentPage.params.agentId}
+								crumbs={crumbs}
+							/>
+						) : (
+							<BreadcrumbBar crumbs={crumbs} />
+						)}
+						<div className="flex min-h-0 min-w-0 flex-1">
+							{agentPage ? (
+								<AgentSidebar
+									agentId={agentPage.params.agentId}
+									active={resolveAgentTab(agentPage.params.tab)}
+								/>
+							) : null}
+							<main className="flex min-h-0 min-w-0 flex-1 flex-col">
+								<Outlet />
+							</main>
+						</div>
 					</div>
 				</div>
 				<CommandPalette

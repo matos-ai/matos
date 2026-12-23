@@ -98,7 +98,7 @@ const SAVE_TABS: ReadonlyArray<AgentTabId> = [
 	'perms',
 ]
 const RECENT = 6
-const SHELL = 'pt-8 pb-16 text-[14px] leading-normal'
+const SHELL = 'pt-4 sm:pt-4 md:pt-4 pb-16 text-[14px] leading-normal'
 
 const byRecent = (a: Task, b: Task) =>
 	Date.parse(b.card.updated_at) - Date.parse(a.card.updated_at)
