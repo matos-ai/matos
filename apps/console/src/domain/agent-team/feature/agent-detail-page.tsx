@@ -348,8 +348,11 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 
 	return (
 		<Page className={SHELL}>
-			<div className="grid gap-8 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10">
+			<div className="grid gap-8 lg:grid-cols-[176px_1px_minmax(0,1fr)] lg:gap-7">
 				<AgentNav agentId={agent.id} active={tab} />
+				<div aria-hidden="true" className="hidden lg:block">
+					<div className="fixed inset-y-0 w-px bg-rail-border" />
+				</div>
 				<div className="min-w-0">
 					<AgentHeader
 						agent={agent}
