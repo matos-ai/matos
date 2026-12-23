@@ -124,7 +124,7 @@ export function ModelRolesSection({ canManage }: Props) {
 				onSuccess: () => {
 					setEdits({})
 					setFallbackEdits(null)
-					setNotice('Modèles des rôles enregistrés')
+					setNotice('Modèles enregistrés')
 				},
 				onError: (error) => setSaveError(describeAssignmentsError(error)),
 			},

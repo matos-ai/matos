@@ -6,7 +6,7 @@ import { useOrgProviderKeys } from '#/domain/providers/hooks/use-providers'
 
 const COPY = {
 	title: 'Modèles',
-	description: "Un modèle par rôle d'agent, chez le fournisseur de ton choix.",
+	description: 'Un modèle par étape, chez le fournisseur de ton choix.',
 	sectionDescription: 'Où tournent les modèles.',
 	loadError: "Impossible de charger les fournisseurs de l'organisation.",
 	emptyTitle: 'Aucune clé pour l’organisation',
