@@ -139,6 +139,28 @@ interface ModelColumnsProps {
 	onClear: (() => void) | undefined
 }
 
+function matchingSections(
+	groups: ReadonlyArray<ModelChoiceGroup>,
+	query: string,
+	byProvider: boolean,
+) {
+	return groups
+		.map((group) => ({
+			group,
+			models: group.models.filter((model) =>
+				matchesQuery(
+					{
+						value: model,
+						label: modelLabel(model),
+						keywords: byProvider ? `${model} ${group.label}` : model,
+					},
+					query,
+				),
+			),
+		}))
+		.filter(({ models }) => models.length > 0)
+}
+
 function ModelColumns({
 	searchRef,
 	label,
@@ -160,22 +182,12 @@ function ModelColumns({
 	const [active, setActive] = useState(0)
 
 	const searching = query.trim() !== ''
-	const sections = groups
-		.filter((group) => searching || group.providerKey === shown)
-		.map((group) => ({
-			group,
-			models: group.models.filter((model) =>
-				matchesQuery(
-					{
-						value: model,
-						label: modelLabel(model),
-						keywords: `${model} ${group.label}`,
-					},
-					query,
-				),
-			),
-		}))
-		.filter(({ models }) => models.length > 0)
+	const modelMatches = matchingSections(groups, query, false)
+	const sections = searching
+		? modelMatches.length > 0
+			? modelMatches
+			: matchingSections(groups, query, true)
+		: modelMatches.filter(({ group }) => group.providerKey === shown)
 	const flat = sections.flatMap(({ group, models }) =>
 		models.map((model) => ({ model, providerKey: group.providerKey })),
 	)

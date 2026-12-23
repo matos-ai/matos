@@ -75,6 +75,22 @@ describe('ModelPicker', () => {
 		})
 	})
 
+	it('matches model names in every provider before provider names', async () => {
+		const perso = choiceGroup('anthropic', 'Perso', [
+			'claude-opus-5-5',
+			'claude-sonnet-5-5',
+		])
+		const { user } = await open({ groups: [perso, CODEX] })
+		await user.keyboard('so')
+		expect(options()).toEqual(['Claude Sonnet 5.5', 'GPT-6 Sol'])
+		await user.clear(screen.getByRole('combobox'))
+		await user.keyboard('perso')
+		expect(options()).toEqual(['Claude Opus 5.5', 'Claude Sonnet 5.5'])
+		await user.clear(screen.getByRole('combobox'))
+		await user.keyboard('produit mini')
+		expect(options()).toEqual(['GPT-6 Mini'])
+	})
+
 	it('sets the reasoning effort next to the model and stays open', async () => {
 		const onEffort = vi.fn()
 		const { user } = await open({
