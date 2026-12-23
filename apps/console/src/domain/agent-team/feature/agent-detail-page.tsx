@@ -22,6 +22,7 @@ import {
 	resolveAgentTab,
 } from '#/domain/agent-team/agent-tabs'
 import { DIRECTION } from '#/domain/agent-team/constants'
+import { UnsavedChangesGuard } from '#/domain/agent-team/feature/unsaved-changes-guard'
 import { adapterNameOf } from '#/domain/agent-team/harness'
 import {
 	useDefaultAgent,
@@ -128,6 +129,8 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const [skillsDraft, setSkillsDraft] = useState<ReadonlyArray<string> | null>(
 		null,
 	)
+
+	const [memoryDraft, setMemoryDraft] = useState<string | null>(null)
 
 	const base = buildForm(agent)
 	const form = draft ?? base
@@ -237,6 +240,8 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const skillsDirty =
 		selectedSkills.length !== agent.skills.length ||
 		selectedSkills.some((skill) => !agent.skills.includes(skill))
+	const memoryDirty =
+		memoryDraft !== null && memoryDraft !== (memory.data?.content ?? '')
 	const saveSkills = () =>
 		update.mutate(
 			{
@@ -345,6 +350,11 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 
 	return (
 		<Page className={SHELL}>
+			<UnsavedChangesGuard
+				active={dirty || skillsDirty || memoryDirty}
+				agentId={agent.id}
+				name={agent.name}
+			/>
 			<AgentHeader
 				agent={agent}
 				adapter={adapter}
@@ -400,14 +410,18 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 						loading={memory.isPending}
 						error={memory.isError}
 						saving={replaceMemory.isPending}
+						draft={memoryDraft}
+						onDraftChange={setMemoryDraft}
 						onRemoveLine={(index) =>
 							saveMemory(
 								withoutLine(memory.data?.content ?? '', index),
 								'Ligne supprimée',
 							)
 						}
-						onSave={(content, onSaved) =>
-							saveMemory(content, 'Mémoire enregistrée', onSaved)
+						onSave={(content) =>
+							saveMemory(content, 'Mémoire enregistrée', () =>
+								setMemoryDraft(null),
+							)
 						}
 					/>
 				) : null}

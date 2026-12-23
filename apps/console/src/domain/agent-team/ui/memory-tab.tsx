@@ -1,5 +1,4 @@
 import { Trash2 } from 'lucide-react'
-import { useState } from 'react'
 import type { Schemas } from '#/api/api.client'
 import { Button } from '#/components/ui/button'
 import { memoryAuthor, memoryLines } from '#/domain/agent-team/agent-memory'
@@ -14,8 +13,10 @@ interface Props {
 	loading: boolean
 	error: boolean
 	saving: boolean
+	draft: string | null
+	onDraftChange: (draft: string | null) => void
 	onRemoveLine: (index: number) => void
-	onSave: (content: string, onSaved: () => void) => void
+	onSave: (content: string) => void
 }
 
 export function MemoryTab({
@@ -23,10 +24,11 @@ export function MemoryTab({
 	loading,
 	error,
 	saving,
+	draft,
+	onDraftChange,
 	onRemoveLine,
 	onSave,
 }: Props) {
-	const [draft, setDraft] = useState<string | null>(null)
 	const content = memory?.content ?? ''
 	const lines = memoryLines(content)
 	const editing = draft !== null
@@ -42,7 +44,7 @@ export function MemoryTab({
 						type="button"
 						variant="outline"
 						size="sm"
-						onClick={() => setDraft(content)}
+						onClick={() => onDraftChange(content)}
 					>
 						Éditer
 					</Button>
@@ -65,21 +67,21 @@ export function MemoryTab({
 						rows={16}
 						maxLength={8000}
 						value={draft}
-						onChange={(event) => setDraft(event.target.value)}
+						onChange={(event) => onDraftChange(event.target.value)}
 					/>
 					<div className="flex justify-end gap-2">
 						<Button
 							type="button"
 							variant="outline"
 							disabled={saving}
-							onClick={() => setDraft(null)}
+							onClick={() => onDraftChange(null)}
 						>
 							Annuler
 						</Button>
 						<Button
 							type="button"
 							disabled={saving}
-							onClick={() => onSave(draft, () => setDraft(null))}
+							onClick={() => onSave(draft)}
 						>
 							Enregistrer
 						</Button>

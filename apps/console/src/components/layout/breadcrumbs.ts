@@ -8,7 +8,6 @@ export interface Crumb {
 
 export interface EntityNames {
 	task: (id: string) => string | undefined
-	agent: (id: string) => string | undefined
 	source: (id: string) => string | undefined
 	routine: (id: string) => string | undefined
 	artifact: (id: string) => string | undefined
@@ -53,7 +52,6 @@ const HOME = 'Tableau de bord'
 
 const NO_NAMES: EntityNames = {
 	task: () => undefined,
-	agent: () => undefined,
 	source: () => undefined,
 	routine: () => undefined,
 	artifact: () => undefined,
@@ -69,7 +67,7 @@ function decode(segment: string): string {
 
 /**
  * Fil d'Ariane de la barre du haut, après l'organisation : la page seule pour une
- * section, la section puis le nom de l'objet pour une fiche (tâche, agent, source, routine,
+ * section, la section puis le nom de l'objet pour une fiche (tâche, source, routine,
  * artifact) ou son
  * identifiant quand l'API ne fournit pas de nom.
  */
@@ -100,9 +98,6 @@ export function breadcrumbs(
 		const taskId = taskPathId(raw)
 		const tag = shortTaskId(taskId)
 		return [parent, { label: names.task(taskId) ?? tag, tag }]
-	}
-	if (section === 'agents') {
-		return [parent, { label: names.agent(raw) ?? raw }]
 	}
 	if (section === 'sources') {
 		return [parent, { label: names.source(raw) ?? raw }]

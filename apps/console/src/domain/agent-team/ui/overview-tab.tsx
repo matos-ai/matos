@@ -208,6 +208,7 @@ export function OverviewTab({
 					actions={
 						<Link
 							to="/agents/$agentId/{-$tab}"
+							resetScroll={false}
 							params={{ ...params, tab: 'runtime' }}
 						>
 							Configurer
@@ -230,6 +231,7 @@ export function OverviewTab({
 					actions={
 						<Link
 							to="/agents/$agentId/{-$tab}"
+							resetScroll={false}
 							params={{ ...params, tab: 'skills' }}
 						>
 							Gérer
@@ -253,6 +255,7 @@ export function OverviewTab({
 					actions={
 						<Link
 							to="/agents/$agentId/{-$tab}"
+							resetScroll={false}
 							params={{ ...params, tab: 'connectors' }}
 						>
 							Gérer

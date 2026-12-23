@@ -85,6 +85,7 @@ export function AgentCard({ agent, missingProvider, activity }: Props) {
 					<h3 id={`agent-${agent.id}`} className="m-0 min-w-0 truncate">
 						<Link
 							to="/agents/$agentId/{-$tab}"
+							resetScroll={false}
 							params={{ agentId: agent.id }}
 							className="text-base font-semibold text-foreground outline-none after:absolute after:inset-0 after:content-['']"
 						>
