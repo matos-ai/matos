@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '#/api/api.client'
 import { renderAtPath } from '#/components/layout/test-router'
+import { AGENT_TABS } from '#/domain/agent-team/agent-tabs'
 import { AgentDetailPage } from '#/domain/agent-team/feature/agent-detail-page'
 import { ADMIN_ROLE } from '#/domain/identity/roles'
 import { skill } from '#/domain/skills/test-fixtures'
@@ -32,7 +33,6 @@ const EXTRA = [
 	'/tasks/$taskId',
 	'/tasks/nouvelle',
 	'/skills',
-	'/audit/{-$tab}',
 ]
 
 type Page = Parameters<typeof AgentDetailPage>[0]
@@ -71,37 +71,22 @@ describe('agent detail page', () => {
 		clearAuth()
 	})
 
-	it('renders the header and four tabs, with the sections of the active one', async () => {
+	it('renders header and eleven tab links with the active one marked', async () => {
 		await open({ agentId: 'a-dev', tab: 'skills' })
 		expect(
 			screen.getByRole('heading', { name: /Dev \(cycle autonome\)/ }),
 		).toBeTruthy()
 		const nav = screen.getByRole('navigation', { name: "Sections de l'agent" })
+		for (const tab of AGENT_TABS)
+			expect(within(nav).getByRole('link', { name: tab.label })).toBeTruthy()
 		expect(
 			within(nav)
-				.getAllByRole('link')
-				.map((link) => link.textContent),
-		).toEqual(["Vue d'ensemble", 'Comportement', 'Accès', 'Réglages'])
-		expect(
-			within(nav)
-				.getByRole('link', { name: 'Comportement' })
-				.getAttribute('aria-current'),
-		).toBe('true')
-		const sections = screen.getByRole('navigation', { name: 'Comportement' })
-		expect(
-			within(sections)
-				.getAllByRole('link')
-				.map((link) => link.getAttribute('href')),
-		).toEqual([
-			'/agents/a-dev/instructions',
-			'/agents/a-dev/memory',
-			'/agents/a-dev/skills',
-		])
-		expect(
-			within(sections)
 				.getByRole('link', { name: 'Compétences' })
 				.getAttribute('aria-current'),
 		).toBe('page')
+		expect(
+			within(nav).getByRole('link', { name: 'Audit →' }).getAttribute('href'),
+		).toBe('/audit/runs')
 		for (const label of ['Assigner une tâche', 'Pause', "Plus d'actions"])
 			expect(screen.getByRole('button', { name: label })).toBeTruthy()
 		for (const label of ['Définir comme principal', 'Lancer'])
@@ -112,9 +97,6 @@ describe('agent detail page', () => {
 	it('falls back to overview and shows the real identity', async () => {
 		await open({ agentId: 'a-dev', tab: 'bogus' })
 		expect(screen.getByText('Harness / Runtime')).toBeTruthy()
-		expect(
-			screen.getByRole('link', { name: "Voir l'audit" }).getAttribute('href'),
-		).toBe('/audit/runs')
 		expect(screen.queryByText('Clé publique')).toBeNull()
 		expect(screen.getByText('Description Dev (cycle autonome)')).toBeTruthy()
 		expect(screen.getByText('Chief of Staff')).toBeTruthy()
