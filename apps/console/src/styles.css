@@ -78,6 +78,10 @@
   --brand-from: #4fc36d;
   --brand-to: #2e8f4e;
 
+  --provider-claude: #d97757;
+  --provider-mistral: #fa520f;
+  --provider-google: #4285f4;
+
   /* PixelCrab: fixed pixel colours, the shell follows the agent's hue. */
   --crab-ink: #1f2430;
   --crab-eye: #ffffff;
@@ -216,6 +220,9 @@
   --color-violet: var(--violet);
   --color-brand-from: var(--brand-from);
   --color-brand-to: var(--brand-to);
+  --color-provider-claude: var(--provider-claude);
+  --color-provider-mistral: var(--provider-mistral);
+  --color-provider-google: var(--provider-google);
 
   --radius-sm: calc(var(--radius) - 2px);
   --radius-md: var(--radius);

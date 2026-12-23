@@ -100,7 +100,10 @@ export function ModelPicker({
 						event.preventDefault()
 						searchRef.current?.focus()
 					}}
-					className="z-50 flex w-[540px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border bg-popover text-[13px] text-popover-foreground shadow-float outline-none sm:flex-row"
+					className={cn(
+						'z-50 flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border bg-popover text-[13px] text-popover-foreground shadow-float outline-none sm:flex-row',
+						effort ? 'w-[400px]' : 'w-[300px]',
+					)}
 				>
 					<ModelColumns
 						searchRef={searchRef}
@@ -200,7 +203,7 @@ function ModelColumns({
 		<>
 			<fieldset
 				aria-label="Fournisseurs"
-				className="m-0 flex min-w-0 shrink-0 gap-1 overflow-auto border-0 border-b bg-rail p-1.5 sm:max-h-[340px] sm:flex-col sm:border-r sm:border-b-0"
+				className="m-0 flex min-w-0 shrink-0 gap-1 overflow-auto border-0 border-b bg-rail p-1 sm:max-h-[272px] sm:flex-col sm:border-r sm:border-b-0"
 			>
 				{groups.map(({ providerKey, label: name, provider }) => {
 					const pressed = !searching && providerKey === shown
@@ -217,16 +220,16 @@ function ModelColumns({
 								setActive(0)
 							}}
 							className={cn(
-								'relative grid size-9 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary',
+								'relative grid size-8 shrink-0 place-items-center rounded-md text-muted-foreground hover:bg-secondary',
 								FOCUS,
 								pressed &&
 									'bg-secondary text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary sm:after:inset-x-auto sm:after:inset-y-2 sm:after:right-0 sm:after:h-auto sm:after:w-0.5',
 							)}
 						>
-							<ProviderLogo type={provider.type} className="size-5" />
+							<ProviderLogo type={provider.type} className="size-3.5" />
 							<span
 								aria-hidden="true"
-								className="absolute right-0.5 bottom-0.5 rounded-[4px] bg-popover px-[3px] text-[9px] leading-[13px] font-semibold text-foreground"
+								className="absolute right-0 bottom-0 rounded-[4px] bg-popover px-0.5 text-[9px] leading-[11px] font-semibold text-foreground"
 							>
 								{initialsOf(provider.name)}
 							</span>
@@ -235,10 +238,10 @@ function ModelColumns({
 				})}
 			</fieldset>
 			<div className="flex min-w-0 flex-1 flex-col">
-				<div className="flex items-center gap-2 border-b px-3">
+				<div className="flex items-center gap-2 border-b px-2.5">
 					<Search
 						aria-hidden="true"
-						className="size-4 shrink-0 text-muted-foreground"
+						className="size-3.5 shrink-0 text-muted-foreground"
 					/>
 					<input
 						ref={searchRef}
@@ -259,14 +262,14 @@ function ModelColumns({
 							setActive(0)
 						}}
 						onKeyDown={onKeyDown}
-						className="h-10 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
+						className="h-8 min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted-foreground"
 					/>
 				</div>
 				<div
 					id={`${uid}-list`}
 					role="listbox"
 					aria-label={`${label} : options`}
-					className="max-h-[300px] flex-1 overflow-y-auto overscroll-contain p-1.5"
+					className="max-h-[240px] flex-1 overflow-y-auto overscroll-contain p-1"
 				>
 					{sections.map(({ group, models }) => (
 						<fieldset
@@ -276,7 +279,7 @@ function ModelColumns({
 						>
 							<p
 								aria-hidden="true"
-								className="m-0 truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground"
+								className="m-0 truncate px-2 py-1 text-[11.5px] text-muted-foreground"
 							>
 								<span className="font-medium text-foreground">
 									{group.provider.name}
@@ -304,16 +307,19 @@ function ModelColumns({
 										onMouseDown={(event) => event.preventDefault()}
 										onClick={() => onChange(choice)}
 										className={cn(
-											'flex h-8 w-full items-center text-left gap-2 rounded-md px-2',
+											'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left',
 											index === active && 'bg-foreground/10',
 										)}
 									>
-										<ProviderLogo type={group.provider.type} />
+										<ProviderLogo
+											type={group.provider.type}
+											className="size-3.5"
+										/>
 										<span className="min-w-0 flex-1 truncate">
 											{modelLabel(model)}
 										</span>
 										{key === selected ? (
-											<Check aria-hidden="true" className="size-4 shrink-0" />
+											<Check aria-hidden="true" className="size-3.5 shrink-0" />
 										) : null}
 									</button>
 								)
@@ -331,7 +337,7 @@ function ModelColumns({
 						type="button"
 						onClick={onClear}
 						className={cn(
-							'border-t px-3.5 py-2.5 text-left text-muted-foreground hover:bg-secondary hover:text-foreground',
+							'border-t px-3 py-1.5 text-left text-muted-foreground hover:bg-secondary hover:text-foreground',
 							FOCUS,
 						)}
 					>
@@ -347,10 +353,10 @@ function EffortColumn({ value, onChange }: Effort) {
 	const id = useId()
 	const efforts = EFFORTS.includes(value) ? EFFORTS : [...EFFORTS, value]
 	return (
-		<div className="shrink-0 border-t sm:w-[160px] sm:border-t-0 sm:border-l">
+		<div className="shrink-0 border-t sm:w-[108px] sm:border-t-0 sm:border-l">
 			<p
 				id={id}
-				className="m-0 flex h-10 items-center border-b px-3.5 text-muted-foreground"
+				className="m-0 flex h-[33px] items-center border-b px-3 text-muted-foreground"
 			>
 				Réflexion
 			</p>
@@ -358,20 +364,20 @@ function EffortColumn({ value, onChange }: Effort) {
 				aria-labelledby={id}
 				value={value}
 				onValueChange={onChange}
-				className="grid gap-0.5 p-1.5"
+				className="grid p-1"
 			>
 				{efforts.map((effort) => (
 					<RadioGroupPrimitive.Item
 						key={effort}
 						value={effort}
 						className={cn(
-							'flex h-8 items-center justify-between rounded-md px-2 text-left hover:bg-secondary',
+							'flex h-7 items-center justify-between rounded-md px-2 text-left hover:bg-secondary',
 							FOCUS,
 						)}
 					>
 						{effort}
 						<RadioGroupPrimitive.Indicator>
-							<Check aria-hidden="true" className="size-4" />
+							<Check aria-hidden="true" className="size-3.5" />
 						</RadioGroupPrimitive.Indicator>
 					</RadioGroupPrimitive.Item>
 				))}
