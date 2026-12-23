@@ -11,6 +11,7 @@ export interface AgentForm {
 	providerKey: string
 	fallbackProviderKey: string
 	fallbackModel: string
+	fallbackEffort: string
 	effort: string
 	adapter: string
 	engine: string
@@ -49,6 +50,7 @@ export const FIELD_LABELS: Readonly<Record<keyof AgentForm, string>> = {
 	providerKey: 'fournisseur',
 	fallbackProviderKey: 'fournisseur de repli',
 	fallbackModel: 'modèle de repli',
+	fallbackEffort: 'effort du modèle de repli',
 	effort: 'effort de réflexion',
 	adapter: 'adaptateur',
 	engine: 'moteur',
@@ -119,6 +121,7 @@ export function buildDefaultConfig(
 		providerKey: '',
 		fallbackProviderKey: '',
 		fallbackModel: '',
+		fallbackEffort: 'Auto',
 		effort: 'Auto',
 		adapter: 'Claude Code',
 		engine: 'ACP',

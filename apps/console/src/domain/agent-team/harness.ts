@@ -44,18 +44,6 @@ export function harnessOfModel(
 	return undefined
 }
 
-export function harnessOfAgent(
-	harnesses: ReadonlyArray<Harness>,
-	model: string,
-	configAdapter: string,
-): Harness | undefined {
-	return (
-		harnessOfModel(harnesses, model) ??
-		harnesses.find((h) => h.name === configAdapter) ??
-		harnesses.find((h) => h.id === 'claude-code')
-	)
-}
-
 export function adapterNameOf(
 	harnesses: ReadonlyArray<Harness>,
 	model: string,

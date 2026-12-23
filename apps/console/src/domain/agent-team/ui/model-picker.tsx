@@ -11,7 +11,7 @@ import {
 	useState,
 } from 'react'
 import { matchesQuery } from '#/components/ui/combobox-model'
-import { EFFORTS } from '#/domain/agent-team/constants'
+import { EFFORT_AUTO, EFFORTS } from '#/domain/agent-team/constants'
 import {
 	choiceValue,
 	initialsOf,
@@ -25,6 +25,7 @@ import { cn } from '#/lib/utils'
 
 interface Effort {
 	value: string
+	disabled?: boolean
 	onChange: (effort: string) => void
 }
 
@@ -62,7 +63,7 @@ export function ModelPicker({
 	const summary = [
 		value.model ? modelLabel(value.model) : placeholder,
 		current?.provider.name,
-		effort && effort.value !== EFFORTS[0] ? effort.value : undefined,
+		effort && effort.value !== EFFORT_AUTO ? effort.value : undefined,
 	].filter((part) => part !== undefined)
 
 	return (
@@ -73,7 +74,7 @@ export function ModelPicker({
 					id={id}
 					disabled={disabled}
 					aria-label={`${label} : ${summary.join(', ')}`}
-					className="flex min-h-[30px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+					className="flex min-h-[30px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{current ? <ProviderLogo type={current.provider.type} /> : null}
 					<span
@@ -361,7 +362,7 @@ function ModelColumns({
 	)
 }
 
-function EffortColumn({ value, onChange }: Effort) {
+function EffortColumn({ value, disabled = false, onChange }: Effort) {
 	const id = useId()
 	const efforts = EFFORTS.includes(value) ? EFFORTS : [...EFFORTS, value]
 	return (
@@ -376,6 +377,7 @@ function EffortColumn({ value, onChange }: Effort) {
 				aria-labelledby={id}
 				value={value}
 				onValueChange={onChange}
+				disabled={disabled}
 				className="grid p-1"
 			>
 				{efforts.map((effort) => (
@@ -383,7 +385,7 @@ function EffortColumn({ value, onChange }: Effort) {
 						key={effort}
 						value={effort}
 						className={cn(
-							'flex h-7 items-center justify-between rounded-md px-2 text-left hover:bg-secondary',
+							'flex h-7 items-center justify-between rounded-md px-2 text-left hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent',
 							FOCUS,
 						)}
 					>
