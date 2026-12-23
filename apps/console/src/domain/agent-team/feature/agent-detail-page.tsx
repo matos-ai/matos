@@ -22,7 +22,7 @@ import {
 	resolveAgentTab,
 } from '#/domain/agent-team/agent-tabs'
 import { DIRECTION } from '#/domain/agent-team/constants'
-import { adapterNameOf } from '#/domain/agent-team/harness'
+import { adapterNameOf, missesProvider } from '#/domain/agent-team/harness'
 import {
 	useDefaultAgent,
 	useSetDefaultAgent,
@@ -69,6 +69,7 @@ import { SourcesTab } from '#/domain/agent-team/ui/sources-tab'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import { useSkills } from '#/domain/skills/hooks/use-skills'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
 import { type Task, toTask } from '#/domain/tasks/model'
@@ -114,6 +115,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const activeRuns = useActiveRuns()
 	const identity = useTeamAgentIdentity(agent.id)
 	const harnesses = useHarnesses().data?.harnesses ?? []
+	const missing = missesProvider(agent, harnesses, useKeySources())
 	const [draft, setDraft] = useState<AgentForm | null>(null)
 	const navigate = useNavigate()
 	const defaultAgent = useDefaultAgent()
@@ -348,6 +350,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 			<AgentHeader
 				agent={agent}
 				adapter={adapter}
+				missingProvider={missing}
 				title={form.title}
 				paused={agent.paused}
 				mood={
@@ -472,6 +475,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 					<RuntimeTab
 						form={form}
 						harnesses={harnesses}
+						missingProvider={missing}
 						reportsOptions={others}
 						onChange={patch}
 					/>

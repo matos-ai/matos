@@ -10,12 +10,14 @@ import {
 	STATE_LABELS,
 	tileLayout,
 } from '#/domain/agent-team/team-card'
+import { ProviderGapBadge } from '#/domain/agent-team/ui/provider-gap-badge'
 import { formatCost } from '#/domain/dashboard/format'
 import { useMoney } from '#/domain/organization/hooks/use-money'
 import { cn } from '#/lib/utils'
 
 interface Props {
 	agent: TeamAgent
+	missingProvider: boolean
 	activity: AgentActivity | 'loading' | 'unavailable'
 }
 
@@ -29,7 +31,7 @@ const STATE_STYLE: Readonly<Record<AgentState, { dot: string; ink: string }>> =
 
 const CHIP = 'rounded-[6px] bg-tile px-2 py-[3px] text-[11.5px]'
 
-export function AgentCard({ agent, activity }: Props) {
+export function AgentCard({ agent, missingProvider, activity }: Props) {
 	const money = useMoney()
 	const state = agentState(agent)
 	const style = STATE_STYLE[state]
@@ -99,6 +101,9 @@ export function AgentCard({ agent, activity }: Props) {
 					<p className="m-0 mt-1.5 line-clamp-3 text-[13px] leading-[1.45] text-foreground/80">
 						{agent.description}
 					</p>
+				) : null}
+				{missingProvider ? (
+					<ProviderGapBadge agentId={agent.id} className="relative z-1 mt-3" />
 				) : null}
 				<ul
 					aria-label="Profil"

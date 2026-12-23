@@ -9,12 +9,14 @@ import {
 import type { TeamAgent } from '#/domain/agent-team/team-agent'
 import { AdapterChip } from '#/domain/agent-team/ui/adapter-chip'
 import { Mascot, type MascotState } from '#/domain/agent-team/ui/mascot'
+import { ProviderGapBadge } from '#/domain/agent-team/ui/provider-gap-badge'
 
 interface Props {
 	agent: TeamAgent
 	adapter: string
 	title: string
 	paused: boolean
+	missingProvider?: boolean
 	mood?: MascotState
 	busy?: boolean
 	/** Cet agent est celui des nouvelles tâches. */
@@ -32,6 +34,7 @@ export function AgentHeader({
 	adapter,
 	title,
 	paused,
+	missingProvider = false,
 	mood = 'idle',
 	busy = false,
 	isDefault = false,
@@ -72,6 +75,7 @@ export function AgentHeader({
 							{meta ? <> · {meta}</> : null}
 						</span>
 					</p>
+					{missingProvider ? <ProviderGapBadge agentId={agent.id} /> : null}
 				</div>
 			</div>
 			<div className="flex flex-wrap items-center gap-2.5">

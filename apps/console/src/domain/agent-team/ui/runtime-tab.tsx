@@ -12,6 +12,7 @@ import { Toggle } from '#/domain/agent-team/ui/toggle'
 interface Props {
 	form: AgentForm
 	harnesses: ReadonlyArray<Harness>
+	missingProvider?: boolean
 	reportsOptions: ReadonlyArray<OptionItem>
 	onChange: (patch: Partial<AgentForm>) => void
 }
@@ -92,6 +93,7 @@ function Switched({
 export function RuntimeTab({
 	form,
 	harnesses,
+	missingProvider = false,
 	reportsOptions,
 	onChange,
 }: Props): ReactNode {
@@ -148,6 +150,15 @@ export function RuntimeTab({
 				/>
 			</DetailSection>
 			<DetailSection title="Modèle" flush>
+				{missingProvider ? (
+					<p className="m-0 border-b bg-signal-attention-soft px-6 py-3.5 font-medium text-signal-attention-ink">
+						Aucune clé ne permet d'utiliser ce modèle.{' '}
+						<Link to="/providers" className="underline">
+							Connecte un fournisseur
+						</Link>{' '}
+						ou choisis un modèle d'un fournisseur déjà connecté.
+					</p>
+				) : null}
 				<Select
 					label="Modèle"
 					value={form.model}

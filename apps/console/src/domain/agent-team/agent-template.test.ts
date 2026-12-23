@@ -4,22 +4,21 @@ import {
 	wizardFromTemplate,
 } from '#/domain/agent-team/agent-template'
 import { buildCreateRequest } from '#/domain/agent-team/wizard'
-import { AUDIT_TESTS, agentTemplate } from '#/test-utils/agent-templates'
-import { HARNESS_LIST } from '#/test-utils/harnesses'
+import { AUDIT_TESTS } from '#/test-utils/agent-templates'
 import { teamAgent } from '#/test-utils/team-agents'
 
 describe('agent templates', () => {
-	it('prefill the wizard with the template and no grant', () => {
-		const state = wizardFromTemplate(AUDIT_TESTS, HARNESS_LIST.harnesses, [
+	it('fill the agent from the template under the chosen name, with no grant', () => {
+		const state = wizardFromTemplate(AUDIT_TESTS, 'Vérif', [
 			'gherkin',
 			'humanizer',
 		])
 		expect(state).toMatchObject({
-			step: 0,
-			name: 'Audit des tests',
+			step: 'template',
+			template: 'audit-tests',
+			name: 'Vérif',
 			role: 'Ingénieur',
 			title: 'Repère les tests manquants.',
-			adapter: 'claude-code',
 			model: 'claude-sonnet-5-5',
 			instr: "Tu es l'agent d'audit des tests de l'équipe.",
 			skills: ['gherkin'],
@@ -27,21 +26,10 @@ describe('agent templates', () => {
 			connectors: [],
 			repositories: [],
 		})
-		const request = buildCreateRequest(state, 'audit-des-tests', ['github'])
+		const request = buildCreateRequest(state, 'verif', ['github'])
 		expect(request.hue).toBe(150)
 		expect(request.connector_grants).toEqual([])
 		expect(request).not.toHaveProperty('repository_grants')
-	})
-
-	it('derive the adapter from the suggested model', () => {
-		const codex = agentTemplate('x', 'X', { suggested_model: 'gpt-6-mini' })
-		const unknown = agentTemplate('y', 'Y', { suggested_model: 'llama-9' })
-		expect(wizardFromTemplate(codex, HARNESS_LIST.harnesses, []).adapter).toBe(
-			'codex',
-		)
-		expect(
-			wizardFromTemplate(unknown, HARNESS_LIST.harnesses, []).adapter,
-		).toBe('')
 	})
 
 	it('count only active specialized agents as usable', () => {

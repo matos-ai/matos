@@ -28,14 +28,6 @@ export const PROVIDER_NAMES: Readonly<Record<ProviderKind, string>> = {
 	openai_compatible: 'OpenAI compatible',
 }
 
-export const KEY_PLACEHOLDERS: Readonly<Record<ProviderKind, string>> = {
-	anthropic: 'sk-ant-…',
-	openai: 'sk-…',
-	mistral: '',
-	google: 'AIza…',
-	openai_compatible: 'sk-…',
-}
-
 export function chipOf(value: string): HarnessChip | undefined {
 	return HARNESS_CHIPS.find((c) => c.id === value || c.name === value)
 }
@@ -102,20 +94,19 @@ export function keySourceOf(
 	return enabledKeyOf(kind, org) ? { kind: 'organization' } : { kind: 'none' }
 }
 
-export function keySourceLabel(source: KeySource, typed: boolean): string {
-	if (typed) return 'Ta nouvelle clé personnelle'
-	switch (source.kind) {
-		case 'personal':
-			return `Ta clé personnelle (${source.preview})`
-		case 'organization':
-			return "Clé de l'organisation"
-		case 'organization-unknown':
-			return "Clé de l'organisation, si elle existe"
-		default:
-			return 'Aucune clé'
-	}
-}
-
 export function hasUsableKey(source: KeySource): boolean {
 	return source.kind !== 'loading' && source.kind !== 'none'
+}
+
+export function missesProvider(
+	agent: { model: string; archived: boolean },
+	harnesses: ReadonlyArray<Harness>,
+	keySource: (kind: ProviderKind) => KeySource,
+): boolean {
+	if (agent.archived) return false
+	const without = (harness: Harness) =>
+		keySource(harness.provider).kind === 'none'
+	if (!agent.model) return harnesses.length > 0 && harnesses.every(without)
+	const harness = harnessOfModel(harnesses, agent.model)
+	return harness !== undefined && without(harness)
 }

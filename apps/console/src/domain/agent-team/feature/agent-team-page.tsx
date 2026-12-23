@@ -1,11 +1,12 @@
-import { useState } from 'react'
 import { Page } from '#/components/layout/page'
 import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import type { AgentFilter } from '#/domain/agent-team/agent-filters'
 import { hasUsableAgent } from '#/domain/agent-team/agent-template'
+import { missesProvider } from '#/domain/agent-team/harness'
 import { useAgentActivity } from '#/domain/agent-team/hooks/use-agent-activity'
+import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
 	useAgentTemplates,
 	useTeamAgents,
@@ -17,7 +18,7 @@ import { AgentsHeader } from '#/domain/agent-team/ui/agents-header'
 import { AgentsTabs } from '#/domain/agent-team/ui/agents-tabs'
 import { ListState } from '#/domain/agent-team/ui/list-state'
 import { TemplateCatalog } from '#/domain/agent-team/ui/template-catalog'
-import { TemplateDialog } from '#/domain/agent-team/ui/template-dialog'
+import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 
 interface Props {
 	filter?: AgentFilter
@@ -34,10 +35,11 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 	const query = useTeamAgents(filter === 'archives')
 	const activity = useAgentActivity()
 	const list = visible(query.data?.items ?? [], filter)
-	const [picking, setPicking] = useState(false)
+	const harnesses = useHarnesses().data?.harnesses ?? []
+	const keySource = useKeySources()
 	const proposeCatalog =
 		filter === 'tous' && query.isSuccess && !hasUsableAgent(query.data.items)
-	const templates = useAgentTemplates(picking || proposeCatalog)
+	const templates = useAgentTemplates(proposeCatalog)
 	const templatesStatus = templates.isError
 		? 'error'
 		: templates.isPending
@@ -46,13 +48,7 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 	const templateItems = templates.data?.items ?? []
 	return (
 		<Page>
-			<AgentsHeader onTemplates={() => setPicking(true)} />
-			<TemplateDialog
-				open={picking}
-				status={templatesStatus}
-				templates={templateItems}
-				onClose={() => setPicking(false)}
-			/>
+			<AgentsHeader />
 			<AgentsTabs active={filter} />
 			<div className="mt-5">
 				{query.isError ? (
@@ -76,7 +72,11 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 						))}
 					</output>
 				) : list.length > 0 ? (
-					<AgentGrid agents={list} activity={activity} />
+					<AgentGrid
+						agents={list}
+						activity={activity}
+						missing={(agent) => missesProvider(agent, harnesses, keySource)}
+					/>
 				) : (
 					<AgentsEmpty filter={filter} />
 				)}
@@ -85,8 +85,8 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 				<section aria-labelledby="agent-templates" className="mt-8">
 					<SectionTitle
 						id="agent-templates"
-						title="Partir d'un gabarit"
-						description="Un agent spécialisé prêt à l'emploi, que tu ajustes avant de l'enregistrer."
+						title="Partir d'un template"
+						description="Un agent spécialisé prêt à l'emploi, que tu ajustes ensuite."
 					/>
 					<TemplateCatalog status={templatesStatus} templates={templateItems} />
 				</section>

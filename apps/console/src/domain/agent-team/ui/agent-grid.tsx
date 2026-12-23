@@ -7,17 +7,19 @@ import { AgentCard } from '#/domain/agent-team/ui/agent-card'
 interface Props {
 	agents: ReadonlyArray<TeamAgent>
 	activity: ReadonlyMap<string, AgentActivity> | 'loading' | 'unavailable'
+	missing: (agent: TeamAgent) => boolean
 }
 
 const NONE: AgentActivity = { runs: 0, costMicros: 0 }
 
-export function AgentGrid({ agents, activity }: Props) {
+export function AgentGrid({ agents, activity, missing }: Props) {
 	return (
 		<div className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4">
 			{agents.map((agent) => (
 				<AgentCard
 					key={agent.id}
 					agent={agent}
+					missingProvider={missing(agent)}
 					activity={
 						typeof activity === 'string'
 							? activity

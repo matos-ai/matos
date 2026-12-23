@@ -2,25 +2,16 @@ import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, expect, it, vi } from 'vitest'
 import { renderAtPath } from '#/components/layout/test-router'
-import type { KeySource } from '#/domain/agent-team/harness'
 import { WizardView } from '#/domain/agent-team/ui/wizard-view'
 import { initialWizard, type WizardState } from '#/domain/agent-team/wizard'
 import type { RepositoriesState } from '#/domain/integrations/hooks/use-github'
+import { TEMPLATES } from '#/test-utils/agent-templates'
 import { expectNoAxeViolations } from '#/test-utils/axe'
-import { HARNESS_LIST } from '#/test-utils/harnesses'
-import { fieldValue } from '#/test-utils/select'
+import { chooseValue, listValues } from '#/test-utils/combobox'
 
 type Props = Parameters<typeof WizardView>[0]
 
 const EXTRA = ['/agents', '/providers', '/settings/integrations/github']
-
-const state = (patch: Partial<WizardState> = {}): WizardState => ({
-	...initialWizard(),
-	name: 'Darnold',
-	adapter: 'claude-code',
-	model: 'claude-sonnet-5-5',
-	...patch,
-})
 
 const mount = async (
 	patch: Partial<WizardState>,
@@ -33,16 +24,25 @@ const mount = async (
 		onCreate: vi.fn(),
 	}
 	const props: Props = {
-		state: state(patch),
+		state: { ...initialWizard(), name: 'Darnold', ...patch },
 		reportsOptions: [{ value: 'iris', label: 'Iris' }],
 		connectors: [{ slug: 'notion', name: 'Notion' }],
 		connectorsLoading: false,
 		repositories: { kind: 'not_connected' } as RepositoriesState,
-		harnesses: HARNESS_LIST.harnesses,
-		harnessesStatus: 'success',
-		keySource: { kind: 'none' } as KeySource,
-		skillOptions: ['revue-de-code', 'redaction'],
+		templates: TEMPLATES.items,
+		templatesStatus: 'success',
+		models: [
+			{ harness: 'Claude Code', models: ['claude-sonnet-5-5'] },
+			{ harness: 'Codex', models: ['gpt-6-sol', 'gpt-6-mini'] },
+		],
+		modelsLoading: false,
+		skills: [
+			{ slug: 'revue', name: 'Revue de code' },
+			{ slug: 'redaction', name: 'Rédaction' },
+		],
+		skillsLoading: false,
 		canAdvance: true,
+		busy: false,
 		...handlers,
 		...extra,
 	}
@@ -51,72 +51,78 @@ const mount = async (
 }
 
 describe('WizardView', () => {
-	it('step 0 asks for a name and patches it', async () => {
+	it('asks for a name first', async () => {
 		const user = userEvent.setup()
-		const { onChange } = await mount({ step: 0, name: '' })
+		const { onChange, onNext } = await mount({ name: '' })
 		expect(
 			await screen.findByRole('heading', {
 				name: 'Rencontre ton prochain agent',
 			}),
 		).toBeTruthy()
-		await user.type(screen.getByLabelText("Nom de l'agent"), 'D')
+		const input = screen.getByLabelText("Nom de l'agent")
+		await user.type(input, 'D')
 		expect(onChange).toHaveBeenCalledWith({ name: 'D' })
+		await user.type(input, '{Enter}')
+		expect(onNext).toHaveBeenCalledTimes(1)
 		expect(screen.getByRole('link', { name: 'Annuler' })).toBeTruthy()
+		expect(screen.queryByRole('button', { name: '← Retour' })).toBeNull()
 	})
 
-	it('step 1 lists the harnesses and patches the choice with its default model', async () => {
+	it('stays on the name while it is empty', async () => {
 		const user = userEvent.setup()
-		const { onChange } = await mount({ step: 1, adapter: '' })
-		expect(
-			await screen.findAllByRole('button', { pressed: false }),
-		).toHaveLength(4)
-		await user.click(screen.getByRole('button', { name: 'Codex' }))
-		expect(onChange).toHaveBeenCalledWith({
-			adapter: 'codex',
-			model: 'gpt-6-sol',
-			key: '',
+		const { onNext } = await mount({ name: '' }, { canAdvance: false })
+		const next = await screen.findByRole('button', { name: 'Continuer →' })
+		expect((next as HTMLButtonElement).disabled).toBe(true)
+		await user.type(screen.getByLabelText("Nom de l'agent"), '{Enter}')
+		expect(onNext).not.toHaveBeenCalled()
+	})
+
+	it('offers a template or a blank start', async () => {
+		const user = userEvent.setup()
+		const { onChange, onBack } = await mount({ step: 'start' })
+		await user.click(
+			await screen.findByRole('button', { name: 'Utiliser un template' }),
+		)
+		expect(onChange).toHaveBeenCalledWith({ step: 'template' })
+		await user.click(screen.getByRole('button', { name: 'From scratch' }))
+		expect(onChange).toHaveBeenCalledWith({ step: 'config', template: '' })
+		await user.click(screen.getByRole('button', { name: '← Retour' }))
+		expect(onBack).toHaveBeenCalledTimes(1)
+		expect(screen.queryByRole('button', { name: "Créer l'agent" })).toBeNull()
+	})
+
+	it('lists the templates and creates from the chosen one', async () => {
+		const user = userEvent.setup()
+		const { onChange, onCreate } = await mount({
+			step: 'template',
+			template: 'securite',
 		})
+		expect(
+			(await screen.findByRole('button', { name: 'Sécurité' })).getAttribute(
+				'aria-pressed',
+			),
+		).toBe('true')
+		await user.click(screen.getByRole('button', { name: 'Audit des tests' }))
+		expect(onChange).toHaveBeenCalledWith({ template: 'audit-tests' })
+		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
+		expect(onCreate).toHaveBeenCalledTimes(1)
 	})
 
-	it('step 1 says when the harnesses are loading or failed', async () => {
-		const loading = await mount({ step: 1 }, { harnessesStatus: 'pending' })
-		expect(await screen.findByText('Chargement des adaptateurs…')).toBeTruthy()
-		loading.unmount()
-		await mount({ step: 1 }, { harnessesStatus: 'error' })
+	it('says when the templates cannot be loaded', async () => {
+		await mount({ step: 'template' }, { templatesStatus: 'error' })
 		expect((await screen.findByRole('alert')).textContent).toBe(
-			'Impossible de charger les adaptateurs.',
+			'Impossible de charger les templates.',
 		)
 	})
 
-	it('step 2 asks for a key when none exists and patches it', async () => {
+	it('gives the full configuration from scratch', async () => {
 		const user = userEvent.setup()
-		const { onChange } = await mount({ step: 2 })
+		const { onChange } = await mount({
+			step: 'config',
+			model: 'claude-sonnet-5-5',
+		})
 		expect(
-			await screen.findByRole('heading', { name: 'Clé Anthropic' }),
-		).toBeTruthy()
-		await user.type(screen.getByLabelText('Clé API Anthropic'), 'k')
-		expect(onChange).toHaveBeenCalledWith({ key: 'k' })
-		expect(
-			screen.getByRole('link', { name: 'Gérer mes fournisseurs' }),
-		).toBeTruthy()
-	})
-
-	it('step 2 asks for nothing when a key is already available', async () => {
-		await mount(
-			{ step: 2 },
-			{ keySource: { kind: 'personal', preview: 'sk-…ab' } },
-		)
-		expect(
-			await screen.findByText(/Ta clé personnelle \(sk-…ab\)/),
-		).toBeTruthy()
-		expect(screen.queryByLabelText('Clé API Anthropic')).toBeNull()
-	})
-
-	it('step 3 renders the configuration fields and patches them', async () => {
-		const user = userEvent.setup()
-		const { onChange } = await mount({ step: 3 })
-		expect(
-			await screen.findByRole('heading', { name: 'Configurer Darnold' }),
+			await screen.findByRole('heading', { name: 'Configure Darnold' }),
 		).toBeTruthy()
 		for (const label of [
 			'Rôle',
@@ -126,84 +132,52 @@ describe('WizardView', () => {
 			'Effort de réflexion',
 			'Cadence des réveils',
 			/Instructions de départ/,
+			'Compétences',
 		]) {
 			expect(screen.getByLabelText(label)).toBeTruthy()
 		}
-		expect(fieldValue(screen.getByLabelText('Modèle'))).toBe(
+		expect(await listValues(user, screen.getByLabelText('Modèle'))).toEqual([
 			'claude-sonnet-5-5',
-		)
+			'gpt-6-sol',
+			'gpt-6-mini',
+		])
 		await user.type(screen.getByLabelText('Titre'), 'R')
 		expect(onChange).toHaveBeenCalledWith({ title: 'R' })
-		await user.click(screen.getByRole('checkbox', { name: 'redaction' }))
+		await chooseValue(user, screen.getByLabelText('Compétences'), 'redaction')
 		expect(onChange).toHaveBeenCalledWith({ skills: ['redaction'] })
 		await user.click(screen.getByRole('checkbox', { name: 'Notion' }))
 		expect(onChange).toHaveBeenCalledWith({ connectors: ['notion'] })
+		expect(screen.getByRole('link', { name: 'Connecter GitHub' })).toBeTruthy()
 	})
 
-	it('step 3 offers to connect GitHub when it is not connected', async () => {
-		await mount({ step: 3 })
-		expect(
-			await screen.findByRole('link', { name: 'Connecter GitHub' }),
-		).toBeTruthy()
-	})
-
-	it('step 4 recaps the choices', async () => {
-		const { onCreate } = await mount({
-			step: 4,
-			skills: ['redaction'],
-			connectors: ['notion'],
-			repositories: ['acme/site'],
-		})
+	it('still creates the agent when no provider is connected', async () => {
 		const user = userEvent.setup()
-		expect(
-			await screen.findByRole('heading', { name: 'Tout est prêt' }),
-		).toBeTruthy()
-		expect(screen.getByText('Notion')).toBeTruthy()
-		expect(screen.getByText('acme/site')).toBeTruthy()
-		expect(screen.getByText('1 activées')).toBeTruthy()
+		const { onCreate } = await mount({ step: 'config' }, { models: [] })
+		expect(await screen.findByText(/Aucun fournisseur connecté/)).toBeTruthy()
+		expect(screen.queryByLabelText('Modèle')).toBeNull()
 		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
 		expect(onCreate).toHaveBeenCalledTimes(1)
 	})
 
-	it('disables Next when the step cannot advance, and calls Next otherwise', async () => {
-		const user = userEvent.setup()
-		const blocked = await mount({ step: 0, name: '' }, { canAdvance: false })
-		const next = await screen.findByRole('button', {
-			name: "Choisir l'adaptateur →",
-		})
-		expect((next as HTMLButtonElement).disabled).toBe(true)
-		await user.click(next)
-		expect(blocked.onNext).not.toHaveBeenCalled()
-		blocked.unmount()
-		const open = await mount({ step: 0 })
-		await user.click(
-			await screen.findByRole('button', { name: "Choisir l'adaptateur →" }),
-		)
-		expect(open.onNext).toHaveBeenCalledTimes(1)
+	it('blocks a second click while the agent is being created', async () => {
+		await mount({ step: 'config' }, { busy: true })
+		const button = await screen.findByRole('button', { name: 'Création…' })
+		expect((button as HTMLButtonElement).disabled).toBe(true)
 	})
 
-	it('calls Back from the later steps only', async () => {
-		const user = userEvent.setup()
-		const view = await mount({ step: 3 })
-		await user.click(await screen.findByRole('button', { name: '← Retour' }))
-		expect(view.onBack).toHaveBeenCalledTimes(1)
-		view.unmount()
-		await mount({ step: 0 })
-		await screen.findByRole('link', { name: 'Annuler' })
-		expect(screen.queryByRole('button', { name: '← Retour' })).toBeNull()
-	})
-
-	it('marks the current step in the progress list', async () => {
-		await mount({ step: 3 })
+	it('marks the current step', async () => {
+		await mount({ step: 'config' })
 		const list = await screen.findByRole('list', { name: 'Étapes de création' })
-		const current = within(list)
-			.getAllByRole('listitem')
-			.filter((item) => item.getAttribute('aria-current') === 'step')
-		expect(current.map((item) => item.textContent)).toEqual(['2Configuration'])
+		expect(
+			within(list)
+				.getAllByRole('listitem')
+				.filter((item) => item.getAttribute('aria-current') === 'step')
+				.map((item) => item.textContent),
+		).toEqual(['3. Configuration'])
 	})
 
 	it('has no accessibility violation on any step', async () => {
-		for (const step of [0, 1, 2, 3, 4]) {
+		for (const step of ['name', 'start', 'template', 'config'] as const) {
 			const view = await mount({ step, skills: ['redaction'] })
 			await screen.findByRole('heading', { level: 1 })
 			await expectNoAxeViolations(view.container)
