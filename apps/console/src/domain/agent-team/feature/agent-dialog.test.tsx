@@ -43,6 +43,7 @@ describe('agent dialog', () => {
 		expect(within(trail).getByText(DEV.name).getAttribute('aria-current')).toBe(
 			'page',
 		)
+		expect(trail.previousElementSibling?.querySelector('svg')).toBeTruthy()
 		expect(
 			within(dialog)
 				.getByRole('link', { name: 'Assigner une tâche' })
