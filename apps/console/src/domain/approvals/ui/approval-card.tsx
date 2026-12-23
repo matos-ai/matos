@@ -71,7 +71,7 @@ export function ApprovalCard({
 	return (
 		<article
 			aria-label={a.title}
-			className="squircle rounded-xl border bg-card px-5 py-5 md:px-[22px]"
+			className="squircle rounded-xl border bg-card px-5 py-4 md:px-4"
 		>
 			<div className="flex flex-wrap items-start gap-3.5">
 				<span className="squircle flex size-10 flex-none items-center justify-center rounded-md bg-tile">

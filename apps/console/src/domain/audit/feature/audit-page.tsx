@@ -36,7 +36,7 @@ interface Props {
 
 function Loading() {
 	return (
-		<output className="block py-5 text-[14px] text-muted-foreground">
+		<output className="block py-4 text-[14px] text-muted-foreground">
 			Chargement…
 		</output>
 	)
@@ -243,7 +243,7 @@ export function AuditPage({ tab }: Props) {
 			/>
 			<TabNav
 				variant="segmented"
-				className="mb-6"
+				className="mb-5"
 				label="Sections de l'audit"
 				tabs={AUDIT_TABS.map((item) => ({
 					label: item.label,

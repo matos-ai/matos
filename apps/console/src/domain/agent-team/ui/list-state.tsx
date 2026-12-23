@@ -9,7 +9,7 @@ interface Props {
 
 export function ListState({ title, description, action }: Props) {
 	return (
-		<div role="alert" className="py-6">
+		<div role="alert" className="py-5">
 			<SectionTitle title={title} description={description} />
 			{action}
 		</div>

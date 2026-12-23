@@ -65,7 +65,7 @@ export function StartTiles() {
 					<Link
 						key={start.title}
 						{...start.link}
-						className="relative flex h-[300px] flex-col justify-end overflow-hidden rounded-xl bg-tile p-[22px] text-foreground squircle hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						className="relative flex h-[300px] flex-col justify-end overflow-hidden rounded-xl bg-tile p-4 text-foreground squircle hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
 						<span
 							aria-hidden="true"

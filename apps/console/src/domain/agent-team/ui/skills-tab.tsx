@@ -20,7 +20,7 @@ interface Props {
 	onRetry: () => void
 }
 
-const ROW = 'border-t px-6 py-3.5 first:border-t-0'
+const ROW = 'border-t px-5 py-3 first:border-t-0'
 
 export function SkillsTab({
 	active,
@@ -56,7 +56,7 @@ export function SkillsTab({
 			actions={<Link to="/skills">Gérer les compétences</Link>}
 		>
 			{error ? (
-				<div role="alert" className="grid justify-items-start gap-3 px-6 py-5">
+				<div role="alert" className="grid justify-items-start gap-3 px-5 py-4">
 					<p className="m-0 text-signal-danger">
 						Impossible de charger les compétences.
 					</p>
@@ -65,13 +65,13 @@ export function SkillsTab({
 					</Button>
 				</div>
 			) : loading ? (
-				<output className="block px-6 py-5 text-muted-foreground">
+				<output className="block px-5 py-4 text-muted-foreground">
 					Chargement des compétences…
 				</output>
 			) : (
 				<>
 					{catalog.length > 0 ? (
-						<div className="border-b px-6 py-4">
+						<div className="border-b px-5 py-3">
 							<Input
 								type="search"
 								aria-label="Rechercher une compétence"
@@ -85,7 +85,7 @@ export function SkillsTab({
 						</div>
 					) : null}
 					{needle && shown.length + shownUnknown.length === 0 ? (
-						<p role="status" className="m-0 px-6 py-5 text-muted-foreground">
+						<p role="status" className="m-0 px-5 py-4 text-muted-foreground">
 							{`Aucune compétence ne correspond à « ${needle} ».`}
 						</p>
 					) : null}

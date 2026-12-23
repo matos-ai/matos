@@ -47,7 +47,7 @@ export function ProposalCard({ proposal }: Props) {
 	}
 
 	return (
-		<article className="flex flex-col gap-2 rounded-lg border bg-card px-3 py-[11px]">
+		<article className="flex flex-col gap-2 rounded-lg border bg-card px-3 py-2">
 			<div className="flex flex-wrap items-center gap-2">
 				<Link
 					to="/tasks/$taskId"

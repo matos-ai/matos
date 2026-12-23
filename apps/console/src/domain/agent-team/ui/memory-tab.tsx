@@ -52,15 +52,15 @@ export function MemoryTab({
 			}
 		>
 			{error ? (
-				<p role="alert" className="m-0 px-6 py-5 text-signal-danger">
+				<p role="alert" className="m-0 px-5 py-4 text-signal-danger">
 					Impossible de charger la mémoire.
 				</p>
 			) : loading ? (
-				<output className="m-0 block px-6 py-5 text-muted-foreground">
+				<output className="m-0 block px-5 py-4 text-muted-foreground">
 					Chargement de la mémoire…
 				</output>
 			) : editing ? (
-				<div className="grid gap-3 p-5">
+				<div className="grid gap-3 p-4">
 					<textarea
 						aria-label="Mémoire"
 						className={cn(CTL, 'font-mono text-[11.5px]')}
@@ -113,7 +113,7 @@ export function MemoryTab({
 				</ul>
 			)}
 			{memory?.updated_by && memory.updated_at && !editing ? (
-				<p className="m-0 border-t px-6 py-3 text-[12px] text-muted-foreground">
+				<p className="m-0 border-t px-5 py-3 text-[12px] text-muted-foreground">
 					Mis à jour par {memoryAuthor(memory.updated_by)} ·{' '}
 					{relativeAge(memory.updated_at)}
 				</p>

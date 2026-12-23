@@ -53,7 +53,7 @@ function NotificationForm({ settings, onSaved }: FormProps) {
 	}
 
 	return (
-		<form onSubmit={submit} noValidate className="grid max-w-[620px] gap-6">
+		<form onSubmit={submit} noValidate className="grid max-w-[620px] gap-5">
 			<div className="grid gap-3">
 				<h3 className="m-0 text-sm font-semibold">E-mail</h3>
 				<Field label="Adresse e-mail" error={errors.email}>

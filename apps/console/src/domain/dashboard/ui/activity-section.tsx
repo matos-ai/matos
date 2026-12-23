@@ -74,7 +74,7 @@ export function ActivitySection({
 						</Tabs.List>
 					}
 				/>
-				<dl className="m-0 mt-6 grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-6">
+				<dl className="m-0 mt-5 grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-5">
 					{kpis.map((kpi) => (
 						<div key={kpi.label}>
 							<dt className="text-[13px] text-muted-foreground">{kpi.label}</dt>
@@ -98,7 +98,7 @@ export function ActivitySection({
 					<Tabs.Content
 						key={m.id}
 						value={m.id}
-						className="mt-7 rounded-xl bg-tile p-[22px] squircle focus-visible:outline-2 focus-visible:outline-ring"
+						className="mt-5 rounded-xl bg-tile p-4 squircle focus-visible:outline-2 focus-visible:outline-ring"
 					>
 						{status === 'ready' && bars.length > 0 ? (
 							<>

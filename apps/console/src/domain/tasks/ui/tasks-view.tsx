@@ -122,7 +122,7 @@ function TaskRow({
 	onDecide,
 }: RowProps) {
 	return (
-		<li className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-1 py-[13px] hover:bg-tile/60">
+		<li className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-1 py-2.5 hover:bg-tile/60">
 			{showStatus ? <StatusIcon status={rowStatus(task, running)} /> : null}
 			<span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
 				{task.shortId}
@@ -192,7 +192,7 @@ export function TasksList({
 	onDecide,
 }: ListProps) {
 	return (
-		<div className="mt-8 flex flex-col gap-9">
+		<div className="mt-6 flex flex-col gap-7">
 			{groups.map((group) => {
 				const rows = expanded.has(group.key)
 					? group.tasks
@@ -242,7 +242,7 @@ interface BoardProps {
 
 export function TasksBoard({ groups, agentOf }: BoardProps) {
 	return (
-		<div className="mt-7 overflow-x-auto pb-2">
+		<div className="mt-5 overflow-x-auto pb-2">
 			<div className="grid auto-cols-[minmax(240px,1fr)] grid-flow-col gap-3.5">
 				{groups.map((group) => (
 					<section

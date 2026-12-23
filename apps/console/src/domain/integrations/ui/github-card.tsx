@@ -19,7 +19,7 @@ interface Props {
 
 export function GithubCard({ icon, title, subtitle, state, children }: Props) {
 	return (
-		<section className="squircle min-w-0 rounded-xl border bg-card p-5">
+		<section className="squircle min-w-0 rounded-xl border bg-card p-4">
 			<div className="flex items-center gap-3">
 				{icon}
 				<div className="min-w-0 flex-1">

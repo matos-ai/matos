@@ -6,7 +6,7 @@ export const ROW =
 
 /** Ligne de la fiche agent : plus haute, marges alignées sur les cartes. */
 export const DETAIL_ROW =
-	'flex min-h-14 w-full min-w-0 items-center gap-3.5 border-t px-6 py-3 text-left first:border-t-0 hover:bg-secondary/60'
+	'flex min-h-12 w-full min-w-0 items-center gap-3.5 border-t px-5 py-3 text-left first:border-t-0 hover:bg-secondary/60'
 
 export function Rows({ children }: { children: ReactNode }) {
 	return <div>{children}</div>
@@ -73,7 +73,7 @@ export function Empty({
 }) {
 	return (
 		<div
-			className={cn('px-6 py-10 text-center text-muted-foreground', className)}
+			className={cn('px-5 py-8 text-center text-muted-foreground', className)}
 		>
 			{icon}
 			{title ? (

@@ -13,7 +13,7 @@ interface Props {
 export function ClientCard({ item, busy, onEdit, onToggleArchive }: Props) {
 	const { client, open_cards, project_count } = item
 	return (
-		<article className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card px-3 py-[11px]">
+		<article className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card px-3 py-2">
 			<h3 className="m-0 text-[13px] font-semibold">
 				<Link
 					to="/clients/$clientId"

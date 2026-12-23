@@ -309,7 +309,7 @@ export function TaskDetails({
 					</>
 				) : null}
 			</dl>
-			<h2 className="m-0 mt-7 text-[13px] font-semibold text-muted-foreground">
+			<h2 className="m-0 mt-5 text-[13px] font-semibold text-muted-foreground">
 				Garde-fous
 			</h2>
 			<ul className="m-0 mt-3 flex list-none flex-col gap-2.5 p-0 text-[13px]">

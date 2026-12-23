@@ -94,7 +94,7 @@ interface NoteProps {
 /** État vide d'une liste Studio : une ligne forte, puis la phrase grise. */
 export function EmptyNote({ title, children }: NoteProps) {
 	return (
-		<div className="py-5">
+		<div className="py-4">
 			<p className="m-0 text-[15px] font-semibold">{title}</p>
 			{children ? (
 				<p className="m-0 mt-1 text-[14px] text-muted-foreground">{children}</p>

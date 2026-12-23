@@ -115,13 +115,13 @@ function TaskList({
 }) {
 	if (error)
 		return (
-			<p role="alert" className="m-0 px-6 py-5 text-signal-danger">
+			<p role="alert" className="m-0 px-5 py-4 text-signal-danger">
 				Impossible de charger les tâches.
 			</p>
 		)
 	if (loading)
 		return (
-			<output className="m-0 block px-6 py-5 text-muted-foreground">
+			<output className="m-0 block px-5 py-4 text-muted-foreground">
 				Chargement des tâches…
 			</output>
 		)
@@ -136,7 +136,7 @@ function TaskList({
 						<Link
 							to="/tasks/$taskId"
 							params={{ taskId: taskPathId(task.id) }}
-							className="flex min-h-14 min-w-0 items-center gap-4 px-6 py-3 text-[15px] hover:bg-secondary/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+							className="flex min-h-12 min-w-0 items-center gap-4 px-5 py-3 text-[15px] hover:bg-secondary/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
 						>
 							<StatusIcon status={task.status} className="size-[18px]" />
 							<span className="min-w-0 flex-1 truncate">{task.title}</span>
@@ -151,7 +151,7 @@ function TaskList({
 				))}
 			</ul>
 			{more > 0 ? (
-				<p className="m-0 border-t px-6 py-3.5 text-center text-[13px] text-muted-foreground">
+				<p className="m-0 border-t px-5 py-3 text-center text-[13px] text-muted-foreground">
 					+{more} {more > 1 ? 'autres tâches' : 'autre tâche'}
 				</p>
 			) : null}

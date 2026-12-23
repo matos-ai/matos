@@ -262,7 +262,7 @@ export function OrganizationPage() {
 						: 'Réservé aux admins.'
 				}
 			/>
-			<div className="flex max-w-[760px] flex-col gap-9">
+			<div className="flex max-w-[760px] flex-col gap-7">
 				<SettingsGroup id="settings-organization" title="Organisation">
 					<SettingsRow
 						label="Nom"

@@ -14,7 +14,7 @@ export function OrganizationProvidersPage() {
 	const personal = useMyProviderKeys()
 	const admin = useIsAdmin()
 	return (
-		<Page className="gap-12">
+		<Page className="gap-9">
 			<PageHeader
 				title="Modèles"
 				description="Les fournisseurs, et le modèle de chaque étape."

@@ -41,7 +41,7 @@ export function CostBar({ subject, slices, total, runs, slotOf }: Props) {
 	return (
 		<section
 			aria-label="Répartition du coût"
-			className="squircle mt-9 rounded-xl bg-tile px-[22px] py-5"
+			className="squircle mt-7 rounded-xl bg-tile px-4 py-4"
 		>
 			<div className="flex flex-wrap items-baseline justify-between gap-2">
 				<h2 className="m-0 text-[15px] font-semibold">Coût par {subject}</h2>

@@ -242,7 +242,7 @@ export function AppRail({
 								key={section.label || 'general'}
 								className={cn(
 									'flex flex-col gap-px',
-									index > 0 && (isExpanded ? 'mt-[22px]' : 'mt-3.5'),
+									index > 0 && (isExpanded ? 'mt-4' : 'mt-3.5'),
 								)}
 							>
 								{section.label ? (

@@ -77,7 +77,7 @@ export function AgentSidebarView({ agentId, active }: Props) {
 				<Link
 					to="/audit/{-$tab}"
 					params={{ tab: 'runs' }}
-					className={cn(ITEM, 'mt-[22px]')}
+					className={cn(ITEM, 'mt-4')}
 				>
 					<History aria-hidden="true" strokeWidth={1.7} className={RAIL_ICON} />
 					Audit →

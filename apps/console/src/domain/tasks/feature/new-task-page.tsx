@@ -16,7 +16,7 @@ export function NewTaskPage({ agentId }: Props) {
 					agentId={agentId}
 					autoFocus
 					heading={(agent) => (
-						<div className="mb-6 grid gap-4">
+						<div className="mb-5 grid gap-4">
 							{agent ? <PixelCrab hue={agent.hue} scale={2} /> : null}
 							<h1 className="m-0 text-page-title">
 								{agent

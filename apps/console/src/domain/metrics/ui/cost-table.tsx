@@ -137,7 +137,7 @@ export function CostTable({
 				key={column}
 				className={cn(
 					NUMERIC,
-					'border-b border-hairline py-[13px]',
+					'border-b border-hairline py-2.5',
 					column === 'cost' && 'font-semibold',
 				)}
 			>
@@ -145,7 +145,7 @@ export function CostTable({
 			</td>
 		))
 	return (
-		<div className="mt-6 overflow-x-auto">
+		<div className="mt-5 overflow-x-auto">
 			<table className="w-full min-w-[640px] border-collapse text-[13.5px]">
 				<thead>
 					<tr className="text-left text-[12.5px] text-muted-foreground">
@@ -175,7 +175,7 @@ export function CostTable({
 								<tr>
 									<th
 										scope="row"
-										className="border-b border-hairline py-[13px] pr-2 text-left font-normal"
+										className="border-b border-hairline py-2.5 pr-2 text-left font-normal"
 									>
 										{expandable ? (
 											<button
@@ -223,11 +223,11 @@ export function CostTable({
 				</tbody>
 				<tfoot>
 					<tr className="font-semibold">
-						<th scope="row" className="py-[13px] pr-2 text-left">
+						<th scope="row" className="py-2.5 pr-2 text-left">
 							Total
 						</th>
 						{columns.map((column) => (
-							<td key={column} className={cn(NUMERIC, 'py-[13px]')}>
+							<td key={column} className={cn(NUMERIC, 'py-2.5')}>
 								{value(column, total, money, runs)}
 							</td>
 						))}

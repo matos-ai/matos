@@ -91,12 +91,12 @@ export function ClientPage({ clientId }: Props) {
 					{clientErrorMessage(update.error)}
 				</InlineAlert>
 			) : null}
-			<p className="m-0 mb-6 text-[13px]">
+			<p className="m-0 mb-5 text-[13px]">
 				<Link to="/clients" className="text-primary-ink">
 					Tous les clients
 				</Link>
 			</p>
-			<section aria-labelledby="client-notes-title" className="mb-8">
+			<section aria-labelledby="client-notes-title" className="mb-6">
 				<h2
 					id="client-notes-title"
 					className="m-0 mb-2 text-[13px] font-semibold"
@@ -107,7 +107,7 @@ export function ClientPage({ clientId }: Props) {
 					{client.notes || 'Aucune note.'}
 				</p>
 			</section>
-			<section aria-labelledby="client-projects-title" className="mb-8">
+			<section aria-labelledby="client-projects-title" className="mb-6">
 				<h2
 					id="client-projects-title"
 					className="m-0 mb-2 text-[13px] font-semibold"
@@ -156,7 +156,7 @@ export function ClientPage({ clientId }: Props) {
 					))}
 				</dl>
 			</section>
-			<div className="mt-8">
+			<div className="mt-6">
 				<IntegrationInstancesSection
 					clientId={client.id}
 					archived={client.archived}

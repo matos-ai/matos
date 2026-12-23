@@ -202,7 +202,7 @@ function StartChoice({
 			aria-label={title}
 			aria-describedby={id}
 			onClick={onClick}
-			className="squircle flex flex-col items-start gap-2 rounded-xl border bg-background p-5 text-left transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring"
+			className="squircle flex flex-col items-start gap-2 rounded-xl border bg-background p-4 text-left transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring"
 		>
 			<Icon aria-hidden="true" className="size-5" />
 			<b className="text-[15px] font-semibold">{title}</b>
@@ -387,10 +387,7 @@ export function WizardView(props: Props) {
 				disabled={busy}
 				onSelect={(next) => onChange({ step: next })}
 			/>
-			<div
-				key={step}
-				className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-6 sm:px-6"
-			>
+			<div key={step} className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-6">
 				<div className="flex flex-col items-center pt-1.5 pb-3.5 text-center">
 					<Mascot name={state.name} hue={state.hue} state="idle" />
 					<h3 className="mt-1.5 mb-0.5 text-2xl leading-[1.4] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">
@@ -452,7 +449,7 @@ export function WizardView(props: Props) {
 					{props.error}
 				</InlineAlert>
 			) : null}
-			<div className="flex shrink-0 items-center justify-between border-t border-rail-border px-5 py-3 sm:px-6">
+			<div className="flex shrink-0 items-center justify-between border-t border-rail-border px-5 py-3">
 				{step === 'name' ? (
 					<Button type="button" variant="ghost" onClick={props.onCancel}>
 						Annuler

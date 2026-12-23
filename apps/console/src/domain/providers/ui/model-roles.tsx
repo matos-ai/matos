@@ -95,7 +95,7 @@ export function ModelRoles({
 				</output>
 			) : (
 				<>
-					<div className="flex flex-col gap-9">
+					<div className="flex flex-col gap-7">
 						{ROLE_GROUPS.map((group) => (
 							<SettingsGroup key={group.id} id={group.id} title={group.title}>
 								<ul className="m-0 list-none divide-y divide-hairline p-0">

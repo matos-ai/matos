@@ -47,7 +47,7 @@ export function DetailSection({
 					<p className="m-0 basis-full text-muted-foreground">{description}</p>
 				) : null}
 			</header>
-			<div className={cn(CARD, !flush && 'p-6')}>{children}</div>
+			<div className={cn(CARD, !flush && 'p-5')}>{children}</div>
 		</section>
 	)
 }
@@ -55,7 +55,7 @@ export function DetailSection({
 /** Grille de deux sections, une seule colonne sous 900 px. */
 export function SectionGrid({ children }: { children: ReactNode }) {
 	return (
-		<div className="grid items-start gap-x-6 gap-y-10 min-[900px]:grid-cols-2">
+		<div className="grid items-start gap-x-6 gap-y-8 min-[900px]:grid-cols-2">
 			{children}
 		</div>
 	)

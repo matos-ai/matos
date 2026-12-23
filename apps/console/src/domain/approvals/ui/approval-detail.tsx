@@ -80,7 +80,7 @@ export function ApprovalDetail({ approval: a }: { approval: Approval }) {
 								{plan.repository} depuis {plan.baseBranch}
 							</DialogDescription>
 						</DialogHeader>
-						<div className="min-h-0 flex-1 overflow-auto rounded-md border bg-background px-5 py-4">
+						<div className="min-h-0 flex-1 overflow-auto rounded-md border bg-background px-5 py-3">
 							<Markdown source={plan.plan} variant="document" />
 						</div>
 					</DialogContent>

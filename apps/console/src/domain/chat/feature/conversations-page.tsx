@@ -49,7 +49,7 @@ export function ConversationsPage() {
 				description="Parlez au Capitaine : il cherche, propose des cartes et vous laisse décider."
 			/>
 			<Composer
-				className="mb-8"
+				className="mb-6"
 				label="Message au Capitaine"
 				placeholder="Que voulez-vous demander au Capitaine ?"
 				value={value}

@@ -67,7 +67,7 @@ function ListStatus({
 		)
 	if (state.loading)
 		return (
-			<output className="block py-5 text-[14px] text-muted-foreground">
+			<output className="block py-4 text-[14px] text-muted-foreground">
 				{pendingLabel}
 			</output>
 		)
@@ -172,7 +172,7 @@ export function ApprovalsView({
 								icon={History}
 								title="Aucune décision ces 7 derniers jours"
 								description="Les demandes approuvées, refusées ou expirées apparaissent ici."
-								className="py-10"
+								className="py-8"
 							/>
 						) : (
 							<DecidedList

@@ -58,7 +58,7 @@ export function DescriptionField({
 	}
 
 	return (
-		<div className="mb-6">
+		<div className="mb-5">
 			<h2 className={SECTION_TITLE}>Description</h2>
 			{draft === null ? (
 				<button
@@ -191,7 +191,7 @@ export function CriteriaField({
 	}
 
 	return (
-		<div className="mb-6">
+		<div className="mb-5">
 			<h2 className={SECTION_TITLE}>Critères d'acceptation</h2>
 			{criteria.length > 0 ? (
 				<ul className="m-0 mt-2 flex list-none flex-col gap-2 p-0">

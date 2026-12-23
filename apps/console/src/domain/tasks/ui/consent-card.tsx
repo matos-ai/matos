@@ -85,7 +85,7 @@ export function ConsentCard({ approval, busy, onDecide }: Props) {
 	return (
 		<article
 			aria-label={approval.title}
-			className="squircle rounded-xl border border-signal-attention/40 bg-signal-attention-soft/50 px-[18px] py-4"
+			className="squircle rounded-xl border border-signal-attention/40 bg-signal-attention-soft/50 px-[18px] py-3"
 		>
 			<p className="m-0 flex items-center gap-2 text-[13px] font-semibold text-signal-attention-ink">
 				<Shield aria-hidden="true" className="size-4" />
