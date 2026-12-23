@@ -162,6 +162,7 @@ function AppLayout() {
 		else command.run?.()
 	}
 
+	const crumbs = breadcrumbs(pathname, names)
 	const fixedHeight = pathname.startsWith('/tasks/')
 
 	return (
@@ -191,10 +192,14 @@ function AppLayout() {
 						<AgentSidebar
 							agentId={agentPage.params.agentId}
 							active={resolveAgentTab(agentPage.params.tab)}
+							crumbs={crumbs}
 						/>
 					) : null}
 					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
-						<BreadcrumbBar crumbs={breadcrumbs(pathname, names)} />
+						<BreadcrumbBar
+							crumbs={crumbs}
+							className={agentPage ? 'lg:hidden' : undefined}
+						/>
 						<main className="flex min-h-0 min-w-0 flex-1 flex-col">
 							<Outlet />
 						</main>
