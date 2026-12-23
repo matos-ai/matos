@@ -52,7 +52,7 @@ interface Props {
 }
 
 const CONTROL =
-	'h-9 min-w-0 flex-1 rounded-[10px] border bg-card px-3 font-mono text-[13px] text-foreground squircle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60'
+	'h-9 min-w-0 flex-1 rounded-md border bg-card px-3 font-mono text-[13px] text-foreground squircle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60'
 
 export function ModelRoles({
 	rows,
@@ -121,7 +121,7 @@ export function ModelRoles({
 					{canManage && dirty ? (
 						<div className="mt-4 flex flex-wrap items-center gap-2">
 							<Button
-								className="h-9 rounded-[10px] px-3.5 text-sm squircle"
+								className="h-9 rounded-md px-3.5 text-sm squircle"
 								disabled={saving || missing.length > 0}
 								onClick={onSave}
 							>
@@ -216,7 +216,7 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 				<span className="flex items-center gap-2 text-[14.5px]">
 					{spec.label}
 					{row.suggested ? (
-						<span className="rounded-[6px] bg-tile px-1.5 py-px text-[11.5px] font-medium text-foreground/80">
+						<span className="rounded-sm bg-tile px-1.5 py-px text-[11.5px] font-medium text-foreground/80">
 							Suggéré
 						</span>
 					) : null}

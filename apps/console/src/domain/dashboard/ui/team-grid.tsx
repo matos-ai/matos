@@ -56,7 +56,7 @@ export function TeamGrid({ status, members, hidden }: Props) {
 								<Link
 									to="/agents/$agentId/{-$tab}"
 									params={{ agentId: member.id }}
-									className="flex h-full flex-col gap-3.5 rounded-[14px] bg-tile p-5 text-foreground squircle hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+									className="flex h-full flex-col gap-3.5 rounded-xl bg-tile p-5 text-foreground squircle hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 								>
 									<span className="flex items-center justify-between">
 										<span className="grid size-[52px] place-items-center rounded-lg bg-card shadow-[0_1px_0_var(--border)]">

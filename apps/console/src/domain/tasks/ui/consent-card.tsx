@@ -28,7 +28,7 @@ const CONSEQUENCE: Record<OnApprove, string> = {
 
 const MONO = 'font-mono text-[13px]'
 const BOX =
-	'squircle max-h-72 overflow-auto rounded-[10px] border bg-card px-3 py-2'
+	'squircle max-h-72 overflow-auto rounded-md border bg-card px-3 py-2'
 
 function Detail({ approval }: { approval: Approval }) {
 	const plan = planOf(approval)
@@ -85,7 +85,7 @@ export function ConsentCard({ approval, busy, onDecide }: Props) {
 	return (
 		<article
 			aria-label={approval.title}
-			className="squircle rounded-[16px] border border-signal-attention/40 bg-signal-attention-soft/50 px-[18px] py-4"
+			className="squircle rounded-xl border border-signal-attention/40 bg-signal-attention-soft/50 px-[18px] py-4"
 		>
 			<p className="m-0 flex items-center gap-2 text-[13px] font-semibold text-signal-attention-ink">
 				<Shield aria-hidden="true" className="size-4" />
@@ -102,7 +102,7 @@ export function ConsentCard({ approval, busy, onDecide }: Props) {
 			</p>
 			<div className="mt-3.5 flex flex-wrap gap-2">
 				<Button
-					className="squircle h-9 rounded-[10px] px-4 text-sm"
+					className="squircle h-9 rounded-md px-4 text-sm"
 					disabled={busy}
 					aria-label={`Autoriser : ${approval.title}`}
 					onClick={() => onDecide(approval.id, 'approve')}
@@ -111,7 +111,7 @@ export function ConsentCard({ approval, busy, onDecide }: Props) {
 				</Button>
 				<Button
 					variant="outline"
-					className="squircle h-9 rounded-[10px] border-border px-4 text-sm"
+					className="squircle h-9 rounded-md border-border px-4 text-sm"
 					disabled={busy}
 					aria-label={`Refuser : ${approval.title}`}
 					onClick={() => onDecide(approval.id, 'reject')}

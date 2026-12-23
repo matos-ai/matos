@@ -54,7 +54,7 @@ function formatDate(value: string): string {
 const APP_ICON = (
 	<span
 		aria-hidden="true"
-		className="squircle grid size-10 shrink-0 place-items-center rounded-[11px] bg-action text-action-foreground"
+		className="squircle grid size-10 shrink-0 place-items-center rounded-lg bg-action text-action-foreground"
 	>
 		<GitBranch className="size-5" strokeWidth={1.8} />
 	</span>
@@ -256,7 +256,7 @@ function MyAccount({ onNotice }: { onNotice: (message: string) => void }) {
 					</p>
 					<Button
 						variant="secondary"
-						className="squircle h-8 rounded-[8px]"
+						className="squircle h-8 rounded-sm"
 						disabled={disconnect.isPending}
 						onClick={() => setConfirming(true)}
 					>
@@ -275,7 +275,7 @@ function MyAccount({ onNotice }: { onNotice: (message: string) => void }) {
 						</InlineAlert>
 					) : null}
 					<Button
-						className="squircle h-8 rounded-[8px]"
+						className="squircle h-8 rounded-sm"
 						onClick={connect}
 						disabled={authorize.isPending}
 					>
@@ -442,7 +442,7 @@ function OrganizationGithub({
 					<Button
 						asChild
 						variant="secondary"
-						className="squircle h-8 rounded-[8px]"
+						className="squircle h-8 rounded-sm"
 					>
 						<a href={app.html_url} target="_blank" rel="noreferrer">
 							Gérer sur GitHub
@@ -451,7 +451,7 @@ function OrganizationGithub({
 					</Button>
 					<Button
 						variant="ghost"
-						className="squircle h-8 rounded-[8px]"
+						className="squircle h-8 rounded-sm"
 						disabled={disconnect.isPending}
 						onClick={() => setConfirm('disconnect')}
 					>
@@ -513,7 +513,7 @@ function OrganizationGithub({
 					) : null}
 					<div>
 						<Button
-							className="squircle h-8 rounded-[8px]"
+							className="squircle h-8 rounded-sm"
 							onClick={goInstall}
 							disabled={!app || install.isPending}
 						>

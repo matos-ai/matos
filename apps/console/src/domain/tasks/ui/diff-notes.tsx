@@ -76,7 +76,7 @@ export function InlineNote({
 	resolving: boolean
 }) {
 	return (
-		<div className="squircle my-1 grid gap-1 rounded-[10px] border bg-card px-3 py-2 font-sans text-[13px] whitespace-normal text-foreground">
+		<div className="squircle my-1 grid gap-1 rounded-md border bg-card px-3 py-2 font-sans text-[13px] whitespace-normal text-foreground">
 			<div className="flex items-center gap-2 text-xs text-muted-foreground">
 				<MessageSquareText aria-hidden="true" className="size-3.5" />
 				<span>
@@ -129,7 +129,7 @@ export function DiffNoteDrafts({
 		<section
 			aria-label="Notes sur le diff"
 			className={cn(
-				'squircle grid gap-2 rounded-[14px] border bg-card px-3.5 py-3 text-[13px]',
+				'squircle grid gap-2 rounded-xl border bg-card px-3.5 py-3 text-[13px]',
 				className,
 			)}
 		>

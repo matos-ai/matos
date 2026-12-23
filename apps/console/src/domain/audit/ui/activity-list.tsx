@@ -71,7 +71,7 @@ function ActivityRow({
 	return (
 		<li className="border-b">
 			<details className="group">
-				<summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-[8px] px-1 py-3 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+				<summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3.5 gap-y-1.5 rounded-sm px-1 py-3 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
 					<time
 						dateTime={event.occurred_at}
 						title={formatDateTimeSeconds(event.occurred_at)}
@@ -95,7 +95,7 @@ function ActivityRow({
 						</span>
 					</span>
 					{decision ? (
-						<Pill tone={decision.tone} className="rounded-[6px]">
+						<Pill tone={decision.tone} className="rounded-sm">
 							{decision.label}
 						</Pill>
 					) : null}
@@ -107,7 +107,7 @@ function ActivityRow({
 						className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
 					/>
 				</summary>
-				<dl className="m-0 mb-3.5 ml-1 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-5 gap-y-2.5 squircle rounded-[10px] bg-tile px-3.5 py-3 text-[12.5px] md:ml-[74px]">
+				<dl className="m-0 mb-3.5 ml-1 grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-x-5 gap-y-2.5 squircle rounded-md bg-tile px-3.5 py-3 text-[12.5px] md:ml-[74px]">
 					<Fact label="Sujet">
 						<span className="font-mono">{subjectOf(event.actor)}</span>
 					</Fact>

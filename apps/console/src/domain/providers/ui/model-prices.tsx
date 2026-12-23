@@ -118,7 +118,7 @@ function PriceItem({
 					</span>
 					<span className="w-24">
 						{model.price?.custom ? (
-							<span className="rounded-[6px] bg-tile px-2 py-0.5 text-[11.5px] font-semibold text-foreground/80">
+							<span className="rounded-sm bg-tile px-2 py-0.5 text-[11.5px] font-semibold text-foreground/80">
 								Personnalisé
 							</span>
 						) : null}

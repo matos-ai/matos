@@ -18,7 +18,7 @@ interface Props {
 const NAV = {
 	underline: 'mb-3.5 flex gap-0.5 overflow-x-auto border-b',
 	segmented:
-		'squircle inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-[9px] bg-secondary p-0.5',
+		'squircle inline-flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-md bg-secondary p-0.5',
 }
 
 const TAB = {
@@ -28,7 +28,7 @@ const TAB = {
 		'focus-visible:outline-2 focus-visible:outline-offset-0 focus-visible:outline-ring',
 	),
 	segmented: cn(
-		'squircle inline-flex min-h-[30px] items-center whitespace-nowrap rounded-[7px] px-3 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground motion-reduce:transition-none',
+		'squircle inline-flex min-h-[30px] items-center whitespace-nowrap rounded-sm px-3 text-[13px] font-medium text-foreground/80 transition-colors hover:text-foreground motion-reduce:transition-none',
 		'aria-[current=page]:bg-card aria-[current=page]:font-semibold aria-[current=page]:text-foreground aria-[current=page]:shadow-raised',
 		'focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring',
 	),

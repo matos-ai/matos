@@ -70,7 +70,7 @@ function Leading({ kind, row }: { kind: RowKind; row: CostRow }) {
 		return (
 			<span
 				aria-hidden="true"
-				className="squircle flex size-7 shrink-0 items-center justify-center rounded-[8px] bg-tile"
+				className="squircle flex size-7 shrink-0 items-center justify-center rounded-sm bg-tile"
 			>
 				<PixelCrab hue={row.hue ?? 0} />
 			</span>
@@ -82,7 +82,7 @@ function Leading({ kind, row }: { kind: RowKind; row: CostRow }) {
 				'flex size-7 shrink-0 items-center justify-center text-[11.5px] font-bold',
 				kind === 'person'
 					? 'rounded-full bg-secondary'
-					: 'squircle rounded-[8px] bg-tile',
+					: 'squircle rounded-sm bg-tile',
 			)}
 		>
 			{kind === 'person'
@@ -182,7 +182,7 @@ export function CostTable({
 												type="button"
 												aria-expanded={expanded}
 												onClick={() => toggle(row.key)}
-												className="flex max-w-full items-center gap-1.5 rounded-[6px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+												className="flex max-w-full items-center gap-1.5 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 											>
 												<ChevronRight
 													aria-hidden="true"

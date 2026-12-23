@@ -54,7 +54,7 @@ export function StopButton({
 				'inline-flex items-center gap-1.5 rounded-md border text-[13px] font-medium text-foreground hover:bg-secondary disabled:opacity-60',
 				showLabel
 					? 'h-7 px-2.5'
-					: 'squircle size-[34px] justify-center rounded-[10px]',
+					: 'squircle size-[34px] justify-center rounded-md',
 			)}
 		>
 			{cancelling ? (
@@ -189,7 +189,7 @@ function StatusMark({ status }: { status: ToolStatus }) {
 }
 
 const ROW =
-	'flex w-full min-w-0 items-center gap-2.5 rounded-[8px] py-[7px] text-left text-[13px] outline-none hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring'
+	'flex w-full min-w-0 items-center gap-2.5 rounded-sm py-[7px] text-left text-[13px] outline-none hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring'
 
 function ToolRow({ block }: { block: ToolBlock }) {
 	const [open, setOpen] = useState(false)
@@ -325,7 +325,7 @@ function ToolGroup({ tools, active }: { tools: ToolBlock[]; active: boolean }) {
 	const [open, setOpen] = useState(active || tools.length <= 5)
 	const [head, ...kinds] = toolsSummary(tools).split(' · ')
 	return (
-		<li className="squircle min-w-0 overflow-hidden rounded-[14px] border bg-card">
+		<li className="squircle min-w-0 overflow-hidden rounded-xl border bg-card">
 			<button
 				type="button"
 				aria-expanded={open}

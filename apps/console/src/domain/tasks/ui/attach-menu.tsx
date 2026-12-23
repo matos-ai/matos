@@ -111,14 +111,14 @@ export function AttachMenu({
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					aria-label="Ajouter un fichier, un projet ou des dépôts"
-					className="squircle grid size-[34px] cursor-pointer place-items-center rounded-[10px] text-foreground/80 transition-colors hover:bg-tile hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
+					className="squircle grid size-[34px] cursor-pointer place-items-center rounded-md text-foreground/80 transition-colors hover:bg-tile hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 				>
 					<Plus aria-hidden="true" className="size-[17px]" />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent
 					align="start"
 					side="bottom"
-					className="squircle w-[220px] rounded-[14px] p-1.5"
+					className="squircle w-[220px] rounded-xl p-1.5"
 				>
 					{onFiles ? (
 						<DropdownMenuItem onSelect={() => picker.current?.click()}>
@@ -136,7 +136,7 @@ export function AttachMenu({
 								</span>
 							) : null}
 						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="squircle w-[280px] rounded-[14px] p-0">
+						<DropdownMenuSubContent className="squircle w-[280px] rounded-xl p-0">
 							<Search
 								label="Rechercher un projet"
 								value={projectQuery}
@@ -176,7 +176,7 @@ export function AttachMenu({
 								</span>
 							) : null}
 						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="squircle w-[280px] rounded-[14px] p-0">
+						<DropdownMenuSubContent className="squircle w-[280px] rounded-xl p-0">
 							<Search
 								label="Rechercher un dépôt"
 								value={repoQuery}

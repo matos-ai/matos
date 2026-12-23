@@ -20,11 +20,11 @@ export function EmptyState({
 	return (
 		<div
 			className={cn(
-				'squircle flex flex-col items-center justify-center gap-4 rounded-[16px] border-[1.5px] border-border border-dashed px-6 py-16 text-center',
+				'squircle flex flex-col items-center justify-center gap-4 rounded-xl border-[1.5px] border-border border-dashed px-6 py-16 text-center',
 				className,
 			)}
 		>
-			<span className="squircle flex size-11 items-center justify-center rounded-[12px] bg-tile text-foreground">
+			<span className="squircle flex size-11 items-center justify-center rounded-lg bg-tile text-foreground">
 				<Icon className="size-5" aria-hidden="true" />
 			</span>
 			<div className="flex max-w-sm flex-col gap-1">

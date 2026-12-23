@@ -18,7 +18,7 @@ export function AgentAvatar({ hue, size = 20, label, className }: AvatarProps) {
 /** Le crabe d'un agent posé sur une tuile de 36 px, en tête de ses messages. */
 export function AgentTile({ hue, label }: { hue: number; label?: string }) {
 	return (
-		<span className="squircle grid size-9 shrink-0 place-items-center rounded-[10px] bg-tile">
+		<span className="squircle grid size-9 shrink-0 place-items-center rounded-md bg-tile">
 			<PixelCrab hue={hue} label={label} />
 		</span>
 	)

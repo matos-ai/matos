@@ -146,7 +146,7 @@ export function RunDetails({
 	}
 	return (
 		<Wrapper className={cn('grid gap-1.5', !inline && 'pl-[50px]')}>
-			<div className="squircle overflow-hidden rounded-[14px] border bg-card">
+			<div className="squircle overflow-hidden rounded-xl border bg-card">
 				<button
 					type="button"
 					aria-expanded={open}
