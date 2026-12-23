@@ -186,7 +186,7 @@ export function RuntimeTab({
 			</DetailSection>
 			<DetailSection title="Modèle" flush>
 				{missingProvider && !providers.loading ? (
-					<p className="m-0 border-b bg-signal-attention-soft px-6 py-3.5 font-medium text-signal-attention-ink">
+					<p className="m-0 border-b bg-signal-attention-soft px-5 py-3 font-medium text-signal-attention-ink">
 						{models.length > 0 ? (
 							"Fournisseur à choisir : sélectionne un modèle chez l'un de tes fournisseurs."
 						) : (
@@ -242,7 +242,7 @@ export function RuntimeTab({
 						}
 					/>
 				</FieldRow>
-				<p className="m-0 border-t px-6 py-4 text-muted-foreground">
+				<p className="m-0 border-t px-5 py-3 text-muted-foreground">
 					Avec un fournisseur personnel, seule la personne qui l'a ajouté peut
 					lancer l'agent.{' '}
 					<Link to="/settings/providers" className="text-primary-ink underline">

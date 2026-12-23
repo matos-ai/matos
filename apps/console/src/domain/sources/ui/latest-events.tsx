@@ -43,7 +43,7 @@ export function LatestEvents({ events, sourceName, now }: Props) {
 				return (
 					<li
 						key={event.id}
-						className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b px-1 py-[13px]"
+						className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-b px-1 py-2.5"
 					>
 						<time
 							dateTime={event.received_at}

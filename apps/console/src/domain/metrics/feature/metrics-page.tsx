@@ -98,7 +98,7 @@ function ReportView<T extends Report>({
 	const title = `Coût par ${subject.toLowerCase()}`
 	if (query.isPending)
 		return (
-			<section aria-busy="true" className="mt-9">
+			<section aria-busy="true" className="mt-7">
 				<SectionTitle
 					title={title}
 					description={<output>Chargement…</output>}
@@ -107,7 +107,7 @@ function ReportView<T extends Report>({
 		)
 	if (query.isError)
 		return (
-			<section role="alert" className="mt-9">
+			<section role="alert" className="mt-7">
 				<SectionTitle title={title} description={failureMessage(query.error)} />
 			</section>
 		)
@@ -115,7 +115,7 @@ function ReportView<T extends Report>({
 	const rows = toRows(query.data.rows)
 	if (rows.length === 0)
 		return (
-			<section className="mt-9">
+			<section className="mt-7">
 				<SectionTitle
 					title="Aucune dépense sur cette période"
 					description="Change la période ou retire un filtre."
@@ -353,7 +353,7 @@ function MetricsBody({
 			/>
 			<TabView query={query} slots={slots.current} agents={agents} />
 			{points ? (
-				<section aria-labelledby="metrics-evolution" className="mt-12">
+				<section aria-labelledby="metrics-evolution" className="mt-9">
 					<SectionTitle
 						id="metrics-evolution"
 						title="Évolution"

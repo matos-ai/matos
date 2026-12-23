@@ -232,11 +232,11 @@
   --shadow-float: 0 1px 2px rgb(0 0 0 / 0.08), 0 8px 24px -6px rgb(0 0 0 / 0.28);
   --shadow-raised: var(--elevation-raised);
 
-  --text-page-title: 34px;
+  --text-page-title: 28px;
   --text-page-title--line-height: 1.1;
   --text-page-title--letter-spacing: -0.04em;
   --text-page-title--font-weight: 600;
-  --text-section-title: 21px;
+  --text-section-title: 18px;
   --text-section-title--line-height: 1.25;
   --text-section-title--letter-spacing: -0.025em;
   --text-section-title--font-weight: 600;

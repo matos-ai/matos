@@ -273,7 +273,7 @@ export function TaskPage({ pathId }: Props) {
 						<span className="sr-only">Chargement…</span>
 						<Skeleton className="h-4 w-20 rounded-md" />
 						<Skeleton className="h-9 w-2/3 rounded-md" />
-						<Skeleton className="mt-6 h-24 rounded-xl" />
+						<Skeleton className="mt-5 h-24 rounded-xl" />
 					</output>
 					<div className={cn(COLUMN, 'pb-5')}>
 						<div className="squircle h-[106px] rounded-xl border bg-card" />
@@ -510,7 +510,7 @@ export function TaskPage({ pathId }: Props) {
 					<div ref={follow.scrollRef} className="flex-1 overflow-auto">
 						<div
 							ref={follow.contentRef}
-							className={cn(COLUMN, 'grid gap-7 pt-8 pb-8')}
+							className={cn(COLUMN, 'grid gap-5 pt-8 pb-8')}
 						>
 							<header className="grid gap-2">
 								<Link

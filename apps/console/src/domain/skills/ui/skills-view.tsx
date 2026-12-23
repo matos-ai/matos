@@ -99,9 +99,9 @@ export function SkillsView({
 					</span>
 				)}
 			</div>
-			<div className="mt-6">
+			<div className="mt-5">
 				{error ? (
-					<div role="alert" className="py-6">
+					<div role="alert" className="py-5">
 						<SectionTitle
 							title="Compétences indisponibles"
 							description="Impossible de charger les compétences."
@@ -184,7 +184,7 @@ function SkillCard({ skill, crew, onOpen }: CardProps) {
 			type="button"
 			onClick={() => onOpen(skill)}
 			aria-label={`Ouvrir ${skill.name}`}
-			className="flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-5 text-left text-foreground squircle hover:border-input/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			className="flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-4 text-left text-foreground squircle hover:border-input/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			<span className="flex min-w-0 items-center gap-3">
 				<span

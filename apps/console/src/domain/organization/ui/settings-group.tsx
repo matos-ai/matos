@@ -39,7 +39,7 @@ interface RowProps {
 	footer?: ReactNode
 }
 
-const LINE = 'flex min-h-14 items-center gap-4 px-[18px] py-2.5'
+const LINE = 'flex min-h-12 items-center gap-4 px-[18px] py-2.5'
 
 export function SettingsRow({
 	label,

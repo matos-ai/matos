@@ -7,7 +7,7 @@ import { useMyProviderKeys } from '#/domain/providers/hooks/use-providers'
 export function ProvidersPage() {
 	const api = useMyProviderKeys()
 	return (
-		<Page className="gap-12">
+		<Page className="gap-9">
 			<PageHeader
 				title="Mes clés LLM"
 				description="Tes fournisseurs personnels : ils servent seulement aux tâches que tu lances."

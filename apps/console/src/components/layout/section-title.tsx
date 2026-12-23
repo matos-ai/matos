@@ -23,7 +23,7 @@ export function SectionTitle({
 	return (
 		<div
 			className={cn(
-				'mb-4 flex flex-wrap items-baseline gap-x-2.5 gap-y-2',
+				'mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-2',
 				className,
 			)}
 		>

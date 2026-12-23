@@ -88,7 +88,7 @@ export function CommandPalette({ open, onOpenChange, commands, onRun }: Props) {
 						className="max-h-80 overflow-y-auto p-1.5"
 					>
 						{shown.length === 0 ? (
-							<p className="px-2.5 py-6 text-center text-muted-foreground">
+							<p className="px-2.5 py-5 text-center text-muted-foreground">
 								Aucun résultat
 							</p>
 						) : (

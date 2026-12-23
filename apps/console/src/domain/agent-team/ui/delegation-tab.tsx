@@ -187,7 +187,7 @@ export function DelegationTab({
 
 			{candidates.length > 0 ? (
 				<DetailSection title="Ajouter un sous-agent" flush>
-					<div className="flex gap-2 px-6 py-5">
+					<div className="flex gap-2 px-5 py-4">
 						<FormSelect
 							aria-label="Agent à ajouter"
 							className={CTL}

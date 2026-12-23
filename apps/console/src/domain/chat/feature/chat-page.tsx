@@ -150,7 +150,7 @@ export function ChatPage({ conversationId }: Props) {
 				</InlineAlert>
 			) : null}
 			<Composer
-				className="sticky bottom-0 mt-6"
+				className="sticky bottom-0 mt-5"
 				label="Message au Capitaine"
 				placeholder="Répondre au Capitaine…"
 				value={value}

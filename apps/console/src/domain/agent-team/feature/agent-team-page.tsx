@@ -77,7 +77,7 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 				)}
 			</div>
 			{proposeCatalog ? (
-				<section aria-labelledby="agent-templates" className="mt-8">
+				<section aria-labelledby="agent-templates" className="mt-6">
 					<SectionTitle
 						id="agent-templates"
 						title="Partir d'un template"

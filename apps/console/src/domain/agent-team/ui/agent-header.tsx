@@ -43,7 +43,7 @@ export function AgentHeader({
 }: Props) {
 	const meta = title || agent.description
 	return (
-		<header className="flex min-w-0 items-center gap-6">
+		<header className="flex min-w-0 items-center gap-5">
 			<Mascot
 				name={agent.name}
 				hue={agent.hue}

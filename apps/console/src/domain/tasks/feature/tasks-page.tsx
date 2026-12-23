@@ -278,21 +278,21 @@ export function TasksPage({ search }: Props) {
 				</span>
 			</div>
 			{cards.isError ? (
-				<div role="alert" className="mt-8">
+				<div role="alert" className="mt-6">
 					<SectionTitle
 						title="Tâches indisponibles"
 						description="Impossible de charger les tâches."
 					/>
 				</div>
 			) : cards.isPending ? (
-				<output className="mt-8 grid gap-2">
+				<output className="mt-6 grid gap-2">
 					<span className="sr-only">Chargement…</span>
 					{['a', 'b', 'c', 'd'].map((key) => (
 						<Skeleton key={key} className="h-12 rounded-sm" />
 					))}
 				</output>
 			) : visible.length === 0 ? (
-				<div className="mt-8">
+				<div className="mt-6">
 					<SectionTitle
 						title="Aucune tâche"
 						description={

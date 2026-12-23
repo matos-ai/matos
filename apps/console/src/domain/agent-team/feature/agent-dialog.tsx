@@ -39,7 +39,7 @@ export function AgentDialog({ agentId, tab, mode, filter }: Props) {
 			{() => (
 				<>
 					<DialogTitle className="sr-only">{name}</DialogTitle>
-					<div className="flex h-14 shrink-0 items-center gap-4 border-b border-rail-border pr-14 pl-5">
+					<div className="flex h-12 shrink-0 items-center gap-4 border-b border-rail-border pr-14 pl-5">
 						<BreadcrumbBar
 							crumbs={[{ label: 'Agents', to: '/agents' }, { label: name }]}
 							className="mx-0 w-auto min-w-0 max-w-none flex-1 px-0 pt-0 md:px-0 md:pt-0 [&>ol]:flex-nowrap [&>ol]:overflow-hidden"

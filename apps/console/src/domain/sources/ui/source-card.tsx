@@ -38,7 +38,7 @@ export function SourceCard({
 }: Props) {
 	const state = stateOf(source)
 	return (
-		<article className="squircle relative flex min-w-0 flex-col gap-3.5 rounded-xl border bg-card p-5 transition-colors duration-150 outline-ring hover:border-input/60 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2">
+		<article className="squircle relative flex min-w-0 flex-col gap-3.5 rounded-xl border bg-card p-4 transition-colors duration-150 outline-ring hover:border-input/60 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2">
 			<div className="flex items-start gap-3">
 				<span
 					aria-hidden="true"

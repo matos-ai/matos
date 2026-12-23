@@ -37,7 +37,7 @@ function RecruitCard() {
 		<Link
 			to="/agents/nouveau"
 			resetScroll={false}
-			className="flex min-h-[380px] flex-col items-center justify-center gap-2.5 rounded-xl border-[1.5px] border-dashed border-border px-6 text-center text-sm font-medium text-foreground/80 squircle hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			className="flex min-h-[380px] flex-col items-center justify-center gap-2.5 rounded-xl border-[1.5px] border-dashed border-border px-5 text-center text-sm font-medium text-foreground/80 squircle hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			<span
 				aria-hidden="true"

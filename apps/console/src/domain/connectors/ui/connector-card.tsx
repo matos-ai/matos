@@ -54,7 +54,7 @@ export function ConnectorCard({
 	return (
 		<article
 			className={cn(
-				'squircle flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5',
+				'squircle flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4',
 				kind === 'archived' && 'opacity-70',
 			)}
 		>

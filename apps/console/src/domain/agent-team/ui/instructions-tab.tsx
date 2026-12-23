@@ -19,7 +19,7 @@ interface Props {
 }
 
 const DOC =
-	'm-0 whitespace-pre-wrap px-6 py-5 font-[inherit] text-[15px] leading-relaxed [overflow-wrap:anywhere]'
+	'm-0 whitespace-pre-wrap px-5 py-4 font-[inherit] text-[15px] leading-relaxed [overflow-wrap:anywhere]'
 
 export function InstructionsTab({ agentId, mode, instr, onChange }: Props) {
 	return (
@@ -51,7 +51,7 @@ export function InstructionsTab({ agentId, mode, instr, onChange }: Props) {
 			}
 		>
 			{mode === 'editer' ? (
-				<div className="p-5">
+				<div className="p-4">
 					<textarea
 						aria-label="Instructions"
 						className={cn(CTL, 'font-mono text-[11.5px]')}

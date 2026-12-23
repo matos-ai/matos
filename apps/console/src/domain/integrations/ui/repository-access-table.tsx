@@ -22,7 +22,7 @@ export function hasGrant(agent: AccessAgent, repository: string): boolean {
 }
 
 const TH = 'border-b px-2 py-2.5 text-left text-[12.5px] font-medium'
-const TD = 'border-b border-hairline px-2 py-[13px]'
+const TD = 'border-b border-hairline px-2 py-2.5'
 
 export function RepositoryAccessTable({
 	repositories,

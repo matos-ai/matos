@@ -68,7 +68,7 @@ export function ConnectorsView({
 			<Notice message={notice} className="mb-3" />
 			<TabNav
 				variant="segmented"
-				className="mb-6"
+				className="mb-5"
 				label="Connecteurs"
 				tabs={CONNECTOR_TABS.map((t) => ({
 					label:

@@ -158,7 +158,7 @@ export function ModelPrices({
 	const keyOf = (model: Schemas.ModelResponse) =>
 		`${model.provider}:${model.id}`
 	return (
-		<section aria-labelledby="prices-title" className="mt-8">
+		<section aria-labelledby="prices-title" className="mt-6">
 			<SectionTitle
 				id="prices-title"
 				title="Prix des modèles"

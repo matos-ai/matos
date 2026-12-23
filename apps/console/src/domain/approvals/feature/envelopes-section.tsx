@@ -78,7 +78,7 @@ export function EnvelopesSection({ notice }: Props) {
 					</div>
 				</div>
 			) : query.isPending ? (
-				<output className="block py-5 text-[14px] text-muted-foreground">
+				<output className="block py-4 text-[14px] text-muted-foreground">
 					Chargement des pré-approbations…
 				</output>
 			) : items.length === 0 ? (
@@ -90,7 +90,7 @@ export function EnvelopesSection({ notice }: Props) {
 							: 'Aucune pré-approbation active'
 					}
 					description="Depuis une demande d'appel d'outil, « Approuver et autoriser les prochains appels » en crée une."
-					className="py-10"
+					className="py-8"
 				/>
 			) : (
 				<ul className="m-0 list-none border-t p-0">

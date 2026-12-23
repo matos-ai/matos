@@ -18,7 +18,7 @@ export function PageHeader({
 	meta,
 }: Props) {
 	return (
-		<header className="mb-8 flex flex-wrap items-start gap-x-4 gap-y-3">
+		<header className="mb-6 flex flex-wrap items-start gap-x-4 gap-y-3">
 			{leading}
 			<div className="min-w-0 flex-1">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -26,13 +26,13 @@ export function PageHeader({
 					{meta}
 				</div>
 				{description ? (
-					<p className="m-0 mt-2 text-[15px] text-muted-foreground">
+					<p className="m-0 mt-1 text-[14px] text-muted-foreground">
 						{description}
 					</p>
 				) : null}
 			</div>
 			{actions ? (
-				<div className="flex flex-wrap items-center gap-2 md:pt-2">
+				<div className="flex flex-wrap items-center gap-2 md:pt-1">
 					{actions}
 				</div>
 			) : null}

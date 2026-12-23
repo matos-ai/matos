@@ -73,7 +73,7 @@ export function ModelPicker({
 					id={id}
 					disabled={disabled}
 					aria-label={`${label} : ${summary.join(', ')}`}
-					className="flex min-h-[34px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+					className="flex min-h-[30px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
 				>
 					{current ? <ProviderLogo type={current.provider.type} /> : null}
 					<span

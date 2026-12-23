@@ -299,7 +299,7 @@ export function ThreadMessage({
 
 export function Thread({ children }: { children: ReactNode }) {
 	return (
-		<ol aria-label="Fil de la tâche" className="m-0 grid list-none gap-7 p-0">
+		<ol aria-label="Fil de la tâche" className="m-0 grid list-none gap-5 p-0">
 			{children}
 		</ol>
 	)

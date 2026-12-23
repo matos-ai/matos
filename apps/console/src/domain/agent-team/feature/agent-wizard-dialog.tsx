@@ -135,7 +135,7 @@ export function AgentWizardDialog({ templateSlug, filter }: Props) {
 						title="Abandonner la création ?"
 						description={`${draft.name.trim()} n'est pas encore créé, tes réponses seront perdues.`}
 					/>
-					<div className="flex h-14 shrink-0 items-center border-b border-rail-border pr-14 pl-5 sm:pl-6">
+					<div className="flex h-12 shrink-0 items-center border-b border-rail-border pr-14 pl-5">
 						<DialogTitle>Nouvel agent</DialogTitle>
 					</div>
 					<WizardView

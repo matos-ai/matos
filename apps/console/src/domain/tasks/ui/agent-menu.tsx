@@ -85,7 +85,7 @@ export function AgentMenu({
 							? `Agent : ${selected.name}`
 							: 'Choisir un agent'
 				}
-				className="squircle flex min-h-[34px] max-w-56 cursor-pointer items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
+				className="squircle flex min-h-[30px] max-w-56 cursor-pointer items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 			>
 				{automatic ? (
 					<AutoIcon />

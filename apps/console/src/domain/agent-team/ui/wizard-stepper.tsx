@@ -27,7 +27,7 @@ export function WizardStepper<Id extends string>({
 	return (
 		<ol
 			aria-label="Étapes de création"
-			className="m-0 flex shrink-0 list-none items-center gap-3 border-b border-rail-border px-5 py-3.5 sm:px-6"
+			className="m-0 flex shrink-0 list-none items-center gap-3 border-b border-rail-border px-5 py-3"
 		>
 			{items.map((item, index) => (
 				<li

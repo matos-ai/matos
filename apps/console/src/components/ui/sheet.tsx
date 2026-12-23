@@ -55,7 +55,7 @@ function SheetHeader({ className, ...props }: React.ComponentProps<'div'>) {
 	return (
 		<div
 			data-slot="sheet-header"
-			className={cn('flex flex-col gap-2 border-b p-5 pr-12', className)}
+			className={cn('flex flex-col gap-2 border-b p-4 pr-12', className)}
 			{...props}
 		/>
 	)
@@ -65,7 +65,7 @@ function SheetBody({ className, ...props }: React.ComponentProps<'div'>) {
 	return (
 		<div
 			data-slot="sheet-body"
-			className={cn('flex flex-1 flex-col gap-5 overflow-y-auto p-5', className)}
+			className={cn('flex flex-1 flex-col gap-5 overflow-y-auto p-4', className)}
 			{...props}
 		/>
 	)

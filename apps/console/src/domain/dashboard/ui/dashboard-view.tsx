@@ -117,7 +117,7 @@ export function DashboardView({
 				: 'ready'
 
 	return (
-		<Page className="gap-16 pt-12 pb-20 md:pt-[72px]">
+		<Page className="gap-12 pt-8 pb-12 md:pt-12">
 			<header className="flex flex-wrap items-start justify-between gap-5">
 				<div className="min-w-0">
 					<h1 className="m-0 text-[34px] leading-[1.05] font-semibold tracking-[-0.045em] md:text-[46px]">
@@ -137,7 +137,7 @@ export function DashboardView({
 				</div>
 				<LiveStatus broken={active.isError} />
 			</header>
-			<section aria-label="Nouvelle tâche" className="-mt-6">
+			<section aria-label="Nouvelle tâche" className="-mt-5">
 				{composer}
 			</section>
 			<StartTiles />
