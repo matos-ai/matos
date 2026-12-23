@@ -3,10 +3,7 @@ import { Page } from '#/components/layout/page'
 import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import {
-	AGENT_FILTERS,
-	type AgentFilter,
-} from '#/domain/agent-team/agent-filters'
+import type { AgentFilter } from '#/domain/agent-team/agent-filters'
 import { hasUsableAgent } from '#/domain/agent-team/agent-template'
 import { useAgentActivity } from '#/domain/agent-team/hooks/use-agent-activity'
 import {
@@ -15,6 +12,7 @@ import {
 } from '#/domain/agent-team/hooks/use-team-agents'
 import type { TeamAgent } from '#/domain/agent-team/team-agent'
 import { AgentGrid } from '#/domain/agent-team/ui/agent-grid'
+import { AgentsEmpty } from '#/domain/agent-team/ui/agents-empty'
 import { AgentsHeader } from '#/domain/agent-team/ui/agents-header'
 import { AgentsTabs } from '#/domain/agent-team/ui/agents-tabs'
 import { ListState } from '#/domain/agent-team/ui/list-state'
@@ -36,7 +34,6 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 	const query = useTeamAgents(filter === 'archives')
 	const activity = useAgentActivity()
 	const list = visible(query.data?.items ?? [], filter)
-	const label = AGENT_FILTERS.find((f) => f.id === filter)?.label ?? ''
 	const [picking, setPicking] = useState(false)
 	const proposeCatalog =
 		filter === 'tous' && query.isSuccess && !hasUsableAgent(query.data.items)
@@ -60,7 +57,6 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 			<div className="mt-5">
 				{query.isError ? (
 					<ListState
-						tone="error"
 						title="Agents indisponibles"
 						description="Impossible de charger les agents."
 						action={
@@ -82,14 +78,7 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 				) : list.length > 0 ? (
 					<AgentGrid agents={list} activity={activity} />
 				) : (
-					<ListState
-						title="Aucun agent"
-						description={
-							filter === 'tous'
-								? 'Recrute ton premier agent : rôle, modèle, dépôts, permissions.'
-								: `Aucun agent ${label.toLowerCase()} pour l'instant.`
-						}
-					/>
+					<AgentsEmpty filter={filter} />
 				)}
 			</div>
 			{proposeCatalog ? (

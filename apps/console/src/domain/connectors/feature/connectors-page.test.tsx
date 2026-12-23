@@ -143,6 +143,10 @@ describe('ConnectorsPage', () => {
 	it('shows the empty state', async () => {
 		await open({ 'GET /api/v1/mcp-connectors': { items: [] } })
 		expect(await screen.findByText('Aucun connecteur')).toBeTruthy()
+		await userEvent.click(
+			screen.getByRole('button', { name: 'Ajouter un premier connecteur' }),
+		)
+		expect(await screen.findByRole('dialog')).toBeTruthy()
 	})
 
 	it('shows a load error', async () => {

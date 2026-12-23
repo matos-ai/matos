@@ -1,5 +1,13 @@
-import { BookOpenText, Plus, Search } from 'lucide-react'
+import {
+	Archive,
+	BookOpenText,
+	Plus,
+	Search,
+	SearchX,
+	Sparkles,
+} from 'lucide-react'
 import { PixelCrab } from '#/components/brand/pixel-crab'
+import { EmptyState } from '#/components/layout/empty-state'
 import { Notice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
@@ -113,24 +121,36 @@ export function SkillsView({
 						))}
 					</output>
 				) : skills.length === 0 ? (
-					<div className="py-6">
-						<SectionTitle
-							title={
-								query.trim()
-									? 'Aucune compétence ne correspond'
-									: showArchived
-										? 'Aucune compétence archivée'
-										: 'Aucune compétence'
-							}
-							description={
-								query.trim()
-									? 'Essaie un autre nom, slug ou mot de la description.'
-									: showArchived
-										? 'Les compétences archivées apparaîtront ici.'
-										: 'Crée une compétence pour la donner à tes agents.'
+					query.trim() ? (
+						<EmptyState
+							icon={SearchX}
+							title="Aucune compétence ne correspond"
+							description="Essaie un autre nom, slug ou mot de la description."
+							action={
+								<Button variant="outline" onClick={() => onQueryChange('')}>
+									Effacer la recherche
+								</Button>
 							}
 						/>
-					</div>
+					) : showArchived ? (
+						<EmptyState
+							icon={Archive}
+							title="Aucune compétence archivée"
+							description="Les compétences que tu archives apparaissent ici."
+						/>
+					) : (
+						<EmptyState
+							icon={Sparkles}
+							title="Aucune compétence"
+							description="Crée une compétence pour la donner à tes agents."
+							action={
+								<Button onClick={onCreate}>
+									<Plus aria-hidden="true" />
+									Créer une compétence
+								</Button>
+							}
+						/>
+					)
 				) : (
 					<ul className={`m-0 list-none p-0 ${GRID}`}>
 						{skills.map((skill) => (

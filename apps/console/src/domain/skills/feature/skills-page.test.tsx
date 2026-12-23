@@ -90,6 +90,10 @@ describe('SkillsPage', () => {
 		expect(
 			screen.getByText('Crée une compétence pour la donner à tes agents.'),
 		).toBeTruthy()
+		await userEvent.click(
+			screen.getByRole('button', { name: 'Créer une compétence' }),
+		)
+		expect(await screen.findByRole('dialog')).toBeTruthy()
 	})
 
 	it('filters by search', async () => {
@@ -104,6 +108,10 @@ describe('SkillsPage', () => {
 		await user.clear(screen.getByLabelText('Rechercher une compétence'))
 		await user.type(screen.getByLabelText('Rechercher une compétence'), 'zzz')
 		expect(screen.getByText('Aucune compétence ne correspond')).toBeTruthy()
+		await user.click(
+			screen.getByRole('button', { name: 'Effacer la recherche' }),
+		)
+		expect(screen.getByText('Humanizer')).toBeTruthy()
 	})
 
 	it('shows a load error', async () => {
