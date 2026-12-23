@@ -25,7 +25,7 @@ export function AgentsHeader({ orgChart = false }: Props) {
 						</Link>
 					</Button>
 					<Button asChild className={ACTION}>
-						<Link to="/agents/nouveau">
+						<Link to="/agents/nouveau" resetScroll={false}>
 							<Plus aria-hidden="true" />
 							Recruter un agent
 						</Link>

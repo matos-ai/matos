@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderAtPath } from '#/components/layout/test-router'
-import { AgentWizardPage } from '#/domain/agent-team/feature/agent-wizard-page'
+import { AgentWizardDialog } from '#/domain/agent-team/feature/agent-wizard-dialog'
 import { skill } from '#/domain/skills/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
 import { TEMPLATES } from '#/test-utils/agent-templates'
@@ -24,9 +24,9 @@ async function nameIt(user: ReturnType<typeof userEvent.setup>, name: string) {
 	await click(user, 'Continuer →')
 }
 
-const mount = (props: Parameters<typeof AgentWizardPage>[0] = {}) =>
+const mount = (props: Parameters<typeof AgentWizardDialog>[0] = {}) =>
 	renderAtPath(
-		withQueryClient(<AgentWizardPage {...props} />),
+		withQueryClient(<AgentWizardDialog {...props} />),
 		'/agents/nouveau',
 		EXTRA,
 	)
@@ -190,6 +190,35 @@ describe('agent wizard', () => {
 		await click(user, "Créer l'agent")
 		expect(await screen.findByText('Un agent porte déjà ce nom.')).toBeTruthy()
 		expect(screen.getByRole('button', { name: "Créer l'agent" })).toBeTruthy()
+	})
+
+	it('opens on the name field and closes on the list', async () => {
+		const user = userEvent.setup()
+		mockApi({ ...CONNECTORS, 'GET /api/v1/team/agents': { items: [] } })
+		const { router } = await mount({ filter: 'pause' })
+		await screen.findByRole('dialog', { name: 'Nouvel agent' })
+		await waitFor(() =>
+			expect(document.activeElement).toBe(
+				screen.getByLabelText("Nom de l'agent"),
+			),
+		)
+		await click(user, 'Annuler')
+		await waitFor(() => expect(router.state.location.pathname).toBe('/agents'))
+		expect(router.state.location.search).toEqual({ filtre: 'pause' })
+	})
+
+	it('asks before dropping an agent already named', async () => {
+		const user = userEvent.setup()
+		mockApi({ ...CONNECTORS, 'GET /api/v1/team/agents': { items: [] } })
+		const { router } = await mount()
+		await nameIt(user, 'Zoé')
+		await user.keyboard('{Escape}')
+		await screen.findByRole('alertdialog', { name: 'Abandonner la création ?' })
+		await click(user, 'Continuer à modifier')
+		expect(router.state.location.pathname).toBe('/agents/nouveau')
+		await user.keyboard('{Escape}')
+		await click(user, 'Abandonner')
+		await waitFor(() => expect(router.state.location.pathname).toBe('/agents'))
 	})
 
 	it('goes back and keeps the answers', async () => {

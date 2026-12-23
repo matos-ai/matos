@@ -352,8 +352,9 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 		<Page className={SHELL}>
 			<UnsavedChangesGuard
 				active={dirty || skillsDirty || memoryDirty}
-				agentId={agent.id}
-				name={agent.name}
+				path={`/agents/${agent.id}`}
+				title="Abandonner les modifications ?"
+				description={`Ce que tu as changé sur ${agent.name} n'est pas enregistré et sera perdu.`}
 			/>
 			<AgentHeader
 				agent={agent}

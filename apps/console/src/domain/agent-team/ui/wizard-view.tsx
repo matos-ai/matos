@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { LayoutTemplate, type LucideIcon, SquarePen } from 'lucide-react'
 import { cloneElement, type ReactElement, type ReactNode, useId } from 'react'
+import { InlineAlert } from '#/components/layout/inline-alert'
 import { Button } from '#/components/ui/button'
 import { Combobox } from '#/components/ui/combobox'
 import { FormSelect } from '#/components/ui/form-select'
@@ -12,6 +13,10 @@ import { Mascot } from '#/domain/agent-team/ui/mascot'
 import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { TemplateCatalog } from '#/domain/agent-team/ui/template-catalog'
+import {
+	type StepperItem,
+	WizardStepper,
+} from '#/domain/agent-team/ui/wizard-stepper'
 import {
 	toggled,
 	type WizardState,
@@ -39,6 +44,8 @@ interface Props {
 	skillsLoading: boolean
 	canAdvance: boolean
 	busy: boolean
+	error?: string | undefined
+	onCancel: () => void
 	onChange: (patch: Partial<WizardState>) => void
 	onBack: () => void
 	onNext: () => void
@@ -206,17 +213,13 @@ function StartChoice({
 	)
 }
 
-function stepsOf(step: WizardStep): ReadonlyArray<{
-	label: string
-	current: boolean
-}> {
+function stepsOf(step: WizardStep): ReadonlyArray<StepperItem<WizardStep>> {
 	return [
-		{ label: 'Nom', current: step === 'name' },
-		{ label: 'Point de départ', current: step === 'start' },
-		{
-			label: step === 'template' ? 'Template' : 'Configuration',
-			current: step === 'template' || step === 'config',
-		},
+		{ id: 'name', label: 'Nom' },
+		{ id: 'start', label: 'Point de départ' },
+		step === 'template'
+			? { id: 'template', label: 'Template' }
+			: { id: 'config', label: 'Configuration' },
 	]
 }
 
@@ -377,86 +380,90 @@ export function WizardView(props: Props) {
 	const { step } = state
 	const { title, text } = TITLES[step](state.name.trim())
 	return (
-		<div className="mx-auto mt-[2vh] w-full max-w-[760px] rounded-xl border bg-card px-[22px] pt-4">
-			<ol
-				aria-label="Étapes de création"
-				className="m-0 flex list-none flex-wrap items-center gap-2 p-0 text-xs text-muted-foreground"
+		<div className="flex min-h-0 flex-1 flex-col">
+			<WizardStepper
+				items={stepsOf(step)}
+				current={step}
+				disabled={busy}
+				onSelect={(next) => onChange({ step: next })}
+			/>
+			<div
+				key={step}
+				className="min-h-0 flex-1 overflow-y-auto px-5 pt-4 pb-6 sm:px-6"
 			>
-				{stepsOf(step).map(({ label, current }, index) => (
-					<li
-						key={label}
-						aria-current={current ? 'step' : undefined}
-						className={cn(
-							"not-first:before:mr-2 not-first:before:content-['›']",
-							current && 'font-semibold text-foreground',
-						)}
-					>
-						{`${index + 1}. ${label}`}
-					</li>
-				))}
-			</ol>
-			<div className="flex flex-col items-center pt-1.5 pb-3.5 text-center">
-				<Mascot name={state.name} hue={state.hue} state="idle" />
-				<h1 className="mt-1.5 mb-0.5 text-2xl leading-[1.4] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">
-					{title}
-				</h1>
-				<p className="m-0 text-muted-foreground">{text}</p>
-			</div>
-
-			{step === 'name' ? (
-				<>
-					<label htmlFor="w-name" className="mt-2 mb-1.5 block font-semibold">
-						Nom de l'agent
-					</label>
-					<input
-						id="w-name"
-						placeholder="ex. Darnold"
-						autoComplete="off"
-						value={state.name}
-						onChange={(event) => onChange({ name: event.target.value })}
-						onKeyDown={(event) => {
-							if (event.key === 'Enter' && canAdvance) props.onNext()
-						}}
-						className="h-[38px] w-full rounded-lg border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-0"
-					/>
-				</>
-			) : null}
-
-			{step === 'start' ? (
-				<div className="mt-2 grid gap-3 sm:grid-cols-2">
-					<StartChoice
-						icon={LayoutTemplate}
-						title="Utiliser un template"
-						description="Pars d'un agent prêt à l'emploi."
-						onClick={() => onChange({ step: 'template' })}
-					/>
-					<StartChoice
-						icon={SquarePen}
-						title="From scratch"
-						description="Choisis toi-même le rôle, le modèle, les instructions et les accès."
-						onClick={() => onChange({ step: 'config', template: '' })}
-					/>
+				<div className="flex flex-col items-center pt-1.5 pb-3.5 text-center">
+					<Mascot name={state.name} hue={state.hue} state="idle" />
+					<h3 className="mt-1.5 mb-0.5 text-2xl leading-[1.4] font-bold tracking-[-0.02em] [overflow-wrap:anywhere]">
+						{title}
+					</h3>
+					<p className="m-0 text-muted-foreground">{text}</p>
 				</div>
-			) : null}
 
-			{step === 'template' ? (
-				<TemplateCatalog
-					status={templatesStatus}
-					templates={templates}
-					selected={state.template}
-					onSelect={(template) => onChange({ template })}
-				/>
-			) : null}
-
-			{step === 'config' ? <ConfigForm {...props} /> : null}
-
-			<div className="-mx-[22px] mt-[18px] flex items-center justify-between border-t px-[22px] py-3">
 				{step === 'name' ? (
-					<Button asChild variant="ghost">
-						<Link to="/agents">Annuler</Link>
+					<>
+						<label htmlFor="w-name" className="mt-2 mb-1.5 block font-semibold">
+							Nom de l'agent
+						</label>
+						<input
+							id="w-name"
+							data-initial-focus
+							placeholder="ex. Darnold"
+							autoComplete="off"
+							value={state.name}
+							onChange={(event) => onChange({ name: event.target.value })}
+							onKeyDown={(event) => {
+								if (event.key === 'Enter' && canAdvance) props.onNext()
+							}}
+							className="h-[38px] w-full rounded-lg border bg-background px-3 text-sm text-foreground focus:border-primary focus:outline-0"
+						/>
+					</>
+				) : null}
+
+				{step === 'start' ? (
+					<div className="mt-2 grid gap-3 sm:grid-cols-2">
+						<StartChoice
+							icon={LayoutTemplate}
+							title="Utiliser un template"
+							description="Pars d'un agent prêt à l'emploi."
+							onClick={() => onChange({ step: 'template' })}
+						/>
+						<StartChoice
+							icon={SquarePen}
+							title="From scratch"
+							description="Choisis toi-même le rôle, le modèle, les instructions et les accès."
+							onClick={() => onChange({ step: 'config', template: '' })}
+						/>
+					</div>
+				) : null}
+
+				{step === 'template' ? (
+					<TemplateCatalog
+						status={templatesStatus}
+						templates={templates}
+						selected={state.template}
+						onSelect={(template) => onChange({ template })}
+					/>
+				) : null}
+
+				{step === 'config' ? <ConfigForm {...props} /> : null}
+			</div>
+			{props.error ? (
+				<InlineAlert tone="danger" className="mx-5 mb-3 sm:mx-6">
+					{props.error}
+				</InlineAlert>
+			) : null}
+			<div className="flex shrink-0 items-center justify-between border-t border-rail-border px-5 py-3 sm:px-6">
+				{step === 'name' ? (
+					<Button type="button" variant="ghost" onClick={props.onCancel}>
+						Annuler
 					</Button>
 				) : (
-					<Button type="button" variant="ghost" onClick={props.onBack}>
+					<Button
+						type="button"
+						variant="ghost"
+						disabled={busy}
+						onClick={props.onBack}
+					>
 						← Retour
 					</Button>
 				)}

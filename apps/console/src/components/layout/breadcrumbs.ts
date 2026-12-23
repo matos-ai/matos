@@ -34,18 +34,12 @@ const NEW_LABELS: Readonly<Record<string, string>> = {
 	tasks: 'Nouvelle tâche',
 	routines: 'Nouvelle routine',
 	sources: 'Nouvelle source',
-	agents: 'Nouvel agent',
 }
 
 const NEW_SEGMENTS: Readonly<Record<string, string>> = {
 	tasks: 'nouvelle',
 	routines: 'nouvelle',
 	sources: 'nouvelle',
-	agents: 'nouveau',
-}
-
-const LIST_VIEWS: Readonly<Record<string, string>> = {
-	agents: 'organigramme',
 }
 
 const HOME = 'Tableau de bord'
@@ -88,7 +82,6 @@ export function breadcrumbs(
 	}
 	const label = SECTION_LABELS[section] ?? decode(section)
 	if (!id) return [{ label }]
-	if (id === LIST_VIEWS[section]) return [{ label }]
 	const parent: Crumb = { label, to: `/${section}` }
 	if (id === NEW_SEGMENTS[section]) {
 		return [parent, { label: NEW_LABELS[section] ?? decode(id) }]

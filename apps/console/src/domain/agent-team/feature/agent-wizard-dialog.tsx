@@ -1,9 +1,11 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
-import { InlineAlert } from '#/components/layout/inline-alert'
-import { Page } from '#/components/layout/page'
+import { DialogTitle } from '#/components/ui/dialog'
+import type { AgentFilter } from '#/domain/agent-team/agent-filters'
 import { uniqueAgentId } from '#/domain/agent-team/agent-identity'
 import { wizardFromTemplate } from '#/domain/agent-team/agent-template'
+import { AgentsListDialog } from '#/domain/agent-team/feature/agents-list-dialog'
+import { UnsavedChangesGuard } from '#/domain/agent-team/feature/unsaved-changes-guard'
 import { harnessOfModel } from '#/domain/agent-team/harness'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
@@ -34,9 +36,10 @@ import { useSkills } from '#/domain/skills/hooks/use-skills'
 
 interface Props {
 	templateSlug?: string
+	filter?: AgentFilter
 }
 
-export function AgentWizardPage({ templateSlug }: Props) {
+export function AgentWizardDialog({ templateSlug, filter }: Props) {
 	const [draft, setDraft] = useState<WizardState>(() =>
 		initialWizard(templateSlug),
 	)
@@ -109,6 +112,8 @@ export function AgentWizardPage({ templateSlug }: Props) {
 								void navigate({
 									to: '/agents/$agentId/{-$tab}',
 									params: { agentId: agent.id },
+									resetScroll: false,
+									ignoreBlocker: true,
 								}),
 						},
 					),
@@ -117,37 +122,53 @@ export function AgentWizardPage({ templateSlug }: Props) {
 	}
 
 	return (
-		<Page>
-			{create.isError ? (
-				<InlineAlert tone="danger" className="mb-2.5">
-					{describeAgentError(create.error)}
-				</InlineAlert>
-			) : null}
-			<WizardView
-				state={state}
-				reportsOptions={agents.map((a) => ({ value: a.id, label: a.name }))}
-				connectors={connectors}
-				connectorsLoading={connectorsQuery.isPending}
-				repositories={repositories}
-				templates={templates.data?.items ?? []}
-				templatesStatus={
-					templates.isError
-						? 'error'
-						: templates.isPending || skills.isPending
-							? 'pending'
-							: 'success'
-				}
-				models={modelChoiceGroups(harnesses, providers)}
-				modelsLoading={harnessesQuery.isPending || providersLoading}
-				skills={skillItems.map((s) => ({ slug: s.slug, name: s.name }))}
-				skillsLoading={skills.isPending}
-				canAdvance={ready}
-				busy={busy}
-				onChange={patch}
-				onBack={() => patch({ step: stepBefore(state.step) })}
-				onNext={() => ready && patch({ step: stepAfterName(state) })}
-				onCreate={submit}
-			/>
-		</Page>
+		<AgentsListDialog
+			filter={filter}
+			locked={busy}
+			className="sm:h-[min(760px,90dvh)] sm:max-w-[860px]"
+		>
+			{(close) => (
+				<>
+					<UnsavedChangesGuard
+						active={draft.name.trim() !== ''}
+						path="/agents/nouveau"
+						title="Abandonner la création ?"
+						description={`${draft.name.trim()} n'est pas encore créé, tes réponses seront perdues.`}
+					/>
+					<div className="flex h-14 shrink-0 items-center border-b border-rail-border pr-14 pl-5 sm:pl-6">
+						<DialogTitle>Nouvel agent</DialogTitle>
+					</div>
+					<WizardView
+						state={state}
+						reportsOptions={agents.map((a) => ({ value: a.id, label: a.name }))}
+						connectors={connectors}
+						connectorsLoading={connectorsQuery.isPending}
+						repositories={repositories}
+						templates={templates.data?.items ?? []}
+						templatesStatus={
+							templates.isError
+								? 'error'
+								: templates.isPending || skills.isPending
+									? 'pending'
+									: 'success'
+						}
+						models={modelChoiceGroups(harnesses, providers)}
+						modelsLoading={harnessesQuery.isPending || providersLoading}
+						skills={skillItems.map((s) => ({ slug: s.slug, name: s.name }))}
+						skillsLoading={skills.isPending}
+						canAdvance={ready}
+						busy={busy}
+						onChange={patch}
+						onBack={() => patch({ step: stepBefore(state.step) })}
+						onNext={() => ready && patch({ step: stepAfterName(state) })}
+						onCreate={submit}
+						error={
+							create.isError ? describeAgentError(create.error) : undefined
+						}
+						onCancel={close}
+					/>
+				</>
+			)}
+		</AgentsListDialog>
 	)
 }
