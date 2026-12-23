@@ -1,7 +1,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { Plus, Search, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { useNotice } from '#/components/layout/notice'
+import { Notice, useNotice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
 import { SectionTitle } from '#/components/layout/section-title'
@@ -35,7 +35,6 @@ import {
 	TasksBoard,
 	TasksList,
 } from '#/domain/tasks/ui/tasks-view'
-import { Toast } from '#/domain/tasks/ui/toast'
 import { LOCALE } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
@@ -315,7 +314,7 @@ export function TasksPage({ search }: Props) {
 					onDecide={decide}
 				/>
 			)}
-			<Toast message={message} />
+			<Notice message={message} />
 		</Page>
 	)
 }

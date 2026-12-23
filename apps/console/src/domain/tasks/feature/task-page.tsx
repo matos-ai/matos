@@ -21,7 +21,7 @@ import {
 } from 'react'
 import { EmptyState } from '#/components/layout/empty-state'
 import { InlineAlert } from '#/components/layout/inline-alert'
-import { useNotice } from '#/components/layout/notice'
+import { Notice, useNotice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { Button } from '#/components/ui/button'
 import {
@@ -118,7 +118,6 @@ import {
 	Thread,
 	ThreadMessage,
 } from '#/domain/tasks/ui/task-thread'
-import { Toast } from '#/domain/tasks/ui/toast'
 import { cn } from '#/lib/utils'
 
 interface Props {
@@ -867,7 +866,7 @@ export function TaskPage({ pathId }: Props) {
 					}}
 				/>
 			) : null}
-			<Toast message={message} />
+			<Notice message={message} />
 		</>
 	)
 }

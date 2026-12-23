@@ -66,7 +66,7 @@ export function WorksitesPage() {
 					</Button>
 				}
 			/>
-			<Notice message={notice} className="mb-3" />
+			<Notice message={notice} />
 			{projects.isError ? (
 				<div className="grid gap-2">
 					<InlineAlert tone="danger">
