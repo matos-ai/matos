@@ -12,6 +12,7 @@ import {
 	type AgentForm,
 	buildForm,
 	diffForm,
+	FIELD_LABELS,
 } from '#/domain/agent-team/agent-config'
 import {
 	describeMemoryError,
@@ -21,7 +22,7 @@ import {
 	type AgentTabId,
 	resolveAgentTab,
 } from '#/domain/agent-team/agent-tabs'
-import { DIRECTION } from '#/domain/agent-team/constants'
+import { AgentOverview } from '#/domain/agent-team/feature/agent-overview'
 import { UnsavedChangesGuard } from '#/domain/agent-team/feature/unsaved-changes-guard'
 import { adapterNameOf } from '#/domain/agent-team/harness'
 import {
@@ -61,7 +62,6 @@ import {
 	InstructionsTab,
 } from '#/domain/agent-team/ui/instructions-tab'
 import { MemoryTab } from '#/domain/agent-team/ui/memory-tab'
-import { OverviewTab } from '#/domain/agent-team/ui/overview-tab'
 import { PermsTab } from '#/domain/agent-team/ui/perms-tab'
 import { RevisionsTab } from '#/domain/agent-team/ui/revisions-tab'
 import { RuntimeTab } from '#/domain/agent-team/ui/runtime-tab'
@@ -76,6 +76,7 @@ import { useSkills } from '#/domain/skills/hooks/use-skills'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
 import { type Task, toTask } from '#/domain/tasks/model'
 import { shortName } from '#/lib/agent-name'
+import { cn } from '#/lib/utils'
 
 interface Props {
 	agentId: string
@@ -99,7 +100,7 @@ const SAVE_TABS: ReadonlyArray<AgentTabId> = [
 	'perms',
 ]
 const RECENT = 6
-const SHELL = 'pt-4 sm:pt-4 md:pt-4 pb-16 text-[14px] leading-normal'
+const SHELL = 'pt-4 sm:pt-4 md:pt-4 pb-12 text-[13.5px] leading-normal'
 
 const byRecent = (a: Task, b: Task) =>
 	Date.parse(b.card.updated_at) - Date.parse(a.card.updated_at)
@@ -257,6 +258,27 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 			},
 		)
 
+	const rename = (name: string) =>
+		update.mutate(
+			{
+				path: { agent_id: agent.id },
+				body: { name, change_summary: FIELD_LABELS.name },
+			},
+			{
+				onSuccess: (saved) => {
+					setDraft(
+						(current) =>
+							current && {
+								...current,
+								name: current.name === base.name ? saved.name : current.name,
+							},
+					)
+					setMessage(`Agent renommé en « ${saved.name} »`)
+				},
+				onError: (error) => setMessage(describeAgentError(error)),
+			},
+		)
+
 	const toggleArchive = () =>
 		send(
 			{
@@ -343,6 +365,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const openTasks = (id: string) =>
 		allTasks.filter((t) => t.agentId === id && !CLOSED.has(t.status)).length
 
+	const headed = tab === 'overview'
 	const showBar =
 		dirty &&
 		SAVE_TABS.includes(tab) &&
@@ -356,45 +379,53 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 				title="Abandonner les modifications ?"
 				description={`Ce que tu as changé sur ${agent.name} n'est pas enregistré et sera perdu.`}
 			/>
-			<AgentHeader
-				agent={agent}
-				adapter={adapter}
-				missingProvider={missing}
-				title={form.title}
-				paused={agent.paused}
-				mood={
-					agent.paused
-						? 'sleep'
-						: runs.length > 0 || agent.status === 'running'
-							? 'running'
-							: 'idle'
-				}
-				busy={update.isPending}
-				isDefault={defaultAgent.data?.agent_id === agent.id}
-				onToggleDefault={toggleDefault}
-				onResume={resume}
-				onToggleArchive={toggleArchive}
-			/>
+			{headed ? (
+				<AgentHeader
+					agent={agent}
+					missingProvider={missing}
+					title={form.title}
+					paused={agent.paused}
+					mood={
+						agent.paused
+							? 'sleep'
+							: runs.length > 0 || agent.status === 'running'
+								? 'running'
+								: 'idle'
+					}
+					busy={update.isPending}
+					isDefault={defaultAgent.data?.agent_id === agent.id}
+					onToggleDefault={toggleDefault}
+					onRename={rename}
+					onResume={resume}
+					onToggleArchive={toggleArchive}
+				/>
+			) : null}
 			<AgentTabBar agentId={agent.id} active={tab} />
 			<Notice message={message} />
-			<div className="mt-7 flex min-w-0 flex-col gap-8">
+			<div
+				className={cn('mt-4 flex min-w-0 flex-col gap-5', !headed && 'lg:mt-0')}
+			>
 				{tab === 'overview' ? (
-					<OverviewTab
+					<AgentOverview
 						agent={agent}
-						form={form}
+						form={base}
 						adapter={adapter}
-						subCount={subs.length}
-						reportsTo={parent?.name ?? DIRECTION}
+						harnesses={harnesses}
+						providers={providerList}
+						parent={parent}
+						subs={subs}
 						tasks={ownTasks.slice(0, RECENT)}
 						taskCount={ownTasks.length}
 						tasksLoading={agentCards.isPending}
 						tasksError={agentCards.isError}
-						activeRuns={runs}
+						activeRun={runs[0]}
 						identity={{
 							identity: identity.data,
 							loading: identity.isPending,
 							error: identity.isError,
 						}}
+						resuming={update.isPending}
+						onResume={resume}
 					/>
 				) : null}
 				{tab === 'instructions' ? (

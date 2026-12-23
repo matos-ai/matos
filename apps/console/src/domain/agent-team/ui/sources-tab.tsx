@@ -20,7 +20,7 @@ export function SourcesTab({ agentId }: Props) {
 			actions={<Link to="/sources/nouvelle">Nouvelle source</Link>}
 		>
 			{query.isPending ? (
-				<output className="block px-5 py-4 text-muted-foreground">
+				<output className="block px-4 py-3 text-muted-foreground">
 					Chargement des sources…
 				</output>
 			) : query.isError ? (

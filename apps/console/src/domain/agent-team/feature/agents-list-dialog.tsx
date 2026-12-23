@@ -47,6 +47,13 @@ export function AgentsListDialog({
 							content.current,
 					)
 				}}
+				onEscapeKeyDown={(event) => {
+					if (
+						event.target instanceof Element &&
+						event.target.closest('[data-escape-cancels]')
+					)
+						event.preventDefault()
+				}}
 				onCloseAutoFocus={(event) => {
 					event.preventDefault()
 					focusInPlace(opener.current)

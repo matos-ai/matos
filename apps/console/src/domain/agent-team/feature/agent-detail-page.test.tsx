@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '#/api/api.client'
@@ -69,6 +69,8 @@ async function open(props: Page, extra: Routes = {}, agent = DEV) {
 		'GET /api/v1/providers': { providers: [] },
 		'GET /api/v1/cards': { items: [] },
 		'GET /api/v1/runs/active': { items: [] },
+		'GET /api/v1/runs': { items: [], total: 0 },
+		'GET /api/v1/analytics/costs/days': { rows: [], total: 0 },
 		...extra,
 	})
 	const { router } = await renderAtPath(
@@ -97,9 +99,6 @@ describe('agent detail page', () => {
 
 	it('renders header and eleven tab links with the active one marked', async () => {
 		await open({ agentId: 'a-dev', tab: 'skills' })
-		expect(
-			screen.getByRole('heading', { name: /Dev \(cycle autonome\)/ }),
-		).toBeTruthy()
 		const nav = screen.getByRole('navigation', { name: "Sections de l'agent" })
 		for (const tab of AGENT_TABS)
 			expect(within(nav).getByRole('link', { name: tab.label })).toBeTruthy()
@@ -111,18 +110,32 @@ describe('agent detail page', () => {
 		expect(
 			within(nav).getByRole('link', { name: 'Audit →' }).getAttribute('href'),
 		).toBe('/audit/runs')
-		expect(screen.getByRole('button', { name: "Plus d'actions" })).toBeTruthy()
 		for (const label of ['Définir comme principal', 'Lancer', 'Pause'])
 			expect(screen.queryByRole('button', { name: label })).toBeNull()
 		expect(screen.queryByText(/Données de démonstration/)).toBeNull()
 	})
 
+	it('shows the header on the overview only', async () => {
+		await open({ agentId: 'a-dev' })
+		expect(
+			screen.getByRole('heading', { name: 'Dev (cycle autonome)' }),
+		).toBeTruthy()
+		expect(screen.getByRole('button', { name: "Plus d'actions" })).toBeTruthy()
+		cleanup()
+		await open({ agentId: 'a-dev', tab: 'skills' })
+		expect(
+			screen.queryByRole('heading', { name: 'Dev (cycle autonome)' }),
+		).toBeNull()
+		expect(screen.queryByText('Description Dev (cycle autonome)')).toBeNull()
+		expect(screen.queryByRole('button', { name: "Plus d'actions" })).toBeNull()
+	})
+
 	it('falls back to overview and shows the real identity', async () => {
 		await open({ agentId: 'a-dev', tab: 'bogus' })
-		expect(screen.getByText('Harness / Runtime')).toBeTruthy()
+		expect(screen.getByRole('heading', { name: 'Configuration' })).toBeTruthy()
 		expect(screen.queryByText('Clé publique')).toBeNull()
 		expect(screen.getByText('Description Dev (cycle autonome)')).toBeTruthy()
-		expect(screen.getByText('Chief of Staff')).toBeTruthy()
+		expect(screen.getByRole('link', { name: 'Chief of Staff' })).toBeTruthy()
 		expect(
 			screen
 				.getByRole('link', { name: "Vue d'ensemble" })
@@ -131,23 +144,23 @@ describe('agent detail page', () => {
 	})
 
 	it('invites to add a provider when none is available', async () => {
-		await open(
-			{ agentId: 'a-dev', tab: 'runtime' },
-			{
-				'GET /api/v1/me/providers': { providers: [] },
-				'GET /api/v1/providers': { providers: [] },
-			},
-			{ ...DEV, model: 'claude-sonnet-5-5' },
-		)
+		const routes = {
+			'GET /api/v1/me/providers': { providers: [] },
+			'GET /api/v1/providers': { providers: [] },
+		}
+		const agent = { ...DEV, model: 'claude-sonnet-5-5' }
+		await open({ agentId: 'a-dev' }, routes, agent)
 		expect(
 			(
 				await screen.findByRole('link', { name: 'Fournisseur LLM manquant' })
 			).getAttribute('href'),
 		).toBe('/agents/a-dev/runtime')
+		cleanup()
+		await open({ agentId: 'a-dev', tab: 'runtime' }, routes, agent)
 		expect(
-			screen
-				.getByRole('link', { name: 'Ajouter un fournisseur' })
-				.getAttribute('href'),
+			(
+				await screen.findByRole('link', { name: 'Ajouter un fournisseur' })
+			).getAttribute('href'),
 		).toBe('/settings/providers')
 	})
 
@@ -217,9 +230,11 @@ describe('agent detail page', () => {
 			},
 		)
 		expect(await screen.findByText('Corriger le build')).toBeTruthy()
-		expect(await screen.findByText(/Run du build · étape 2\/3/)).toBeTruthy()
 		expect(
-			screen.getByRole('heading', { name: 'Dernière exécution' }),
+			await screen.findByRole('link', { name: /Run du build/ }),
+		).toBeTruthy()
+		expect(
+			screen.getByRole('heading', { name: 'Exécution en cours' }),
 		).toBeTruthy()
 		expect(screen.getByText('Étape 2 sur 3')).toBeTruthy()
 		expect(
@@ -239,7 +254,7 @@ describe('agent detail page', () => {
 		await open({ agentId: 'a-dev' }, { 'GET /api/v1/cards': { items } })
 		expect(await screen.findByText('+2 autres tâches')).toBeTruthy()
 		expect(
-			screen.queryByRole('heading', { name: 'Dernière exécution' }),
+			screen.queryByRole('heading', { name: 'Exécution en cours' }),
 		).toBeNull()
 	})
 
@@ -248,7 +263,153 @@ describe('agent detail page', () => {
 		expect(
 			await screen.findByText('Aucune tâche assignée à cet agent.'),
 		).toBeTruthy()
-		expect(screen.getByText('Aucun run en cours')).toBeTruthy()
+		expect(
+			screen.getByText('Aucune activité sur les 30 derniers jours.'),
+		).toBeTruthy()
+		expect(
+			screen
+				.getByRole('link', { name: 'Assigner une tâche' })
+				.getAttribute('href'),
+		).toBe('/tasks/nouvelle?agent=a-dev')
+	})
+
+	describe('usage', () => {
+		const MINUTE = 60_000
+		const ago = (days: number, minutes = 0) =>
+			new Date(Date.now() - days * 86_400_000 + minutes * MINUTE).toISOString()
+		const run = (
+			id: string,
+			cardId: string,
+			days: number,
+			status: Schemas.RunStatusResponse = 'succeeded',
+		): Schemas.RunResponse => ({
+			id,
+			card_id: cardId,
+			created_at: ago(days),
+			started_at: ago(days),
+			finished_at: ago(days, 10),
+			initiated_by: 'u',
+			pipeline: [],
+			status,
+		})
+		const USAGE: Routes = {
+			'GET /api/v1/runs': {
+				items: [
+					run('r-1', 'c-1', 2),
+					run('r-2', 'c-1', 2, 'failed'),
+					run('r-3', 'c-2', 3),
+					run('r-4', 'c-3', 20),
+				],
+				total: 4,
+			},
+			'GET /api/v1/analytics/costs/days': {
+				rows: [
+					{
+						day: ago(2).slice(0, 10),
+						cost_micros: 1_500_000,
+						input_tokens: 1,
+						output_tokens: 1,
+					},
+				],
+				total: 1,
+			},
+		}
+
+		it('sums up the tasks, executions, time and cost of the period', async () => {
+			const user = userEvent.setup()
+			await open({ agentId: 'a-dev' }, USAGE)
+			expect(await screen.findByRole('tab', { name: 'Tâches, 3' })).toBeTruthy()
+			expect(screen.getByRole('tab', { name: 'Exécutions, 4' })).toBeTruthy()
+			expect(
+				screen.getByRole('tab', { name: 'Temps passé, 40 min' }),
+			).toBeTruthy()
+			expect(
+				await screen.findByRole('tab', { name: /Coût, 1,50/ }),
+			).toBeTruthy()
+			expect(screen.getByText(/^75/)).toBeTruthy()
+
+			await user.click(screen.getByRole('button', { name: '7 jours' }))
+			expect(await screen.findByRole('tab', { name: /Tâches, 2/ })).toBeTruthy()
+		})
+
+		it('compares with the previous period only when the agent existed', async () => {
+			const old = { ...DEV, created_at: ago(400) }
+			await open({ agentId: 'a-dev' }, USAGE, old)
+			const user = userEvent.setup()
+			await user.click(await screen.findByRole('button', { name: '7 jours' }))
+			expect(screen.queryByText(/vs 7 j avant/)).toBeNull()
+			cleanup()
+
+			const runs = [run('r-1', 'c-1', 2), run('r-2', 'c-1', 40)]
+			const routes = { 'GET /api/v1/runs': { items: runs, total: 2 } }
+			await open({ agentId: 'a-dev' }, routes, old)
+			expect(
+				await screen.findByRole('tab', {
+					name: 'Tâches, 1, stable vs 30 j avant',
+				}),
+			).toBeTruthy()
+			cleanup()
+
+			await open({ agentId: 'a-dev' }, routes, { ...DEV, created_at: ago(45) })
+			expect(await screen.findByRole('tab', { name: 'Tâches, 1' })).toBeTruthy()
+		})
+
+		it('charts the chosen measure and shows the day under the focus', async () => {
+			const user = userEvent.setup()
+			await open({ agentId: 'a-dev' }, USAGE)
+			await user.click(await screen.findByRole('tab', { name: /Temps passé/ }))
+			const chart = screen.getByRole('group', {
+				name: 'Temps passé par jour, 30 jours',
+			})
+			const bars = within(chart).getAllByRole('button')
+			expect(bars).toHaveLength(30)
+			expect(bars.at(-3)?.getAttribute('aria-label')).toMatch(/: 20 min$/)
+			act(() => bars.at(-1)?.focus())
+			await user.keyboard('{ArrowLeft}{ArrowLeft}')
+			const tooltip = within(chart).getByRole('tooltip')
+			expect(within(tooltip).getByText('Dont échouées')).toBeTruthy()
+			expect(within(tooltip).getByText('20 min')).toBeTruthy()
+		})
+
+		it('gives the same numbers as a table', async () => {
+			const user = userEvent.setup()
+			await open({ agentId: 'a-dev' }, USAGE)
+			await user.click(
+				await screen.findByRole('button', { name: 'Voir le tableau' }),
+			)
+			expect(screen.getAllByRole('row')).toHaveLength(31)
+			expect(screen.getByRole('columnheader', { name: 'Coût' })).toBeTruthy()
+		})
+
+		it('keeps the activity readable when the cost is unavailable', async () => {
+			await open(
+				{ agentId: 'a-dev' },
+				{
+					...USAGE,
+					'GET /api/v1/analytics/costs/days': {
+						status: 403,
+						body: { code: 'forbidden', message: 'no', status: 403 },
+					},
+				},
+			)
+			expect(await screen.findByRole('tab', { name: 'Coût, —' })).toBeTruthy()
+			expect(screen.getByRole('tab', { name: 'Tâches, 3' })).toBeTruthy()
+		})
+
+		it('says when the activity cannot be loaded', async () => {
+			await open(
+				{ agentId: 'a-dev' },
+				{
+					'GET /api/v1/runs': {
+						status: 500,
+						body: { code: 'internal', message: 'boom', status: 500 },
+					},
+				},
+			)
+			expect(
+				await screen.findByText("Impossible de charger l'activité."),
+			).toBeTruthy()
+		})
 	})
 
 	it('offers to resume only when the agent is paused', async () => {
@@ -265,13 +426,96 @@ describe('agent detail page', () => {
 		const user = userEvent.setup()
 		const paused = { ...DEV, paused: true }
 		const fetchMock = await open({ agentId: 'a-dev' }, {}, paused)
-		expect(screen.getByText('en pause')).toBeTruthy()
+		expect(screen.getByText('Cet agent est en pause')).toBeTruthy()
 		await user.click(screen.getByRole('button', { name: "Plus d'actions" }))
 		await user.click(await screen.findByRole('menuitem', { name: 'Reprendre' }))
 		await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
 		expect(patches(fetchMock)[0]?.body).toEqual({
 			paused: false,
 			change_summary: 'reprise',
+		})
+	})
+
+	describe('rename', () => {
+		const RENAMED = {
+			'PATCH /api/v1/team/agents/a-dev': { ...DEV, name: 'Relecteur' },
+		}
+
+		it('renames the agent from its header', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open({ agentId: 'a-dev' }, RENAMED)
+			await user.click(screen.getByRole('button', { name: "Renommer l'agent" }))
+			const input = screen.getByLabelText("Nom de l'agent")
+			expect(document.activeElement).toBe(input)
+			await user.keyboard('  Relecteur {Enter}')
+			expect(
+				await screen.findByText('Agent renommé en « Relecteur »'),
+			).toBeTruthy()
+			expect(patches(fetchMock)).toEqual([
+				{
+					path: '/api/v1/team/agents/a-dev',
+					body: { name: 'Relecteur', change_summary: 'nom' },
+				},
+			])
+			expect(screen.queryByLabelText("Nom de l'agent")).toBeNull()
+		})
+
+		it('starts on a double click on the name', async () => {
+			const user = userEvent.setup()
+			await open({ agentId: 'a-dev' })
+			await user.dblClick(
+				screen.getByRole('heading', { name: 'Dev (cycle autonome)' }),
+			)
+			const input = screen.getByLabelText("Nom de l'agent")
+			expect(document.activeElement).toBe(input)
+			expect((input as HTMLInputElement).value).toBe('Dev (cycle autonome)')
+		})
+
+		it('starts from the actions menu', async () => {
+			const user = userEvent.setup()
+			await open({ agentId: 'a-dev' })
+			await user.click(screen.getByRole('button', { name: "Plus d'actions" }))
+			await user.click(
+				await screen.findByRole('menuitem', { name: 'Renommer' }),
+			)
+			const input = await screen.findByLabelText("Nom de l'agent")
+			await waitFor(() => expect(document.activeElement).toBe(input))
+		})
+
+		it.each([
+			['escape', 'Autre{Escape}'],
+			['an empty name', '{Backspace}{Enter}'],
+			['the same name', '{Enter}'],
+		])('keeps the name on %s', async (_case, keys) => {
+			const user = userEvent.setup()
+			const fetchMock = await open({ agentId: 'a-dev' })
+			await user.click(screen.getByRole('button', { name: "Renommer l'agent" }))
+			await user.keyboard(keys)
+			expect(screen.queryByLabelText("Nom de l'agent")).toBeNull()
+			expect(
+				screen.getByRole('heading', { name: /Dev \(cycle autonome\)/ }),
+			).toBeTruthy()
+			expect(patches(fetchMock)).toEqual([])
+		})
+
+		it('explains a refused rename', async () => {
+			const user = userEvent.setup()
+			await open(
+				{ agentId: 'a-dev' },
+				{
+					'PATCH /api/v1/team/agents/a-dev': {
+						status: 403,
+						body: { code: 'forbidden', message: 'no', status: 403 },
+					},
+				},
+			)
+			await user.click(screen.getByRole('button', { name: "Renommer l'agent" }))
+			await user.keyboard('Autre{Enter}')
+			expect(
+				await screen.findByText(
+					'Seuls les administrateurs peuvent modifier les agents.',
+				),
+			).toBeTruthy()
 		})
 	})
 
