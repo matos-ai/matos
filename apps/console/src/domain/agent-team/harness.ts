@@ -81,20 +81,25 @@ export type KeySource =
 	| { kind: 'organization-unknown' }
 	| { kind: 'none' }
 
+function enabledKeyOf(
+	kind: ProviderKind,
+	groups: ReadonlyArray<ProviderGroup>,
+) {
+	return groups
+		.find((group) => group.kind === kind)
+		?.keys.find((key) => key.enabled)
+}
+
 export function keySourceOf(
 	kind: ProviderKind,
 	mine: ReadonlyArray<ProviderGroup> | undefined,
 	org: ReadonlyArray<ProviderGroup> | 'forbidden' | undefined,
 ): KeySource {
 	if (mine === undefined || org === undefined) return { kind: 'loading' }
-	const personal = mine.find((p) => p.kind === kind)
-	if (personal) {
-		return { kind: 'personal', preview: personal.keys[0]?.preview ?? '' }
-	}
+	const personal = enabledKeyOf(kind, mine)
+	if (personal) return { kind: 'personal', preview: personal.preview }
 	if (org === 'forbidden') return { kind: 'organization-unknown' }
-	return org.some((p) => p.kind === kind)
-		? { kind: 'organization' }
-		: { kind: 'none' }
+	return enabledKeyOf(kind, org) ? { kind: 'organization' } : { kind: 'none' }
 }
 
 export function keySourceLabel(source: KeySource, typed: boolean): string {

@@ -54,6 +54,7 @@ function model(
 const spec = (key: RoleSpec['key']) =>
 	ROLE_SPECS.find((s) => s.key === key) as RoleSpec
 const name = (kind: string) => kind.toUpperCase()
+const all = () => true
 
 describe('model roles', () => {
 	it('places every step in exactly one group', () => {
@@ -125,7 +126,7 @@ describe('model roles', () => {
 			model('gpt-ocr', 'openai', { ocr: true }),
 			model('claude-sonnet-5-5', 'anthropic', { chat: true }),
 		]
-		expect(catalogGroups(spec('writer'), models, name)).toEqual([
+		expect(catalogGroups(spec('writer'), models, name, all)).toEqual([
 			{
 				label: 'MISTRAL',
 				options: [
@@ -143,27 +144,33 @@ describe('model roles', () => {
 			},
 		])
 		expect(
-			catalogGroups(spec('reader'), models, name).flatMap((g) =>
+			catalogGroups(spec('reader'), models, name, all).flatMap((g) =>
 				g.options.map((o) => o.model),
 			),
 		).toEqual(['mistral-ocr-latest'])
-		expect(catalogGroups(spec('executor'), models, name)).toEqual([])
+		expect(catalogGroups(spec('executor'), models, name, all)).toEqual([])
+		expect(
+			catalogGroups(
+				spec('writer'),
+				models,
+				name,
+				(kind) => kind === 'anthropic',
+			).map((group) => group.label),
+		).toEqual(['ANTHROPIC'])
 	})
 
-	it('offers the models of each harness to the executor', () => {
-		expect(
-			harnessGroups([
-				{
-					id: 'codex',
-					name: 'Codex',
-					provider: 'openai',
-					default_model: 'gpt-5.5',
-					models: ['gpt-5.5'],
-				},
-			]),
-		).toEqual([
+	it('offers the models of each harness with a key to the executor', () => {
+		const codex = {
+			id: 'codex' as const,
+			name: 'Codex',
+			provider: 'openai' as const,
+			default_model: 'gpt-5.5',
+			models: ['gpt-5.5'],
+		}
+		expect(harnessGroups([codex], all)).toEqual([
 			{ label: 'Codex', options: [{ value: 'gpt-5.5', model: 'gpt-5.5' }] },
 		])
+		expect(harnessGroups([codex], () => false)).toEqual([])
 	})
 
 	it('keeps the current choice when the catalog does not list it', () => {
@@ -178,6 +185,10 @@ describe('model roles', () => {
 		]
 		expect(withCurrent(groups, 'mistral|a')).toBe(groups)
 		expect(withCurrent(groups, '')).toBe(groups)
+		expect(withCurrent(groups, 'openai|gpt', true)[0]).toEqual({
+			label: 'Indisponible : aucune clé',
+			options: [{ value: 'openai|gpt', model: 'gpt (indisponible)' }],
+		})
 	})
 
 	it('explains a refused save', () => {

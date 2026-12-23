@@ -1,13 +1,14 @@
 import { useState } from 'react'
 import { useNotice } from '#/components/layout/notice'
-import { harnessOfModel } from '#/domain/agent-team/harness'
+import { harnessOfModel, hasUsableKey } from '#/domain/agent-team/harness'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
+import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import {
 	useModelAssignments,
 	useModelCatalog,
 	usePutModelAssignments,
 } from '#/domain/providers/hooks/use-model-assignments'
-import { specOf } from '#/domain/providers/model'
+import { type ProviderKind, specOf } from '#/domain/providers/model'
 import {
 	assignmentsOf,
 	catalogGroups,
@@ -40,13 +41,21 @@ export function ModelRolesSection({ canManage }: Props) {
 	const query = useModelAssignments()
 	const catalog = useModelCatalog(canManage)
 	const harnesses = useHarnesses().data?.harnesses ?? []
+	const keySource = useKeySources()
 	const put = usePutModelAssignments()
 	const [edits, setEdits] = useState<Partial<RoleDraft>>({})
 	const [fallbackEdits, setFallbackEdits] = useState<FallbackDraft | null>(null)
 	const [saveError, setSaveError] = useState<string | null>(null)
 	const [notice, setNotice] = useNotice()
 
-	const models = catalog.data?.models ?? []
+	const usable = (kind: ProviderKind) => hasUsableKey(keySource(kind))
+	const withoutKey = (kind: ProviderKind | undefined) =>
+		kind !== undefined &&
+		kind !== 'openai_compatible' &&
+		keySource(kind).kind === 'none'
+	const models = (catalog.data?.models ?? []).filter((model) =>
+		usable(model.provider),
+	)
 	const saved = draftOf(query.data?.assignments)
 	const prefill =
 		canManage && query.isSuccess ? prefillOf(saved, suggestedDraft(models)) : {}
@@ -62,12 +71,16 @@ export function ModelRolesSection({ canManage }: Props) {
 		const value = draft[spec.key]
 		const suggested =
 			edits[spec.key] === undefined && prefill[spec.key] !== undefined
-		const groups = withCurrent(
+		const offered =
 			spec.capability === 'harness'
-				? harnessGroups(harnesses)
-				: catalogGroups(spec, models, providerName),
-			value,
+				? harnessGroups(harnesses, usable)
+				: catalogGroups(spec, models, providerName, usable)
+		const unavailable = withoutKey(
+			spec.capability === 'harness'
+				? harnessOfModel(harnesses, value)?.provider
+				: decodeRef(value)?.provider,
 		)
+		const groups = withCurrent(offered, value, unavailable)
 		const chosen = isFallbackRole(spec.key)
 			? firstFallback(fallbacks, spec.key)
 			: null
@@ -77,7 +90,11 @@ export function ModelRolesSection({ canManage }: Props) {
 				: {
 						value: chosen,
 						model: decodeRef(chosen)?.model ?? null,
-						groups: withCurrent(groups, chosen),
+						groups: withCurrent(
+							offered,
+							chosen,
+							withoutKey(decodeRef(chosen)?.provider),
+						),
 					}
 		if (!value)
 			return {
@@ -99,6 +116,7 @@ export function ModelRolesSection({ canManage }: Props) {
 				where: 'Cloud',
 				groups,
 				suggested,
+				unavailable,
 			}
 		}
 		const ref = decodeRef(value)
@@ -111,6 +129,7 @@ export function ModelRolesSection({ canManage }: Props) {
 			groups,
 			fallback,
 			suggested,
+			unavailable,
 		}
 	})
 

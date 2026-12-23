@@ -105,7 +105,16 @@ describe('suggested role models', () => {
 	it('prefills the roles of a fresh organization from the catalog prices', async () => {
 		const user = userEvent.setup()
 		const fetchMock = await open({
-			'GET /api/v1/providers': ORG,
+			'GET /api/v1/providers': {
+				providers: [
+					...ORG.providers,
+					{
+						kind: 'mistral',
+						strategy: 'priority',
+						keys: [keyResponse('mistral')],
+					},
+				],
+			},
 			'GET /api/v1/models': WITH_EMBEDDINGS,
 			'GET /api/v1/model-assignments': { assignments: null },
 			'PUT /api/v1/model-assignments': { assignments: null },
