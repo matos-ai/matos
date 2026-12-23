@@ -95,7 +95,7 @@ describe('agent detail page', () => {
 		clearAuth()
 	})
 
-	it('renders header and eleven tab links with the active one marked', async () => {
+	it('renders header and every section link with the active one marked', async () => {
 		await open({ agentId: 'a-dev', tab: 'skills' })
 		expect(
 			screen.getByRole('heading', { name: /Dev \(cycle autonome\)/ }),
@@ -116,6 +116,20 @@ describe('agent detail page', () => {
 		for (const label of ['Définir comme principal', 'Lancer'])
 			expect(screen.queryByRole('button', { name: label })).toBeNull()
 		expect(screen.queryByText(/Données de démonstration/)).toBeNull()
+	})
+
+	it('lists the sections in order, ahead of the agent content', async () => {
+		await open({ agentId: 'a-dev', tab: 'skills' })
+		const nav = screen.getByRole('navigation', { name: "Sections de l'agent" })
+		expect(
+			within(nav)
+				.getAllByRole('link')
+				.map((link) => link.textContent),
+		).toEqual([...AGENT_TABS.map((tab) => tab.label), 'Audit →'])
+		const title = screen.getByRole('heading', { level: 1 })
+		expect(
+			nav.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy()
 	})
 
 	it('falls back to overview and shows the real identity', async () => {
