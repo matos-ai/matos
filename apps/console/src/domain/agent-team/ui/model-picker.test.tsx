@@ -107,6 +107,15 @@ describe('ModelPicker', () => {
 		await expectNoAxeViolations(document.body)
 	})
 
+	it('locks the effort while there is no model to apply it to', async () => {
+		const onEffort = vi.fn()
+		const { user } = await open({
+			effort: { value: 'Auto', disabled: true, onChange: onEffort },
+		})
+		await user.click(screen.getByRole('radio', { name: 'Élevé' }))
+		expect(onEffort).not.toHaveBeenCalled()
+	})
+
 	it('removes an optional choice', async () => {
 		const onClear = vi.fn()
 		const { user } = await open({

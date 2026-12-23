@@ -1,19 +1,29 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
 import { FormSelect } from '#/components/ui/form-select'
+import { Textarea } from '#/components/ui/textarea'
 import type { AgentForm } from '#/domain/agent-team/agent-config'
-import { DIRECTION, ROLES } from '#/domain/agent-team/constants'
-import { type Harness, harnessOfAgent } from '#/domain/agent-team/harness'
+import { DIRECTION, EFFORT_AUTO, ROLES } from '#/domain/agent-team/constants'
+import type { Harness } from '#/domain/agent-team/harness'
 import {
 	currentProviderLabel,
 	modelChoiceGroups,
 } from '#/domain/agent-team/model-choice'
-import { CTL, FieldRow } from '#/domain/agent-team/ui/field-row'
+import { CTL, FieldRow, Note } from '#/domain/agent-team/ui/field-row'
 import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { DetailSection } from '#/domain/agent-team/ui/panel'
 import { Toggle } from '#/domain/agent-team/ui/toggle'
 import type { ProviderList } from '#/domain/providers/hooks/use-provider-list'
+import { cn } from '#/lib/utils'
+
+const DESCRIPTION_MAX = 5000
+
+const NO_FALLBACK = {
+	fallbackProviderKey: '',
+	fallbackModel: '',
+	fallbackEffort: EFFORT_AUTO,
+}
 
 interface Props {
 	form: AgentForm
@@ -53,19 +63,21 @@ function Select({
 
 function Text({
 	label,
+	hint,
 	value,
 	placeholder,
 	type,
 	onChange,
 }: {
 	label: string
+	hint?: string
 	value: string
 	placeholder?: string
 	type?: string
 	onChange: (value: string) => void
 }) {
 	return (
-		<FieldRow label={label}>
+		<FieldRow label={label} hint={hint}>
 			<input
 				aria-label={label}
 				className={CTL}
@@ -105,7 +117,6 @@ export function RuntimeTab({
 	reportsOptions,
 	onChange,
 }: Props): ReactNode {
-	const current = harnessOfAgent(harnesses, form.model, form.adapter)
 	const models = modelChoiceGroups(harnesses, providers.providers)
 	const fallback = {
 		model: form.fallbackModel,
@@ -128,7 +139,7 @@ export function RuntimeTab({
 			change.providerKey &&
 				change.providerKey === fallback.providerKey &&
 				change.model === fallback.model
-				? { ...change, fallbackProviderKey: '', fallbackModel: '' }
+				? { ...change, ...NO_FALLBACK }
 				: change,
 		)
 	return (
@@ -136,57 +147,48 @@ export function RuntimeTab({
 			<DetailSection title="Identité de l'agent" flush>
 				<Text
 					label="Nom"
+					hint="Affiché partout dans Matos."
 					value={form.name}
 					onChange={(name) => onChange({ name })}
 				/>
-				<Text
+				<FieldRow
 					label="Description"
-					value={form.description}
-					onChange={(description) => onChange({ description })}
-				/>
+					hint="Ce que fait l'agent. Son responsable la lit pour choisir à qui déléguer."
+				>
+					<Textarea
+						aria-label="Description"
+						className={cn(CTL, 'min-h-0')}
+						rows={2}
+						maxRows={8}
+						maxLength={DESCRIPTION_MAX}
+						value={form.description}
+						onChange={(event) => onChange({ description: event.target.value })}
+					/>
+				</FieldRow>
 				<Text
 					label="Titre"
+					hint="Affiché à droite du nom, dans la vue d'ensemble."
 					value={form.title}
 					onChange={(title) => onChange({ title })}
 				/>
 				<Select
 					label="Rôle"
+					hint="Son métier. Sans instructions, l'agent ne connaît que son nom et son rôle."
 					value={form.role}
 					values={ROLES.includes(form.role) ? ROLES : [form.role, ...ROLES]}
 					onChange={(role) => onChange({ role })}
 				/>
 				<Select
 					label="Rapporte à"
+					hint="Responsable qui peut lui confier des sous-tâches, s'il a le droit de déléguer."
 					value={form.reports}
 					values={[{ value: DIRECTION, label: DIRECTION }, ...reportsOptions]}
 					onChange={(reports) => onChange({ reports })}
 				/>
 			</DetailSection>
-			<DetailSection title="Adaptateur" flush>
-				<Select
-					label="Adaptateur"
-					value={current?.name ?? form.adapter}
-					values={harnesses.map((h) => h.name)}
-					onChange={(adapter) => {
-						const next = harnesses.find((h) => h.name === adapter)
-						const provider = providers.providers.find(
-							({ enabled, kind }) => enabled && kind === next?.provider,
-						)
-						choose(
-							next
-								? {
-										adapter,
-										model: next.default_model,
-										providerKey: provider?.id ?? '',
-									}
-								: { adapter },
-						)
-					}}
-				/>
-			</DetailSection>
 			<DetailSection title="Modèle" flush>
 				{missingProvider && !providers.loading ? (
-					<p className="m-0 border-b bg-signal-attention-soft px-5 py-3 font-medium text-signal-attention-ink">
+					<p className="m-0 border-b bg-signal-attention-soft px-4 py-2.5 font-medium text-signal-attention-ink">
 						{models.length > 0 ? (
 							"Fournisseur à choisir : sélectionne un modèle chez l'un de tes fournisseurs."
 						) : (
@@ -231,18 +233,21 @@ export function RuntimeTab({
 						value={fallback}
 						placeholder="Aucun"
 						disabled={!form.providerKey}
+						effort={{
+							value: form.fallbackEffort,
+							disabled: !fallback.model,
+							onChange: (fallbackEffort) => onChange({ fallbackEffort }),
+						}}
 						onChange={(choice) =>
 							onChange({
 								fallbackModel: choice.model,
 								fallbackProviderKey: choice.providerKey,
 							})
 						}
-						onClear={() =>
-							onChange({ fallbackModel: '', fallbackProviderKey: '' })
-						}
+						onClear={() => onChange(NO_FALLBACK)}
 					/>
 				</FieldRow>
-				<p className="m-0 border-t px-5 py-3 text-muted-foreground">
+				<p className="m-0 border-t px-4 py-2.5 text-muted-foreground">
 					Avec un fournisseur personnel, seule la personne qui l'a ajouté peut
 					lancer l'agent.{' '}
 					<Link to="/settings/providers" className="text-primary-ink underline">
@@ -253,30 +258,35 @@ export function RuntimeTab({
 			<DetailSection title="Configuration" flush>
 				<Select
 					label="Moteur d'exécution"
-					hint="ACP par défaut"
+					hint="Programme qui pilote l'agent : ACP (protocole commun) ou Claude CLI."
 					value={form.engine}
 					values={['ACP', 'Claude CLI']}
 					onChange={(engine) => onChange({ engine })}
 				/>
 				<Switched
 					label="Activer Chrome"
-					hint="Navigation web pendant les runs"
+					hint="Donne à l'agent un navigateur pour lire des pages web."
 					checked={form.chrome}
 					onChange={(chrome) => onChange({ chrome })}
 				/>
 				<Switched
 					label="Ignorer les permissions"
-					hint="À réserver aux environnements isolés"
+					hint="L'agent agit sans demander d'accord. Pour environnements isolés."
 					checked={form.skip}
 					onChange={(skip) => onChange({ skip })}
 				/>
 				<Text
 					label="Tours max par run"
+					hint="Nombre de réponses du modèle avant l'arrêt, même sans avoir fini."
 					type="number"
-					placeholder="Illimité"
+					placeholder="Par défaut"
 					value={form.turns}
 					onChange={(turns) => onChange({ turns })}
 				/>
+				<Note>
+					Ces quatre réglages sont enregistrés, mais les exécutions ne les
+					appliquent pas encore.
+				</Note>
 			</DetailSection>
 			<DetailSection title="Politique d'exécution" flush>
 				<Switched

@@ -731,6 +731,7 @@ describe('agent detail page', () => {
 			const fetchMock = await open({ agentId: 'a-dev', tab: 'runtime' })
 			await user.clear(screen.getByLabelText('Nom'))
 			await user.type(screen.getByLabelText('Nom'), 'Dev 2')
+			expect(screen.getByLabelText('Description').tagName).toBe('TEXTAREA')
 			await user.clear(screen.getByLabelText('Description'))
 			await user.type(screen.getByLabelText('Description'), 'Nouvelle')
 			await pickOption(screen.getByLabelText('Rôle'), 'DevOps')
@@ -854,6 +855,50 @@ describe('agent detail page', () => {
 			})
 		})
 
+		it('gives the fallback its own effort, dropped with the fallback', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'runtime' },
+				{},
+				{
+					...DEV,
+					model: 'claude-haiku-5-5',
+					config: { providerKey: 'claude-perso', effort: 'Moyen' },
+				},
+			)
+			const chooseWithEffort = async () => {
+				await user.click(
+					await screen.findByRole('button', {
+						name: 'Modèle de repli : Aucun',
+					}),
+				)
+				await user.click(
+					await screen.findByRole('option', { name: 'Claude Sonnet 5.5' }),
+				)
+				await user.click(screen.getByRole('radio', { name: 'Élevé' }))
+				await user.keyboard('{Escape}')
+			}
+			await chooseWithEffort()
+			await user.click(
+				screen.getByRole('button', {
+					name: /^Modèle de repli : Claude Sonnet 5\.5.*Élevé$/,
+				}),
+			)
+			await user.click(
+				screen.getByRole('button', { name: 'Retirer le modèle de repli' }),
+			)
+			await chooseWithEffort()
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body).toMatchObject({
+				config: {
+					effort: 'Moyen',
+					fallbackModel: 'claude-sonnet-5-5',
+					fallbackEffort: 'Élevé',
+				},
+			})
+		})
+
 		it("says when the kept provider is someone else's", async () => {
 			await open(
 				{ agentId: 'a-dev', tab: 'runtime' },
@@ -867,37 +912,26 @@ describe('agent detail page', () => {
 			).toBeTruthy()
 		})
 
-		it('derives the adapter from the model', async () => {
-			const user = userEvent.setup()
-			const fetchMock = await open(
+		it('leaves the adapter to the model', async () => {
+			await open(
 				{ agentId: 'a-dev', tab: 'runtime' },
 				{},
 				{ ...DEV, model: 'gpt-6-mini' },
 			)
-			await waitFor(() =>
-				expect(fieldValue(screen.getByLabelText('Adaptateur'))).toBe('Codex'),
-			)
+			expect(screen.queryByLabelText('Adaptateur')).toBeNull()
 			expect(
 				screen
 					.getByRole('link', { name: 'Gérer les fournisseurs' })
 					.getAttribute('href'),
 			).toBe('/settings/providers')
-			await pickOption(screen.getByLabelText('Adaptateur'), 'Antigravity')
-			expect(screen.getByLabelText('Modèle : Gemini 3 Pro')).toBeTruthy()
-			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
-			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
-			expect(patches(fetchMock)[0]?.body).toMatchObject({
-				model: 'gemini-3-pro',
-				config: { adapter: 'Antigravity' },
-			})
+			cleanup()
+			await open({ agentId: 'a-dev' }, {}, { ...DEV, model: 'gpt-6-mini' })
+			expect(await screen.findByText('Codex')).toBeTruthy()
 		})
 
 		it('keeps showing a current model no provider lists', async () => {
 			await open({ agentId: 'a-dev', tab: 'runtime' })
 			expect(screen.getByLabelText('Modèle : Claude Sonnet 5.5')).toBeTruthy()
-			expect(fieldValue(screen.getByLabelText('Adaptateur'))).toBe(
-				'Claude Code',
-			)
 		})
 
 		it('moves an agent back to the direction with a null parent', async () => {
@@ -952,6 +986,20 @@ describe('agent detail page', () => {
 				chrome: true,
 			})
 			expect(patch?.body).not.toHaveProperty('name')
+		})
+
+		it('explains each setting and says when it is not applied yet', async () => {
+			await open({ agentId: 'a-dev', tab: 'runtime' })
+			expect(screen.getByText('Affiché partout dans Matos.')).toBeTruthy()
+			expect(screen.getByText(/^Ce que fait l'agent/)).toBeTruthy()
+			expect(screen.getByText(/^Affiché à droite du nom/)).toBeTruthy()
+			expect(screen.getByText(/^Son métier/)).toBeTruthy()
+			expect(screen.getByText(/^Responsable qui peut/)).toBeTruthy()
+			expect(screen.getByText(/^Programme qui pilote l'agent/)).toBeTruthy()
+			expect(screen.getByText(/^Donne à l'agent un navigateur/)).toBeTruthy()
+			expect(screen.getByText(/^L'agent agit sans demander/)).toBeTruthy()
+			expect(screen.getByText(/^Nombre de réponses du modèle/)).toBeTruthy()
+			expect(screen.getByText(/ne les appliquent pas encore/)).toBeTruthy()
 		})
 
 		it('reads runtime settings from the agent config', async () => {
