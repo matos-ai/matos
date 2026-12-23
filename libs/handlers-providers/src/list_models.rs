@@ -14,7 +14,7 @@ pub struct ModelsPath;
 
 #[utoipa::path(
     get,
-    description = "Cached for ten minutes per organization, until its providers change.",
+    description = "The organization's providers and the caller's own. Cached for ten minutes per member, until those providers change.",
     path = "/api/v1/models",
     operation_id = "listModels",
     tag = super::TAG,
@@ -30,9 +30,9 @@ pub async fn handler<C: ModelCatalog + 'static>(
     State(state): State<ProvidersState<C>>,
     Extension(caller): Extension<Caller>,
 ) -> Result<Json<ModelCatalogResponse>, ApiError> {
-    let organization_id = caller.organization.id;
+    let viewer = (caller.organization.id, caller.subject().id);
     let now = Instant::now();
-    let listing = match state.cache.get(organization_id, now) {
+    let listing = match state.cache.get(&viewer, now) {
         Some(cached) => {
             state.usecase.list_providers(caller.subject()).await?;
             cached
@@ -42,7 +42,7 @@ pub async fn handler<C: ModelCatalog + 'static>(
                 .usecase
                 .list_models(caller.subject(), state.catalog.as_ref())
                 .await?;
-            state.cache.put(organization_id, listing.clone(), now);
+            state.cache.put(viewer, listing.clone(), now);
             listing
         }
     };

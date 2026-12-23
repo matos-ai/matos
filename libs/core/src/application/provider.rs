@@ -10,11 +10,11 @@ use crate::{
         crew::CrewAgent,
         provider::{
             AgentRole, KeyScope, KeySummary, ModelAssignments, ModelRef, ModelTarget,
-            ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy, all_paused, candidates,
+            ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy,
             keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
             ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
             price::{ModelPrice, ModelPriceRepository, PriceService},
-            service::{ProviderService, PutProvider, validate_assignments},
+            service::{ProviderService, PutProvider, keys_for_call, validate_assignments},
         },
         run::step::Pricing,
         user_provider::service::UserProviderService,
@@ -78,6 +78,37 @@ impl ModelListing {
 pub struct ProviderFailure {
     pub provider: ProviderKind,
     pub message: String,
+}
+
+/// The models of every access, each once. A provider fails when none of its
+/// accesses answers.
+async fn announced<C: ModelCatalog>(accesses: &[ProviderAccess], catalog: &C) -> ModelListing {
+    let mut listing = ModelListing::default();
+    let mut answered = Vec::new();
+    for access in accesses {
+        match catalog.list_models(access).await {
+            Ok(models) => {
+                answered.push(access.kind);
+                for model in models {
+                    let known = listing
+                        .models
+                        .iter()
+                        .any(|listed| listed.provider == model.provider && listed.id == model.id);
+                    if !known {
+                        listing.models.push(model);
+                    }
+                }
+            }
+            Err(error) => listing.failures.push(ProviderFailure {
+                provider: access.kind,
+                message: error.to_string(),
+            }),
+        }
+    }
+    listing
+        .failures
+        .retain(|failure| !answered.contains(&failure.provider));
+    listing
 }
 
 impl MatosUseCase {
@@ -190,17 +221,7 @@ impl MatosUseCase {
         catalog: &C,
     ) -> Result<ModelListing, CoreError> {
         let accesses = self.accesses(subject, Action::ProviderRead).await?;
-        let mut listing = ModelListing::default();
-        for access in &accesses {
-            match catalog.list_models(access).await {
-                Ok(models) => listing.models.extend(models),
-                Err(error) => listing.failures.push(ProviderFailure {
-                    provider: access.kind,
-                    message: error.to_string(),
-                }),
-            }
-        }
-        Ok(listing)
+        Ok(announced(&accesses, catalog).await)
     }
 
     #[transactional(authz)]
@@ -261,29 +282,29 @@ impl MatosUseCase {
         assignments.check_transcriber()?;
         assignments.check_reader()?;
         let accesses = self.accesses(subject.clone(), Action::ModelsAssign).await?;
-        let mut announced = Vec::new();
-        for access in &accesses {
-            let chosen = AgentRole::ALL
-                .iter()
-                .flat_map(|role| {
-                    assignments
-                        .for_role(*role)
-                        .into_iter()
-                        .chain(assignments.fallbacks_for(*role))
-                })
-                .any(|model| model.provider == access.kind);
-            if !chosen {
-                continue;
-            }
-            let models = catalog.list_models(access).await.map_err(|error| {
-                CoreError::Invalid(format!(
-                    "cannot list the models of {}: {error}",
-                    access.kind.as_str()
-                ))
-            })?;
-            announced.extend(models);
+        let chosen: Vec<ProviderAccess> = accesses
+            .into_iter()
+            .filter(|access| {
+                AgentRole::ALL
+                    .iter()
+                    .flat_map(|role| {
+                        assignments
+                            .for_role(*role)
+                            .into_iter()
+                            .chain(assignments.fallbacks_for(*role))
+                    })
+                    .any(|model| model.provider == access.kind)
+            })
+            .collect();
+        let listing = announced(&chosen, catalog).await;
+        if let Some(failure) = listing.failures.first() {
+            return Err(CoreError::Invalid(format!(
+                "cannot list the models of {}: {}",
+                failure.provider.as_str(),
+                failure.message
+            )));
         }
-        validate_assignments(&assignments, &announced)?;
+        validate_assignments(&assignments, &listing.models)?;
         self.store_assignments(subject, assignments).await
     }
 
@@ -438,36 +459,10 @@ impl MatosUseCase {
         kind: ProviderKind,
     ) -> Result<(Vec<ProviderAccess>, bool), CoreError> {
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
-        let (member, member_strategy) = match initiated_by {
-            Some(subject) => {
-                let scope = KeyScope::Member {
-                    subject: subject.to_owned(),
-                };
-                (
-                    keys.list(organization_id, &scope, Some(kind)).await?,
-                    keys.strategy(organization_id, &scope, kind).await?,
-                )
-            }
-            None => (Vec::new(), RoutingStrategy::Priority),
-        };
-        let organization = keys
-            .list(organization_id, &KeyScope::Organization, Some(kind))
-            .await?;
-        let organization_strategy = keys
-            .strategy(organization_id, &KeyScope::Organization, kind)
-            .await?;
-        let now = Utc::now();
-        let paused = all_paused(&member, &organization, now);
-        Ok((
-            candidates(
-                member,
-                member_strategy,
-                organization,
-                organization_strategy,
-                now,
-            ),
-            paused,
-        ))
+        let member = initiated_by.map(|subject| KeyScope::Member {
+            subject: subject.to_owned(),
+        });
+        keys_for_call(&mut keys, organization_id, member.as_ref(), kind).await
     }
 
     /// For the worker, which acts for no user: the organization's choice, if any.

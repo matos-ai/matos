@@ -269,12 +269,13 @@ impl MatosUseCase {
     pub async fn target_for(
         &self,
         organization_id: OrganizationId,
+        initiated_by: Option<&str>,
         model: &ModelRef,
     ) -> Result<ModelTarget, CoreError> {
         let ModelTarget {
             access, fallbacks, ..
         } = self
-            .model_target(organization_id, None, model.clone())
+            .model_target(organization_id, initiated_by, model.clone())
             .await?;
         let mut target = target_of(model, access)?;
         target.fallbacks = fallbacks;
@@ -288,6 +289,7 @@ impl MatosUseCase {
     pub async fn target_chain(
         &self,
         organization_id: OrganizationId,
+        initiated_by: Option<&str>,
         primary: &ModelRef,
         fallbacks: &[ModelRef],
     ) -> Result<Vec<ModelTarget>, CoreError> {
@@ -296,7 +298,7 @@ impl MatosUseCase {
         let mut primary_error = None;
         for (index, model) in std::iter::once(primary).chain(fallbacks).enumerate() {
             let (accesses, all_paused) = self
-                .ordered_keys_state(organization_id, None, model.provider)
+                .ordered_keys_state(organization_id, initiated_by, model.provider)
                 .await?;
             let mut accesses = accesses.into_iter();
             match target_of(model, accesses.next()) {
@@ -329,6 +331,7 @@ impl MatosUseCase {
         let assignments = chosen.as_ref().unwrap_or(defaults);
         self.target_for(
             organization_id,
+            None,
             assignments.require_role(AgentRole::Embeddings)?,
         )
         .await
@@ -932,7 +935,11 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
             .as_ref()
             .unwrap_or(&self.config.default_models);
         self.usecase
-            .target_for(context.run.organization_id, assignments.require_role(role)?)
+            .target_for(
+                context.run.organization_id,
+                Some(&context.run.initiated_by),
+                assignments.require_role(role)?,
+            )
             .await
     }
 
@@ -949,6 +956,7 @@ impl<R: AgentRuntime, X: TokenExchanger, E: Embedder, V: VectorStore> MeetingPip
         self.usecase
             .target_chain(
                 context.run.organization_id,
+                Some(&context.run.initiated_by),
                 assignments.require_role(role)?,
                 assignments.fallbacks_for(role),
             )

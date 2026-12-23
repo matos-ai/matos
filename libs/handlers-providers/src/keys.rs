@@ -19,8 +19,11 @@ use crate::{
 };
 
 fn changed<C>(state: &ProvidersState<C>, caller: &Caller, owner: KeyOwner) {
-    if owner == KeyOwner::Organization {
-        state.cache.invalidate(caller.organization.id);
+    match owner {
+        KeyOwner::Organization => state.cache.invalidate(caller.organization.id),
+        KeyOwner::Member => state
+            .cache
+            .invalidate_member(&(caller.organization.id, caller.subject().id)),
     }
 }
 

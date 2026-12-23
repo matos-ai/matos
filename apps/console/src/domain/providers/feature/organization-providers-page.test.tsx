@@ -350,6 +350,53 @@ describe('OrganizationProvidersPage', () => {
 		})
 	})
 
+	it('offers the models of a personal provider and says whom it serves', async () => {
+		const user = userEvent.setup()
+		const embedder = {
+			...CATALOG.models[0],
+			id: 'text-embedding-4',
+			provider: 'openai' as const,
+			capabilities: {
+				chat: false,
+				embeddings: true,
+				ocr: false,
+				transcription: false,
+			},
+		} as Schemas.ModelResponse
+		const mine = PERSO.providers[0] as Schemas.UserProviderGroupResponse
+		await open({
+			'GET /api/v1/providers': { providers: [] },
+			'GET /api/v1/me/providers': {
+				providers: [
+					mine,
+					{ ...mine, kind: 'openai', keys: [keyResponse('openai', {})] },
+				],
+			},
+			'GET /api/v1/model-assignments': { assignments: null },
+			'GET /api/v1/models': {
+				...CATALOG,
+				models: [...CATALOG.models, embedder],
+			},
+		})
+		const extractor = await screen.findByRole('combobox', {
+			name: 'Modèle : Extracteur',
+		})
+		await within(extractor).findByRole('option', { name: 'claude-opus-5-5' })
+		await user.selectOptions(extractor, 'anthropic|claude-opus-5-5')
+		const step = extractor.closest('li') as HTMLElement
+		expect(
+			within(step).getByText(/Personnel : sert seulement ce que tu lances/),
+		).toBeTruthy()
+		expect(
+			within(
+				screen.getByRole('combobox', { name: 'Modèle : Recherche' }),
+			).queryByRole('option', { name: 'text-embedding-4' }),
+		).toBeNull()
+		expect(
+			screen.getByText(/^Choisis un modèle pour : .*Recherche/),
+		).toBeTruthy()
+	})
+
 	it('hides the models of providers without a key, except the saved choice', async () => {
 		const openai = CATALOG.models.slice(0, 1).map((model) => ({
 			...model,
