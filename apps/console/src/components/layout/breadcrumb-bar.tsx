@@ -17,7 +17,7 @@ export function BreadcrumbBar({ crumbs }: Props) {
 			aria-label="Fil d'Ariane"
 			className="mx-auto w-full max-w-[1120px] px-5 pt-4 md:px-10 md:pt-5"
 		>
-			<ol className="relative z-10 m-0 flex w-fit max-w-full min-w-0 bg-background list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0 text-[13px] text-muted-foreground md:flex-nowrap md:overflow-hidden md:whitespace-nowrap">
+			<ol className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0 text-[13px] text-muted-foreground md:flex-nowrap md:overflow-hidden md:whitespace-nowrap">
 				{crumbs.map((crumb, index) => {
 					const last = index === crumbs.length - 1
 					return (
