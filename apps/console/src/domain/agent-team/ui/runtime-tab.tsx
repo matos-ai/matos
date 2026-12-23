@@ -1,19 +1,15 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
-import { Combobox } from '#/components/ui/combobox'
 import { FormSelect } from '#/components/ui/form-select'
 import type { AgentForm } from '#/domain/agent-team/agent-config'
-import { DIRECTION, EFFORTS, ROLES } from '#/domain/agent-team/constants'
+import { DIRECTION, ROLES } from '#/domain/agent-team/constants'
 import { type Harness, harnessOfAgent } from '#/domain/agent-team/harness'
 import {
-	choiceItems,
-	choiceValue,
 	currentProviderLabel,
 	modelChoiceGroups,
-	parseChoice,
-	withCurrentChoice,
 } from '#/domain/agent-team/model-choice'
 import { CTL, FieldRow } from '#/domain/agent-team/ui/field-row'
+import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { DetailSection } from '#/domain/agent-team/ui/panel'
 import { Toggle } from '#/domain/agent-team/ui/toggle'
@@ -175,7 +171,7 @@ export function RuntimeTab({
 				/>
 			</DetailSection>
 			<DetailSection title="Modèle" flush>
-				{missingProvider ? (
+				{missingProvider && !providers.loading ? (
 					<p className="m-0 border-b bg-signal-attention-soft px-6 py-3.5 font-medium text-signal-attention-ink">
 						{models.length > 0 ? (
 							"Fournisseur à choisir : sélectionne un modèle chez l'un de tes fournisseurs."
@@ -193,14 +189,16 @@ export function RuntimeTab({
 					label="Modèle"
 					hint={currentProviderLabel(form.providerKey, providers)}
 				>
-					<Combobox
-						aria-label="Modèle"
-						className="max-w-[460px]"
-						items={choiceItems(withCurrentChoice(models, form, providers))}
-						value={choiceValue(form)}
+					<ModelPicker
+						label="Modèle"
+						groups={models}
+						value={form}
 						placeholder="Choisir un modèle"
-						emptyText="Aucun modèle ne correspond"
-						onValueChange={(value) => choose(parseChoice(value))}
+						effort={{
+							value: form.effort,
+							onChange: (effort) => onChange({ effort }),
+						}}
+						onChange={choose}
 					/>
 				</FieldRow>
 				<FieldRow
@@ -211,29 +209,23 @@ export function RuntimeTab({
 							: 'Sans repli, la tâche échoue si le fournisseur ne répond pas'
 					}
 				>
-					<Combobox
-						aria-label="Modèle de repli"
-						className="max-w-[460px]"
-						items={choiceItems(
-							withCurrentChoice(
-								models.filter(
-									({ providerKey }) => providerKey !== form.providerKey,
-								),
-								fallback,
-								providers,
-							),
+					<ModelPicker
+						label="Modèle de repli"
+						groups={models.filter(
+							({ providerKey }) => providerKey !== form.providerKey,
 						)}
-						value={choiceValue(fallback)}
-						noneLabel="Aucun"
+						value={fallback}
+						placeholder="Aucun"
 						disabled={!form.providerKey}
-						emptyText="Aucun modèle ne correspond"
-						onValueChange={(value) => {
-							const { model, providerKey } = parseChoice(value)
+						onChange={(choice) =>
 							onChange({
-								fallbackModel: model,
-								fallbackProviderKey: providerKey,
+								fallbackModel: choice.model,
+								fallbackProviderKey: choice.providerKey,
 							})
-						}}
+						}
+						onClear={() =>
+							onChange({ fallbackModel: '', fallbackProviderKey: '' })
+						}
 					/>
 				</FieldRow>
 				<p className="m-0 border-t px-6 py-4 text-muted-foreground">
@@ -243,12 +235,6 @@ export function RuntimeTab({
 						Gérer les fournisseurs
 					</Link>
 				</p>
-				<Select
-					label="Effort de réflexion"
-					value={form.effort}
-					values={EFFORTS}
-					onChange={(effort) => onChange({ effort })}
-				/>
 			</DetailSection>
 			<DetailSection title="Configuration" flush>
 				<Select

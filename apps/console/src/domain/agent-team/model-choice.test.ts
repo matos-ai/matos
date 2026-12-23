@@ -1,13 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-	choiceValue,
 	currentProviderLabel,
 	firstChoice,
+	initialsOf,
 	lacksProvider,
 	modelChoiceGroups,
+	modelLabel,
 	NO_PROVIDER_LABEL,
-	parseChoice,
-	withCurrentChoice,
 } from '#/domain/agent-team/model-choice'
 import type { Provider } from '#/domain/providers/model'
 import { HARNESS_LIST, keyResponse } from '#/test-utils/harnesses'
@@ -59,28 +58,23 @@ describe('model choice', () => {
 		})
 	})
 
-	it('reads back the choice it wrote', () => {
-		for (const choice of [
-			{ model: 'claude-sonnet-5-5', providerKey: 'p1' },
-			{ model: 'claude-sonnet-5-5', providerKey: '' },
-			{ model: '', providerKey: '' },
-		]) {
-			expect(parseChoice(choiceValue(choice))).toEqual(choice)
-		}
+	it('writes model names a person reads', () => {
+		for (const [id, label] of [
+			['claude-sonnet-5-5', 'Claude Sonnet 5.5'],
+			['claude-opus-5', 'Claude Opus 5'],
+			['gpt-6-sol', 'GPT-6 Sol'],
+			['gpt-6.1-sol', 'GPT-6.1 Sol'],
+			['gemini-3.1-pro', 'Gemini 3.1 Pro'],
+			['devstral-2', 'Devstral 2'],
+			['Claude Sonnet 5.5', 'Claude Sonnet 5.5'],
+		] as const)
+			expect(modelLabel(id)).toBe(label)
 	})
 
-	it('keeps the current choice visible when no provider offers it', () => {
-		const current = { model: 'claude-sonnet-5-5', providerKey: '' }
-		const list = { providers: [TEAM], loading: false }
-		const groups = modelChoiceGroups(harnesses, list.providers)
-		expect(withCurrentChoice(groups, current, list)[0]).toEqual({
-			providerKey: '',
-			label: `Choix actuel · ${NO_PROVIDER_LABEL}`,
-			models: ['claude-sonnet-5-5'],
-		})
-		expect(
-			withCurrentChoice(groups, { ...current, providerKey: 'o1' }, list),
-		).toBe(groups)
+	it('shortens a provider name to two letters', () => {
+		expect(initialsOf('Équipe produit')).toBe('ÉP')
+		expect(initialsOf('Perso')).toBe('PE')
+		expect(initialsOf('••••wxyz')).toBe('WX')
 	})
 
 	it('says which provider serves the agent', () => {

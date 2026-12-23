@@ -11,7 +11,7 @@ import { source } from '#/domain/sources/test-fixtures'
 import { card } from '#/domain/tasks/test-fixtures'
 import { clearAuth, setAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { chooseValue, listValues, textOf } from '#/test-utils/combobox'
+import { chooseModel } from '#/test-utils/combobox'
 import { HARNESS_LIST, keyResponse } from '#/test-utils/harnesses'
 import { fieldValue, optionLabels, pickOption } from '#/test-utils/select'
 import {
@@ -36,6 +36,8 @@ const EXTRA = [
 	'/skills',
 	'/providers',
 ]
+
+const PERSO = 'Perso · Claude Code (personnel)'
 
 const MY_PROVIDERS: Schemas.UserProviderListResponse = {
 	providers: [
@@ -499,11 +501,7 @@ describe('agent detail page', () => {
 			await user.clear(screen.getByLabelText('Description'))
 			await user.type(screen.getByLabelText('Description'), 'Nouvelle')
 			await pickOption(screen.getByLabelText('Rôle'), 'DevOps')
-			await chooseValue(
-				user,
-				screen.getByLabelText('Modèle'),
-				'claude-perso|claude-haiku-5-5',
-			)
+			await chooseModel(user, 'Modèle', PERSO, 'Claude Haiku 5.5')
 			await pickOption(screen.getByLabelText('Rapporte à'), 'a-legal')
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			expect(await screen.findByText(/Enregistré · révision 2/)).toBeTruthy()
@@ -521,14 +519,15 @@ describe('agent detail page', () => {
 		it('keeps the provider chosen with the model', async () => {
 			const user = userEvent.setup()
 			const fetchMock = await open({ agentId: 'a-dev', tab: 'runtime' })
-			const model = screen.getByLabelText('Modèle')
-			await waitFor(async () =>
-				expect(await listValues(user, model)).toContain(
-					'claude-perso|claude-haiku-5-5',
-				),
-			)
-			await chooseValue(user, model, 'claude-perso|claude-haiku-5-5')
-			expect(screen.getByText('Perso · Claude Code (personnel)')).toBeTruthy()
+			expect(await screen.findByText(/^Fournisseur à choisir/)).toBeTruthy()
+			await chooseModel(user, 'Modèle', PERSO, 'Claude Haiku 5.5')
+			expect(screen.queryByText(/^Fournisseur à choisir/)).toBeNull()
+			expect(screen.getByText(PERSO)).toBeTruthy()
+			expect(
+				screen.getByRole('button', {
+					name: 'Modèle : Claude Haiku 5.5, Perso',
+				}),
+			).toBeTruthy()
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
 			expect(patches(fetchMock)[0]?.body).toMatchObject({
@@ -558,15 +557,18 @@ describe('agent detail page', () => {
 					config: { providerKey: 'claude-perso' },
 				},
 			)
-			const fallback = screen.getByLabelText('Modèle de repli')
 			expect(screen.getByText(/Sans repli, la tâche échoue/)).toBeTruthy()
-			await waitFor(async () =>
-				expect(await listValues(user, fallback)).toEqual([
-					'gpt|gpt-6-sol',
-					'gpt|gpt-6-mini',
-				]),
+			await chooseModel(
+				user,
+				'Modèle de repli',
+				'Équipe · OpenAI (organisation)',
+				'GPT-6 Mini',
 			)
-			await chooseValue(user, fallback, 'gpt|gpt-6-mini')
+			expect(
+				screen.getByRole('button', {
+					name: 'Modèle de repli : GPT-6 Mini, Équipe',
+				}),
+			).toBeTruthy()
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
 			expect(patches(fetchMock)[0]?.body).toMatchObject({
@@ -607,7 +609,7 @@ describe('agent detail page', () => {
 					.getAttribute('href'),
 			).toBe('/settings/providers')
 			await pickOption(screen.getByLabelText('Adaptateur'), 'Antigravity')
-			expect(textOf(screen.getByLabelText('Modèle'))).toBe('gemini-3-pro')
+			expect(screen.getByLabelText('Modèle : Gemini 3 Pro')).toBeTruthy()
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
 			expect(patches(fetchMock)[0]?.body).toMatchObject({
@@ -616,11 +618,9 @@ describe('agent detail page', () => {
 			})
 		})
 
-		it('keeps an unknown current model as an extra first option', async () => {
-			const user = userEvent.setup()
+		it('keeps showing a current model no provider lists', async () => {
 			await open({ agentId: 'a-dev', tab: 'runtime' })
-			const options = await listValues(user, screen.getByLabelText('Modèle'))
-			expect(options[0]).toBe('Claude Sonnet 5.5')
+			expect(screen.getByLabelText('Modèle : Claude Sonnet 5.5')).toBeTruthy()
 			expect(fieldValue(screen.getByLabelText('Adaptateur'))).toBe(
 				'Claude Code',
 			)
@@ -663,7 +663,9 @@ describe('agent detail page', () => {
 			expect(
 				screen.queryByRole('button', { name: 'Lancer le test' }),
 			).toBeNull()
-			await pickOption(screen.getByLabelText('Effort de réflexion'), 'Élevé')
+			await user.click(screen.getByLabelText(/^Modèle :/))
+			await user.click(await screen.findByRole('radio', { name: 'Élevé' }))
+			await user.keyboard('{Escape}')
 			await user.click(screen.getByRole('switch', { name: 'Activer Chrome' }))
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			expect(
@@ -684,9 +686,7 @@ describe('agent detail page', () => {
 				{},
 				{ ...DEV, config: { effort: 'Moyen', chrome: 'oui' } },
 			)
-			expect(fieldValue(screen.getByLabelText('Effort de réflexion'))).toBe(
-				'Moyen',
-			)
+			expect(screen.getByLabelText(/^Modèle : .*Moyen$/)).toBeTruthy()
 			expect(
 				screen
 					.getByRole('switch', { name: 'Activer Chrome' })

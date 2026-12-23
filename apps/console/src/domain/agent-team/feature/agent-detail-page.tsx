@@ -478,7 +478,16 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 						form={form}
 						harnesses={harnesses}
 						providers={providerList}
-						missingProvider={missing}
+						missingProvider={lacksProvider(
+							{
+								archived: agent.archived,
+								config: {
+									providerKey: form.providerKey,
+									fallbackProviderKey: form.fallbackProviderKey,
+								},
+							},
+							providerList.providers,
+						)}
 						reportsOptions={others}
 						onChange={patch}
 					/>

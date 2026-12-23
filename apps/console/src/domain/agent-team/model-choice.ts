@@ -10,6 +10,7 @@ export interface ModelChoice {
 export interface ModelChoiceGroup {
 	providerKey: string
 	label: string
+	provider: Provider
 	models: ReadonlyArray<string>
 }
 
@@ -17,13 +18,6 @@ export const NO_PROVIDER_LABEL = 'Aucun fournisseur choisi'
 
 export function choiceValue({ model, providerKey }: ModelChoice): string {
 	return providerKey ? `${providerKey}|${model}` : model
-}
-
-export function parseChoice(value: string): ModelChoice {
-	const cut = value.indexOf('|')
-	return cut < 0
-		? { model: value, providerKey: '' }
-		: { model: value.slice(cut + 1), providerKey: value.slice(0, cut) }
 }
 
 export function modelChoiceGroups(
@@ -35,6 +29,7 @@ export function modelChoiceGroups(
 		.map((provider) => ({
 			providerKey: provider.id,
 			label: providerLabel(provider),
+			provider,
 			models: harnesses
 				.filter((harness) => harness.provider === provider.kind)
 				.flatMap((harness) => harness.models),
@@ -71,36 +66,13 @@ export function currentProviderLabel(
 		: "Fournisseur d'une autre personne, ou supprimé"
 }
 
-export function withCurrentChoice(
-	groups: ReadonlyArray<ModelChoiceGroup>,
-	current: ModelChoice,
-	list: ProviderList,
-): ReadonlyArray<ModelChoiceGroup> {
-	const listed = groups.some(
-		(group) =>
-			group.providerKey === current.providerKey &&
-			group.models.includes(current.model),
-	)
-	if (listed || !current.model) return groups
-	return [
-		{
-			providerKey: current.providerKey,
-			label: `Choix actuel · ${currentProviderLabel(current.providerKey, list)}`,
-			models: [current.model],
-		},
-		...groups,
-	]
-}
-
-export function choiceItems(groups: ReadonlyArray<ModelChoiceGroup>) {
-	return groups.map((group) => ({
-		label: group.label,
-		options: group.models.map((model) => ({
-			value: choiceValue({ model, providerKey: group.providerKey }),
-			label: model,
-			keywords: group.label,
-		})),
-	}))
+export function modelLabel(id: string): string {
+	return id
+		.replace(/(?<=-\d+)-(?=\d+(-|$))/g, '.')
+		.replace(/^gpt-/, 'GPT-')
+		.split(/(?<!^GPT)-/)
+		.map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+		.join(' ')
 }
 
 export function lacksProvider(
@@ -119,4 +91,13 @@ export function lacksProvider(
 			(key) =>
 				providers.find((provider) => provider.id === key)?.enabled === false,
 		)
+}
+
+export function initialsOf(name: string): string {
+	const words = name.match(/[\p{L}\p{N}]+/gu) ?? []
+	const letters =
+		words.length > 1
+			? words.slice(0, 2).map((word) => word.charAt(0))
+			: [(words[0] ?? '').slice(0, 2)]
+	return letters.join('').toUpperCase()
 }

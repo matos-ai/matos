@@ -1,4 +1,6 @@
 import type { Schemas } from '#/api/api.client'
+import type { ModelChoiceGroup } from '#/domain/agent-team/model-choice'
+import { providerLabel, providersOf } from '#/domain/providers/model'
 
 export const HARNESS_LIST: Schemas.HarnessListResponse = {
 	harnesses: [
@@ -64,6 +66,24 @@ export function personalKey(
 		keys: [keyResponse(kind, { preview })],
 		default_model: null,
 		is_default: false,
+	}
+}
+
+export function choiceGroup(
+	kind: Schemas.ProviderKindDto,
+	label: string,
+	models: ReadonlyArray<string>,
+): ModelChoiceGroup {
+	const [provider] = providersOf(
+		[{ kind, strategy: 'priority', keys: [keyResponse(kind, { label })] }],
+		'organization',
+	)
+	if (!provider) throw new Error(`no provider for ${kind}`)
+	return {
+		providerKey: provider.id,
+		label: providerLabel(provider),
+		provider,
+		models,
 	}
 }
 

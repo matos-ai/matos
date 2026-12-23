@@ -7,7 +7,7 @@ import { skill } from '#/domain/skills/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
 import { TEMPLATES } from '#/test-utils/agent-templates'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { chooseValue, listValues, textOf } from '#/test-utils/combobox'
+import { chooseValue, listValues } from '#/test-utils/combobox'
 import { HARNESS_ROUTES } from '#/test-utils/harnesses'
 import { pickOption } from '#/test-utils/select'
 import { TEAM, teamAgent } from '#/test-utils/team-agents'
@@ -87,13 +87,15 @@ describe('agent wizard', () => {
 		await nameIt(user, 'Darnold')
 		await click(user, 'From scratch')
 
-		const model = await screen.findByRole('combobox', { name: 'Modèle' })
-		await waitFor(() => expect(textOf(model)).toBe('gpt-6-sol'))
+		const model = await screen.findByRole('button', {
+			name: /^Modèle : GPT-6 Sol/,
+		})
 		expect(await listValues(user, model)).toEqual([
 			'key-openai|gpt-6-sol',
 			'key-openai|gpt-6-mini',
 		])
 		await chooseValue(user, model, 'key-openai|gpt-6-mini')
+		await user.keyboard('{Escape}')
 		await user.type(screen.getByLabelText('Titre'), 'Relais')
 		await pickOption(screen.getByLabelText('Rapporte à'), 'a-chief')
 		await user.click(await screen.findByRole('checkbox', { name: 'Chatwoot' }))

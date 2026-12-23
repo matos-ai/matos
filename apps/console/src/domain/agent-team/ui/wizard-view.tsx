@@ -5,20 +5,11 @@ import { Button } from '#/components/ui/button'
 import { Combobox } from '#/components/ui/combobox'
 import { FormSelect } from '#/components/ui/form-select'
 import type { AgentTemplate } from '#/domain/agent-team/agent-template'
-import {
-	DIRECTION,
-	EFFORTS,
-	ROLES,
-	WAKE_INTERVALS,
-} from '#/domain/agent-team/constants'
-import {
-	choiceItems,
-	choiceValue,
-	type ModelChoiceGroup,
-	parseChoice,
-} from '#/domain/agent-team/model-choice'
+import { DIRECTION, ROLES, WAKE_INTERVALS } from '#/domain/agent-team/constants'
+import type { ModelChoiceGroup } from '#/domain/agent-team/model-choice'
 import { CTL } from '#/domain/agent-team/ui/field-row'
 import { Mascot } from '#/domain/agent-team/ui/mascot'
+import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { TemplateCatalog } from '#/domain/agent-team/ui/template-catalog'
 import {
@@ -291,12 +282,17 @@ function ConfigForm({
 							?.label
 					}
 				>
-					<Combobox
-						items={choiceItems(models)}
-						value={choiceValue(state)}
-						loading={modelsLoading}
-						onValueChange={(value) => onChange(parseChoice(value))}
-						emptyText="Aucun modèle ne correspond"
+					<ModelPicker
+						label="Modèle"
+						groups={models}
+						value={state}
+						placeholder={modelsLoading ? 'Chargement…' : 'Choisir un modèle'}
+						disabled={modelsLoading}
+						effort={{
+							value: state.effort,
+							onChange: (effort) => onChange({ effort }),
+						}}
+						onChange={onChange}
 					/>
 				</Field>
 			) : (
@@ -308,15 +304,6 @@ function ConfigForm({
 					</span>
 				</div>
 			)}
-			<Field label="Effort de réflexion">
-				<FormSelect
-					className={CTL}
-					value={state.effort}
-					onChange={(event) => onChange({ effort: event.target.value })}
-				>
-					<Options values={EFFORTS} />
-				</FormSelect>
-			</Field>
 			<Field label="Cadence des réveils">
 				<FormSelect
 					className={CTL}
