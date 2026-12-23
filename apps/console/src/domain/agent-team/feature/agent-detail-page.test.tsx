@@ -32,6 +32,7 @@ const EXTRA = [
 	'/tasks',
 	'/tasks/$taskId',
 	'/tasks/nouvelle',
+	'/skills',
 ]
 
 type Page = Parameters<typeof AgentDetailPage>[0]
@@ -312,6 +313,7 @@ describe('agent detail page', () => {
 		it('reads the instructions of the agent', async () => {
 			await open({ agentId: 'a-dev', tab: 'instructions', mode: 'lire' })
 			expect(screen.getByText(/^# Dev · Natalia/)).toBeTruthy()
+			expect(screen.queryByText('Fichiers')).toBeNull()
 			expect(
 				screen.getByRole('link', { name: 'Éditer' }).getAttribute('href'),
 			).toContain('mode=editer')
@@ -645,50 +647,113 @@ describe('agent detail page', () => {
 	})
 
 	describe('skills', () => {
-		it('lists the agent skills and removes one', async () => {
+		const CATALOG = {
+			'GET /api/v1/skills': {
+				items: [skill('ui-ux'), skill('humanizer'), skill('fix')],
+			},
+		}
+
+		it('picks several skills of the organization and saves them once', async () => {
 			const user = userEvent.setup()
 			const fetchMock = await open(
 				{ agentId: 'a-dev', tab: 'skills' },
-				{},
-				{ ...DEV, skills: ['humanizer', 'fix'] },
+				CATALOG,
+				{ ...DEV, skills: ['humanizer'] },
 			)
-			expect(screen.getByText('2 activées')).toBeTruthy()
-			expect(screen.queryByText(/sur 86/)).toBeNull()
-			await user.click(screen.getByRole('button', { name: 'Retirer fix' }))
-			expect(await screen.findByText('fix désactivée')).toBeTruthy()
-			expect(patches(fetchMock)[0]?.body).toEqual({
-				skills: ['humanizer'],
-				change_summary: 'compétences',
-			})
+			expect(
+				(
+					await screen.findByRole('checkbox', { name: /humanizer/ })
+				).getAttribute('aria-checked'),
+			).toBe('true')
+			await user.click(screen.getByRole('checkbox', { name: /ui-ux/ }))
+			await user.click(screen.getByRole('checkbox', { name: /fix/ }))
+			await user.click(screen.getByRole('checkbox', { name: /humanizer/ }))
+			expect(patches(fetchMock)).toEqual([])
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			expect(await screen.findByText('Compétences enregistrées')).toBeTruthy()
+			expect(patches(fetchMock).map((call) => call.body)).toEqual([
+				{ skills: ['ui-ux', 'fix'], change_summary: 'compétences' },
+			])
 		})
 
-		it('adds a free-text skill and a suggestion from the catalog', async () => {
+		it('searches the skills by name without losing the selection', async () => {
 			const user = userEvent.setup()
 			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'skills' },
+				CATALOG,
+				{ ...DEV, skills: [] },
+			)
+			await user.click(await screen.findByRole('checkbox', { name: /ui-ux/ }))
+			const search = screen.getByRole('searchbox', {
+				name: 'Rechercher une compétence',
+			})
+			await user.type(search, 'HUMAN')
+			expect(
+				screen.getAllByRole('checkbox').map((box) => box.textContent),
+			).toHaveLength(1)
+			await user.click(screen.getByRole('checkbox', { name: /humanizer/ }))
+			await user.clear(search)
+			await user.type(search, 'zzz')
+			expect(screen.queryByRole('checkbox')).toBeNull()
+			expect(
+				screen.getByText('Aucune compétence ne correspond à « zzz ».'),
+			).toBeTruthy()
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body.skills).toEqual(['ui-ux', 'humanizer'])
+		})
+
+		it('cancels a selection without calling the API', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open({ agentId: 'a-dev', tab: 'skills' }, CATALOG)
+			const box = await screen.findByRole('checkbox', { name: /ui-ux/ })
+			await user.click(box)
+			await user.click(screen.getByRole('button', { name: 'Annuler' }))
+			expect(box.getAttribute('aria-checked')).toBe('false')
+			expect(patches(fetchMock)).toEqual([])
+		})
+
+		it('never accepts a typed name, and lets go of an unknown skill', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'skills' },
+				CATALOG,
+				{ ...DEV, skills: ['ggg'] },
+			)
+			const unknown = await screen.findByRole('checkbox', { name: /ggg/ })
+			expect(screen.getByText("Absente de l'organisation")).toBeTruthy()
+			expect(screen.queryByRole('textbox')).toBeNull()
+			await user.click(unknown)
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body.skills).toEqual([])
+		})
+
+		it('sends to the skills page when the organization has none', async () => {
+			await open(
+				{ agentId: 'a-dev', tab: 'skills' },
+				{ 'GET /api/v1/skills': { items: [] } },
+			)
+			expect(
+				(
+					await screen.findByRole('link', { name: 'Créer une compétence' })
+				).getAttribute('href'),
+			).toBe('/skills')
+		})
+
+		it('says when the skills cannot be loaded', async () => {
+			await open(
 				{ agentId: 'a-dev', tab: 'skills' },
 				{
 					'GET /api/v1/skills': {
-						items: [skill('ui-ux'), skill('humanizer')],
+						status: 500,
+						body: { code: 'boom', message: 'boom', status: 500 },
 					},
 				},
 			)
 			expect(
-				await screen.findByRole('button', { name: 'Ajouter humanizer' }),
+				await screen.findByText('Impossible de charger les compétences.'),
 			).toBeTruthy()
-			expect(
-				screen.queryByRole('button', { name: 'Ajouter paperclip' }),
-			).toBeNull()
-			expect(screen.getByText('Aucune compétence')).toBeTruthy()
-			await user.type(
-				screen.getByLabelText('Nom de la compétence'),
-				'mon-skill',
-			)
-			await user.click(screen.getByRole('button', { name: 'Ajouter' }))
-			expect(await screen.findByText('mon-skill activée')).toBeTruthy()
-			expect(patches(fetchMock)[0]?.body.skills).toEqual(['mon-skill'])
-			await user.click(screen.getByRole('button', { name: 'Ajouter ui-ux' }))
-			await waitFor(() => expect(patches(fetchMock)).toHaveLength(2))
-			expect(patches(fetchMock)[1]?.body.skills).toEqual(['ui-ux'])
 		})
 	})
 

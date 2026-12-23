@@ -69,7 +69,7 @@ import { SourcesTab } from '#/domain/agent-team/ui/sources-tab'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
-import { useSkillCatalog } from '#/domain/skills/hooks/use-skills'
+import { useSkills } from '#/domain/skills/hooks/use-skills'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
 import { type Task, toTask } from '#/domain/tasks/model'
 import { shortName } from '#/lib/agent-name'
@@ -121,7 +121,10 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const [message, setMessage] = useNotice()
 	const connectors = useMcpConnectors(false)
 	const repositories = useGithubRepositoryChoices(tab === 'connectors')
-	const skillCatalog = useSkillCatalog(tab === 'skills')
+	const skills = useSkills(false, tab === 'skills')
+	const [skillsDraft, setSkillsDraft] = useState<ReadonlyArray<string> | null>(
+		null,
+	)
 
 	const base = buildForm(agent)
 	const form = draft ?? base
@@ -227,11 +230,23 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 			`Accès à ${repository} retiré à ${short}`,
 		)
 
-	const setSkills = (skills: ReadonlyArray<string>, success: string) =>
-		send(
-			{ skills: [...skills], change_summary: 'compétences' },
-			agent.id,
-			success,
+	const selectedSkills = skillsDraft ?? agent.skills
+	const skillsDirty =
+		selectedSkills.length !== agent.skills.length ||
+		selectedSkills.some((skill) => !agent.skills.includes(skill))
+	const saveSkills = () =>
+		update.mutate(
+			{
+				path: { agent_id: agent.id },
+				body: { skills: [...selectedSkills], change_summary: 'compétences' },
+			},
+			{
+				onSuccess: () => {
+					setSkillsDraft(null)
+					setMessage('Compétences enregistrées')
+				},
+				onError: (error) => setMessage(describeAgentError(error)),
+			},
 		)
 
 	const toggleArchive = () =>
@@ -398,18 +413,14 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 				) : null}
 				{tab === 'skills' ? (
 					<SkillsTab
-						skills={agent.skills}
-						catalog={skillCatalog}
+						active={agent.skills}
+						selected={selectedSkills}
+						catalog={skills.data?.items ?? []}
+						loading={skills.isPending}
+						error={skills.isError}
 						busy={update.isPending}
-						onAdd={(skill) =>
-							setSkills([...agent.skills, skill], `${skill} activée`)
-						}
-						onRemove={(skill) =>
-							setSkills(
-								agent.skills.filter((s) => s !== skill),
-								`${skill} désactivée`,
-							)
-						}
+						onChange={setSkillsDraft}
+						onRetry={() => void skills.refetch()}
 					/>
 				) : null}
 				{tab === 'sources' ? <SourcesTab agentId={agent.id} /> : null}
@@ -480,6 +491,13 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 				) : null}
 			</div>
 
+			{tab === 'skills' && skillsDirty ? (
+				<SaveBar
+					busy={update.isPending}
+					onCancel={() => setSkillsDraft(null)}
+					onSave={saveSkills}
+				/>
+			) : null}
 			{showBar ? (
 				<SaveBar
 					busy={update.isPending}
