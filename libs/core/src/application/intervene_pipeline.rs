@@ -14,7 +14,7 @@ use super::{
     execute_pipeline::defang_mentions,
     execute_stream::truncate_chars,
     execution::COMMENT_ID_FIELD,
-    pipeline::{CallSize, Failover, Hold, claim_decision, new_step, target_of},
+    pipeline::{CallSize, Failover, Hold, claim_decision, new_step},
 };
 use crate::{
     domain::{
@@ -528,11 +528,9 @@ impl<R: IntegratorRuntime, C: IntegrationConnector> InterventionPipeline<R, C> {
     async fn target(&self, run: &Run) -> Result<ModelTarget, CoreError> {
         let assignments = run.models.as_ref().unwrap_or(&self.config.default_models);
         let model = assignments.require_role(AgentRole::Integrator)?;
-        let access = self
-            .usecase
-            .provider_access(run.organization_id, model.provider)
-            .await?;
-        target_of(model, access)
+        self.usecase
+            .target_for(run.organization_id, Some(&run.initiated_by), model)
+            .await
     }
 
     async fn conclude(

@@ -24,6 +24,8 @@ export interface RoleRow {
 	/** Prérempli d'après les prix du catalogue, pas encore enregistré. */
 	suggested?: boolean
 	unavailable?: boolean
+	/** Seul un fournisseur personnel sert ce modèle. */
+	personal?: boolean
 	/** Premier modèle de repli de l'étape, absent pour une étape sans repli possible. */
 	fallback?: {
 		value: string
@@ -142,8 +144,10 @@ export function ModelRoles({
 					) : null}
 					<Notice message={notice} className="mt-3" />
 					<p className="m-0 mt-3 ml-1 text-[12.5px] text-muted-foreground">
-						Le repli sert quand toutes les clés du modèle échouent. Seuls les
-						admins (rôle FerrisKey{' '}
+						Le repli sert quand toutes les clés du modèle échouent. Un
+						fournisseur personnel ne sert que les tâches lancées par la personne
+						qui l'a ajouté. La Recherche demande un fournisseur de
+						l'organisation. Seuls les admins (rôle FerrisKey{' '}
 						<span className="font-mono text-xs">matos-admin</span>) changent ces
 						choix. Les membres les voient en lecture.
 					</p>
@@ -269,6 +273,9 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 							<span className="text-signal-attention-ink">
 								Aucune clé pour ce fournisseur
 							</span>
+						) : null}
+						{row.personal ? (
+							<span>· Personnel : sert seulement ce que tu lances</span>
 						) : null}
 						{!canManage && fallback?.model ? (
 							<span>

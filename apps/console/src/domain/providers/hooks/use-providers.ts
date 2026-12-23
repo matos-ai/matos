@@ -62,7 +62,11 @@ export function useOrgProviders() {
 export function useMyProviderKeys(): ProviderKeysApi {
 	const client = useQueryClient()
 	const query = useMyProviders()
-	const refresh = () => invalidatePrefix(client, '/api/v1/me/providers')
+	const refresh = () =>
+		Promise.all([
+			invalidatePrefix(client, '/api/v1/me/providers'),
+			invalidatePrefix(client, '/api/v1/models'),
+		])
 	const options = { onSuccess: refresh }
 	const add = useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/me/providers/{kind}/keys')
@@ -111,7 +115,11 @@ export function useMyProviderKeys(): ProviderKeysApi {
 export function useOrgProviderKeys(): ProviderKeysApi {
 	const client = useQueryClient()
 	const query = useOrgProviders()
-	const refresh = () => invalidatePrefix(client, '/api/v1/providers')
+	const refresh = () =>
+		Promise.all([
+			invalidatePrefix(client, '/api/v1/providers'),
+			invalidatePrefix(client, '/api/v1/models'),
+		])
 	const options = { onSuccess: refresh }
 	const add = useIdempotentMutation({
 		...tanstackApi.mutation('post', '/api/v1/providers/{kind}/keys')

@@ -8286,7 +8286,7 @@
         "tags": [
           "providers"
         ],
-        "description": "Cached for ten minutes per organization, until its providers change.",
+        "description": "The organization's providers and the caller's own. Cached for ten minutes per member, until those providers change.",
         "operationId": "listModels",
         "responses": {
           "200": {

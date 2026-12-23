@@ -33,9 +33,19 @@ impl ModelCatalog for FakeCatalog {
                 "401 unauthorized for key {}",
                 access.secret.expose()
             ))),
-            ProviderKind::OpenAi | ProviderKind::Google | ProviderKind::OpenAiCompatible => {
-                Ok(Vec::new())
-            }
+            ProviderKind::OpenAi => Ok(vec![CatalogModel {
+                provider: ProviderKind::OpenAi,
+                id: "gpt-6-sol".into(),
+                display_name: "GPT-6 Sol".into(),
+                chat: true,
+                embeddings: false,
+                transcription: false,
+                ocr: false,
+                context_window: None,
+                input_price_per_mtok_micros: None,
+                output_price_per_mtok_micros: None,
+            }]),
+            ProviderKind::Google | ProviderKind::OpenAiCompatible => Ok(Vec::new()),
         }
     }
 }
@@ -404,6 +414,41 @@ async fn users_and_organizations_never_see_each_others_keys() {
     let listed = list(&alice).await;
     assert_eq!(listed["providers"][0]["keys"].as_array().unwrap().len(), 2);
     assert_eq!(listed["providers"][0]["keys"][0]["enabled"], true);
+}
+
+async fn model_ids(base: &str) -> Vec<Value> {
+    let listed: Value = reqwest::get(format!("{base}/api/v1/models"))
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    listed["models"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|model| model["id"].clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn the_models_of_a_personal_provider_are_listed_for_its_owner_only() {
+    let Some(pool) = pool().await else { return };
+    let acme = organization(&pool).await;
+    let alice = serve(&pool, caller(&acme, "alice", None)).await;
+    let bob = serve(&pool, caller(&acme, "bob", None)).await;
+    assert_eq!(model_ids(&alice).await, Vec::<Value>::new());
+
+    let (_, key) = add_key(&alice, "openai", json!({"api_key": "sk-openai-0000"})).await;
+    assert_eq!(model_ids(&alice).await, ["gpt-6-sol"]);
+    assert_eq!(model_ids(&bob).await, Vec::<Value>::new());
+
+    reqwest::Client::new()
+        .delete(format!("{alice}/api/v1/me/providers/keys/{}", id_of(&key)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(model_ids(&alice).await, Vec::<Value>::new());
 }
 
 #[tokio::test]

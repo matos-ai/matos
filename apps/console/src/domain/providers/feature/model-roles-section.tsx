@@ -8,6 +8,7 @@ import {
 	useModelCatalog,
 	usePutModelAssignments,
 } from '#/domain/providers/hooks/use-model-assignments'
+import { useOrgProviders } from '#/domain/providers/hooks/use-providers'
 import { kindName, type ProviderKind } from '#/domain/providers/model'
 import {
 	assignmentsOf,
@@ -42,6 +43,7 @@ export function ModelRolesSection({ canManage }: Props) {
 	const catalog = useModelCatalog(canManage)
 	const harnesses = useHarnesses().data?.harnesses ?? []
 	const keySource = useKeySources()
+	const organization = useOrgProviders().data?.providers
 	const put = usePutModelAssignments()
 	const [edits, setEdits] = useState<Partial<RoleDraft>>({})
 	const [fallbackEdits, setFallbackEdits] = useState<FallbackDraft | null>(null)
@@ -49,6 +51,15 @@ export function ModelRolesSection({ canManage }: Props) {
 	const [notice, setNotice] = useNotice()
 
 	const usable = (kind: ProviderKind) => hasUsableKey(keySource(kind))
+	const shared = (kind: ProviderKind) =>
+		organization?.some(
+			(group) => group.kind === kind && group.keys.some((key) => key.enabled),
+		) ?? false
+	const personalOnly = (kind: ProviderKind | undefined) =>
+		kind !== undefined &&
+		organization !== undefined &&
+		keySource(kind).kind === 'personal' &&
+		!shared(kind)
 	const withoutKey = (kind: ProviderKind | undefined) =>
 		kind !== undefined &&
 		kind !== 'openai_compatible' &&
@@ -57,8 +68,13 @@ export function ModelRolesSection({ canManage }: Props) {
 		usable(model.provider),
 	)
 	const saved = draftOf(query.data?.assignments)
+	const suggestions = {
+		...suggestedDraft(models),
+		embeddings: suggestedDraft(models.filter((model) => shared(model.provider)))
+			.embeddings,
+	}
 	const prefill =
-		canManage && query.isSuccess ? prefillOf(saved, suggestedDraft(models)) : {}
+		canManage && query.isSuccess ? prefillOf(saved, suggestions) : {}
 	const draft: RoleDraft = { ...saved, ...prefill, ...edits }
 	const savedFallbacks = fallbackDraftOf(query.data?.assignments)
 	const fallbacks = fallbackEdits ?? savedFallbacks
@@ -74,8 +90,18 @@ export function ModelRolesSection({ canManage }: Props) {
 		const offered =
 			spec.capability === 'harness'
 				? harnessGroups(harnesses, usable)
-				: catalogGroups(spec, models, providerName, usable)
+				: catalogGroups(
+						spec,
+						models,
+						providerName,
+						spec.key === 'embeddings' ? shared : usable,
+					)
 		const unavailable = withoutKey(
+			spec.capability === 'harness'
+				? harnessOfModel(harnesses, value)?.provider
+				: decodeRef(value)?.provider,
+		)
+		const personal = personalOnly(
 			spec.capability === 'harness'
 				? harnessOfModel(harnesses, value)?.provider
 				: decodeRef(value)?.provider,
@@ -117,6 +143,7 @@ export function ModelRolesSection({ canManage }: Props) {
 				groups,
 				suggested,
 				unavailable,
+				personal,
 			}
 		}
 		const ref = decodeRef(value)
@@ -130,6 +157,7 @@ export function ModelRolesSection({ canManage }: Props) {
 			fallback,
 			suggested,
 			unavailable,
+			personal,
 		}
 	})
 

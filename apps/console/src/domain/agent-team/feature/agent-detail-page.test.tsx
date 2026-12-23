@@ -569,6 +569,47 @@ describe('agent detail page', () => {
 			})
 		})
 
+		it('offers the other models of the same provider as a fallback', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'runtime' },
+				{},
+				{
+					...DEV,
+					model: 'claude-haiku-5-5',
+					config: { providerKey: 'claude-perso' },
+				},
+			)
+			await user.click(
+				await screen.findByRole('button', { name: 'Modèle de repli : Aucun' }),
+			)
+			await screen.findByRole('option', { name: 'Claude Sonnet 5.5' })
+			expect(
+				screen.queryByRole('option', { name: 'Claude Haiku 5.5' }),
+			).toBeNull()
+			await user.click(
+				screen.getByRole('option', { name: 'Claude Sonnet 5.5' }),
+			)
+			expect(screen.getByText(/^Même fournisseur/)).toBeTruthy()
+
+			await chooseModel(user, 'Modèle', PERSO, 'Claude Sonnet 5.5')
+			expect(
+				screen.getByRole('button', { name: 'Modèle de repli : Aucun' }),
+			).toBeTruthy()
+
+			await chooseModel(user, 'Modèle de repli', PERSO, 'Claude Haiku 5.5')
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body).toMatchObject({
+				model: 'claude-sonnet-5-5',
+				config: {
+					providerKey: 'claude-perso',
+					fallbackProviderKey: 'claude-perso',
+					fallbackModel: 'claude-haiku-5-5',
+				},
+			})
+		})
+
 		it("says when the kept provider is someone else's", async () => {
 			await open(
 				{ agentId: 'a-dev', tab: 'runtime' },

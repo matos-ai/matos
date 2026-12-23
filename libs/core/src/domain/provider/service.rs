@@ -3,7 +3,7 @@ use matos_common::{CoreError, OrganizationId};
 
 use super::{
     AgentRole, KeyScope, ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
-    RoutingStrategy, candidates,
+    RoutingStrategy, all_paused, candidates,
     ports::{CatalogModel, ModelAssignmentRepository, ProviderKeyRepository},
 };
 use crate::domain::{
@@ -25,24 +25,40 @@ pub struct ProviderService<'a, P, M, A> {
     authorizer: &'a A,
 }
 
-/// The organization's keys of `kind`, ordered for one call.
-pub async fn organization_candidates<P: ProviderKeyRepository>(
+/// The scope of the personal keys `subject` may use: their own, and none when
+/// an agent acts for them.
+fn own_scope(subject: &Subject) -> Option<KeyScope> {
+    subject.actor.is_none().then(|| KeyScope::Member {
+        subject: subject.id.clone(),
+    })
+}
+
+/// The keys of `kind` one call may use, in order: those of `member`, then the
+/// organization's.
+pub async fn keys_for_call<P: ProviderKeyRepository>(
     providers: &mut P,
     organization_id: OrganizationId,
+    member: Option<&KeyScope>,
     kind: ProviderKind,
-) -> Result<Vec<ProviderAccess>, CoreError> {
-    let keys = providers
+) -> Result<(Vec<ProviderAccess>, bool), CoreError> {
+    let (own, own_strategy) = match member {
+        Some(scope) => (
+            providers.list(organization_id, scope, Some(kind)).await?,
+            providers.strategy(organization_id, scope, kind).await?,
+        ),
+        None => (Vec::new(), RoutingStrategy::Priority),
+    };
+    let shared = providers
         .list(organization_id, &KeyScope::Organization, Some(kind))
         .await?;
-    let strategy = providers
+    let shared_strategy = providers
         .strategy(organization_id, &KeyScope::Organization, kind)
         .await?;
-    Ok(candidates(
-        Vec::new(),
-        RoutingStrategy::Priority,
-        keys,
-        strategy,
-        Utc::now(),
+    let now = Utc::now();
+    let paused = all_paused(&own, &shared, now);
+    Ok((
+        candidates(own, own_strategy, shared, shared_strategy, now),
+        paused,
     ))
 }
 
@@ -70,15 +86,18 @@ where
         }
     }
 
+    /// One key per provider and scope: the subject's own, then the
+    /// organization's.
     pub async fn accesses(
         mut self,
         subject: Subject,
         action: Action,
     ) -> Result<Vec<ProviderAccess>, CoreError> {
         let organization_id = subject.organization_id;
+        let own = own_scope(&subject);
         self.require(subject, action, ResourceKind::Provider, None)
             .await?;
-        self.all_accesses(organization_id).await
+        self.all_accesses(organization_id, own.as_ref()).await
     }
 
     pub async fn assignments(
@@ -111,22 +130,26 @@ where
         .await?;
         assignments.check_transcriber()?;
         assignments.check_reader()?;
-        let configured: Vec<ProviderKind> = self
-            .providers
-            .list(organization_id, &KeyScope::Organization, None)
-            .await?
-            .into_iter()
-            .filter(|key| key.enabled)
-            .map(|key| key.kind)
-            .collect();
+        let own = own_scope(&subject);
+        let kinds = |accesses: Vec<ProviderAccess>| -> Vec<ProviderKind> {
+            accesses.into_iter().map(|access| access.kind).collect()
+        };
+        let shared = kinds(self.all_accesses(organization_id, None).await?);
+        let configured = kinds(self.all_accesses(organization_id, own.as_ref()).await?);
         for role in AgentRole::ALL {
             let Some(chosen) = assignments.for_role(role) else {
                 continue;
             };
             let provider = chosen.provider;
+            if role == AgentRole::Embeddings && !shared.contains(&provider) {
+                return Err(CoreError::Invalid(format!(
+                    "{} has no organization key, which the search index needs",
+                    provider.as_str()
+                )));
+            }
             if !configured.contains(&provider) {
                 return Err(CoreError::Invalid(format!(
-                    "{} is not configured for this organization (role {})",
+                    "{} has no key you can use (role {})",
                     provider.as_str(),
                     role.as_str()
                 )));
@@ -143,6 +166,7 @@ where
         subject: Subject,
     ) -> Result<Option<ModelTarget>, CoreError> {
         let organization_id = subject.organization_id;
+        let own = own_scope(&subject);
         self.require(
             subject,
             Action::TranscriptionCreate,
@@ -158,8 +182,13 @@ where
         else {
             return Ok(None);
         };
-        let accesses =
-            organization_candidates(&mut self.providers, organization_id, model.provider).await?;
+        let (accesses, _) = keys_for_call(
+            &mut self.providers,
+            organization_id,
+            own.as_ref(),
+            model.provider,
+        )
+        .await?;
         Ok(target_of(model, accesses))
     }
 
@@ -171,6 +200,7 @@ where
         subject: Subject,
     ) -> Result<Option<ModelTarget>, CoreError> {
         let organization_id = subject.organization_id;
+        let own = own_scope(&subject);
         self.require(
             subject,
             Action::ConversationWrite,
@@ -186,8 +216,13 @@ where
         else {
             return Ok(None);
         };
-        let accesses =
-            organization_candidates(&mut self.providers, organization_id, model.provider).await?;
+        let (accesses, _) = keys_for_call(
+            &mut self.providers,
+            organization_id,
+            own.as_ref(),
+            model.provider,
+        )
+        .await?;
         Ok(match (model.provider, target_of(model.clone(), accesses)) {
             (_, Some(target)) => Some(target),
             (ProviderKind::OpenAiCompatible, None) => Some(ModelTarget {
@@ -206,6 +241,7 @@ where
         subject: Subject,
     ) -> Result<Option<ModelTarget>, CoreError> {
         let organization_id = subject.organization_id;
+        let own = own_scope(&subject);
         self.require(subject, Action::CardCreate, ResourceKind::Card, None)
             .await?;
         let Some(model) = self
@@ -216,8 +252,13 @@ where
         else {
             return Ok(None);
         };
-        let accesses =
-            organization_candidates(&mut self.providers, organization_id, model.provider).await?;
+        let (accesses, _) = keys_for_call(
+            &mut self.providers,
+            organization_id,
+            own.as_ref(),
+            model.provider,
+        )
+        .await?;
         Ok(match (model.provider, target_of(model.clone(), accesses)) {
             (_, Some(target)) => Some(target),
             (ProviderKind::OpenAiCompatible, None) => Some(ModelTarget {
@@ -234,6 +275,7 @@ where
         subject: Subject,
     ) -> Result<Option<ModelTarget>, CoreError> {
         let organization_id = subject.organization_id;
+        let own = own_scope(&subject);
         self.require(subject, Action::DocumentRead, ResourceKind::Document, None)
             .await?;
         let Some(model) = self
@@ -244,21 +286,38 @@ where
         else {
             return Ok(None);
         };
-        let accesses =
-            organization_candidates(&mut self.providers, organization_id, model.provider).await?;
+        let (accesses, _) = keys_for_call(
+            &mut self.providers,
+            organization_id,
+            own.as_ref(),
+            model.provider,
+        )
+        .await?;
         Ok(target_of(model, accesses))
     }
 
     async fn all_accesses(
         &mut self,
         organization_id: OrganizationId,
+        member: Option<&KeyScope>,
     ) -> Result<Vec<ProviderAccess>, CoreError> {
         let mut accesses = Vec::new();
-        for kind in ProviderKind::ALL {
-            let mut usable = organization_candidates(&mut self.providers, organization_id, kind)
-                .await?
-                .into_iter();
-            accesses.extend(usable.next());
+        for scope in member.into_iter().chain([&KeyScope::Organization]) {
+            for kind in ProviderKind::ALL {
+                let keys = self
+                    .providers
+                    .list(organization_id, scope, Some(kind))
+                    .await?;
+                let strategy = self
+                    .providers
+                    .strategy(organization_id, scope, kind)
+                    .await?;
+                accesses.extend(
+                    candidates(Vec::new(), strategy, keys, strategy, Utc::now())
+                        .into_iter()
+                        .next(),
+                );
+            }
         }
         Ok(accesses)
     }
@@ -662,6 +721,82 @@ mod tests {
         chosen.transcriber = Some(reference(ProviderKind::Anthropic, "claude-haiku-5-5"));
         let result = memory.service().assign(subject(), chosen).await;
         assert!(matches!(result, Err(CoreError::Invalid(_))));
+    }
+
+    fn own_key(memory: &Memory, kind: ProviderKind, owner: &str) -> ProviderKeyId {
+        let id = memory.add_key(kind, "own", 0);
+        let mut keys = memory.keys.keys.lock().unwrap();
+        keys.iter_mut().find(|key| key.id == id).unwrap().scope = KeyScope::Member {
+            subject: owner.into(),
+        };
+        id
+    }
+
+    #[tokio::test]
+    async fn an_admin_assigns_models_of_their_own_provider_but_not_of_someone_elses() {
+        let memory = Memory::default();
+        memory.add_key(ProviderKind::OpenAiCompatible, "", 0);
+        own_key(&memory, ProviderKind::Anthropic, "someone-else");
+        let refused = memory.service().assign(subject(), assignments()).await;
+        assert!(matches!(refused, Err(CoreError::Invalid(_))));
+
+        own_key(&memory, ProviderKind::Anthropic, "admin-1");
+        memory
+            .service()
+            .assign(subject(), assignments())
+            .await
+            .unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_search_index_needs_an_organization_key() {
+        let memory = Memory::default();
+        memory.add_key(ProviderKind::Anthropic, "sk-ant", 0);
+        own_key(&memory, ProviderKind::OpenAiCompatible, "admin-1");
+        let refused = memory.service().assign(subject(), assignments()).await;
+        assert!(matches!(
+            refused,
+            Err(CoreError::Invalid(message)) if message.contains("search index")
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_personal_key_serves_its_owner_only_and_never_an_agent() {
+        let memory = Memory::default();
+        let own = own_key(&memory, ProviderKind::Anthropic, "admin-1");
+        let mut chosen = assignments();
+        chosen.writer = reference(ProviderKind::Anthropic, "claude-haiku-5-5");
+        chosen.router = Some(reference(ProviderKind::Anthropic, "claude-haiku-5-5"));
+        *memory.assigned.lock().unwrap() = Some(chosen);
+
+        let key = |target: Option<ModelTarget>| target?.access?.key;
+        let captain = memory.service().captain_target(subject()).await.unwrap();
+        assert_eq!(key(captain), Some(own));
+        let router = memory.service().router_target(subject()).await.unwrap();
+        assert_eq!(key(router), Some(own));
+
+        let other = Subject {
+            id: "someone-else".into(),
+            ..subject()
+        };
+        let agent = Subject {
+            actor: Some("matos-agent-writer".into()),
+            ..subject()
+        };
+        for refused in [other, agent] {
+            let target = memory.service().captain_target(refused).await.unwrap();
+            assert_eq!(target, None);
+        }
+
+        let shared = memory.add_key(ProviderKind::Anthropic, "shared", 0);
+        let target = memory
+            .service()
+            .captain_target(subject())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.access.and_then(|access| access.key), Some(own));
+        assert_eq!(target.fallbacks[0].key, Some(shared));
     }
 
     #[tokio::test]

@@ -111,9 +111,23 @@ export function RuntimeTab({
 		model: form.fallbackModel,
 		providerKey: form.fallbackProviderKey,
 	}
+	const fallbackModels = models
+		.map((group) =>
+			group.providerKey === form.providerKey
+				? {
+						...group,
+						models: group.models.filter((model) => model !== form.model),
+					}
+				: group,
+		)
+		.filter((group) => group.models.length > 0)
+	const sameProvider =
+		fallback.model !== '' && fallback.providerKey === form.providerKey
 	const choose = (change: Partial<AgentForm>) =>
 		onChange(
-			change.providerKey && change.providerKey === form.fallbackProviderKey
+			change.providerKey &&
+				change.providerKey === fallback.providerKey &&
+				change.model === fallback.model
 				? { ...change, fallbackProviderKey: '', fallbackModel: '' }
 				: change,
 		)
@@ -204,16 +218,16 @@ export function RuntimeTab({
 				<FieldRow
 					label="Modèle de repli"
 					hint={
-						fallback.model
-							? currentProviderLabel(fallback.providerKey, providers)
-							: 'Sans repli, la tâche échoue si le fournisseur ne répond pas'
+						sameProvider
+							? "Même fournisseur : ne sert à rien s'il est en panne ou si sa clé est refusée"
+							: fallback.model
+								? currentProviderLabel(fallback.providerKey, providers)
+								: 'Sans repli, la tâche échoue si le fournisseur ne répond pas'
 					}
 				>
 					<ModelPicker
 						label="Modèle de repli"
-						groups={models.filter(
-							({ providerKey }) => providerKey !== form.providerKey,
-						)}
+						groups={fallbackModels}
 						value={fallback}
 						placeholder="Aucun"
 						disabled={!form.providerKey}
