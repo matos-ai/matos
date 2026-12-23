@@ -111,6 +111,7 @@ fn grant() -> TaskGrant {
         writable_repositories: Vec::new(),
         attachment_paths: Vec::new(),
         initiated_by: Some(INITIATOR.into()),
+        provider_keys: Vec::new(),
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(30),
         revoked_at: None,
@@ -171,11 +172,12 @@ impl Credentials for Fake {
     async fn executor_keys(
         &self,
         provider: ProviderKind,
-        _: OrganizationId,
-        initiated_by: Option<&str>,
+        grant: &TaskGrant,
     ) -> Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError> {
         let keys: Vec<&str> = match provider {
-            ProviderKind::Anthropic => initiated_by
+            ProviderKind::Anthropic => grant
+                .initiated_by
+                .as_deref()
                 .and_then(|subject| self.user_keys.get(subject).copied())
                 .into_iter()
                 .chain(self.anthropic_key)

@@ -32,8 +32,16 @@ const mount = async (
 		templates: TEMPLATES.items,
 		templatesStatus: 'success',
 		models: [
-			{ harness: 'Claude Code', models: ['claude-sonnet-5-5'] },
-			{ harness: 'Codex', models: ['gpt-6-sol', 'gpt-6-mini'] },
+			{
+				providerKey: 'p1',
+				label: 'Claude Code · Perso (personnel)',
+				models: ['claude-sonnet-5-5'],
+			},
+			{
+				providerKey: '',
+				label: 'Automatique',
+				models: ['claude-sonnet-5-5', 'gpt-6-sol'],
+			},
 		],
 		modelsLoading: false,
 		skills: [
@@ -137,10 +145,19 @@ describe('WizardView', () => {
 			expect(screen.getByLabelText(label)).toBeTruthy()
 		}
 		expect(await listValues(user, screen.getByLabelText('Modèle'))).toEqual([
+			'p1|claude-sonnet-5-5',
 			'claude-sonnet-5-5',
 			'gpt-6-sol',
-			'gpt-6-mini',
 		])
+		await chooseValue(
+			user,
+			screen.getByLabelText('Modèle'),
+			'p1|claude-sonnet-5-5',
+		)
+		expect(onChange).toHaveBeenCalledWith({
+			model: 'claude-sonnet-5-5',
+			providerKey: 'p1',
+		})
 		await user.type(screen.getByLabelText('Titre'), 'R')
 		expect(onChange).toHaveBeenCalledWith({ title: 'R' })
 		await chooseValue(user, screen.getByLabelText('Compétences'), 'redaction')

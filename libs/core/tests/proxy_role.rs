@@ -91,7 +91,7 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
     );
     assert!(
         usecase
-            .executor_keys(organization, Some("user-1"), ProviderKind::Anthropic)
+            .executor_keys(organization, Some("user-1"), &[], ProviderKind::Anthropic)
             .await
             .unwrap()
             .is_empty()
@@ -130,6 +130,7 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
         writable_repositories: Vec::new(),
         attachment_paths: Vec::new(),
         initiated_by: None,
+        provider_keys: Vec::new(),
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(1),
         revoked_at: None,

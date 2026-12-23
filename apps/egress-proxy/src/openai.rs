@@ -134,11 +134,7 @@ async fn run<C: Credentials>(
         .map_err(|reason| ProxyError::bad_request(run_id, reason))?;
     let keys = proxy
         .credentials
-        .executor_keys(
-            ProviderKind::OpenAi,
-            grant.organization_id,
-            grant.initiated_by.as_deref(),
-        )
+        .executor_keys(ProviderKind::OpenAi, &grant)
         .await?;
     if keys.is_empty() {
         return Err(ProxyError::forbidden(

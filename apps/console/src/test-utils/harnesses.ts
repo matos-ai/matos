@@ -40,6 +40,7 @@ export function keyResponse(
 	return {
 		id: `key-${kind}`,
 		kind,
+		auth: 'api_key',
 		label: '',
 		base_url: null,
 		preview: 'abcd',

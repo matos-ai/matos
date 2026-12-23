@@ -118,6 +118,7 @@ fn status_of(refusal: &AgentRunRefusal) -> StatusCode {
         AgentRunRefusal::NotConnected(_)
         | AgentRunRefusal::IdentityNotActive
         | AgentRunRefusal::NoProvider
+        | AgentRunRefusal::ProviderNotUsable(_)
         | AgentRunRefusal::GithubNotConnected
         | AgentRunRefusal::ExecutorDisabled(_)
         | AgentRunRefusal::BudgetSpent(_) => StatusCode::CONFLICT,
@@ -354,6 +355,7 @@ fn reaches(reachable: &[RepositoryRef], repository: &RepositoryRef) -> bool {
 #[cfg(test)]
 mod tests {
     use axum::body::to_bytes;
+    use matos_core::domain::agent_task::model_choice::ChoiceRefusal;
 
     use super::*;
 
@@ -411,6 +413,11 @@ mod tests {
                 AgentRunRefusal::BudgetSpent("l'organisation".into()),
                 StatusCode::CONFLICT,
                 "budget_spent",
+            ),
+            (
+                AgentRunRefusal::ProviderNotUsable(ChoiceRefusal::Private),
+                StatusCode::CONFLICT,
+                "provider_not_usable",
             ),
             (
                 AgentRunRefusal::ModelNotAvailable("gpt-6.1-sol".into()),

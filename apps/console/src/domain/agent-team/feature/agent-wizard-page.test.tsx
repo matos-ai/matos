@@ -89,8 +89,11 @@ describe('agent wizard', () => {
 
 		const model = await screen.findByRole('combobox', { name: 'Modèle' })
 		await waitFor(() => expect(textOf(model)).toBe('gpt-6-sol'))
-		expect(await listValues(user, model)).toEqual(['gpt-6-sol', 'gpt-6-mini'])
-		await chooseValue(user, model, 'gpt-6-mini')
+		expect(await listValues(user, model)).toEqual([
+			'key-openai|gpt-6-sol',
+			'key-openai|gpt-6-mini',
+		])
+		await chooseValue(user, model, 'key-openai|gpt-6-mini')
 		await user.type(screen.getByLabelText('Titre'), 'Relais')
 		await pickOption(screen.getByLabelText('Rapporte à'), 'a-chief')
 		await user.click(await screen.findByRole('checkbox', { name: 'Chatwoot' }))
@@ -111,6 +114,7 @@ describe('agent wizard', () => {
 		expect(configured?.path).toBe('/api/v1/team/agents/a-darnold')
 		expect(configured?.body.config).toMatchObject({
 			adapter: 'Codex',
+			providerKey: 'key-openai',
 			title: 'Relais',
 		})
 		expect(configured?.body.skills).toEqual(['humanizer'])

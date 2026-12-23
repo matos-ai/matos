@@ -1,7 +1,7 @@
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
-use matos_common::{CardId, CoreError, RunId};
+use matos_common::{CardId, CoreError, RunId, UnavailableReason};
 use matos_events::run::RunStarted;
 use matos_macros::transactional;
 use serde_json::{Value, json};
@@ -23,6 +23,7 @@ use crate::domain::{
     agent::Usage,
     agent_task::{
         AGENT_TASK_DEADLINE, AgentTask, actor_of, agent_task_limits,
+        model_choice::{ServedChoice, for_run},
         ports::TaskRuntime,
         tools::{ExposedTool, expose, redacted_arguments},
     },
@@ -167,11 +168,28 @@ pub struct AgentTaskPipeline<R, O, G, H> {
     config: AgentTaskConfig,
 }
 
+fn outage(provider: &str, reason: UnavailableReason, has_fallback: bool) -> String {
+    let reason = match reason {
+        UnavailableReason::RateLimited => "quota atteint",
+        UnavailableReason::Overloaded => "service surchargé",
+        UnavailableReason::Unauthorized => "clé refusée",
+        UnavailableReason::Upstream => "erreur du service",
+    };
+    let fallback = if has_fallback {
+        "Le modèle de repli n'a pas répondu non plus."
+    } else {
+        "L'agent n'a pas de modèle de repli."
+    };
+    format!("Le fournisseur « {provider} » n'a pas répondu ({reason}). {fallback}")
+}
+
 struct Prepared {
     source: AgentTaskSource,
     tools: Vec<ExposedTool>,
     reports: Vec<CrewAgent>,
+    provider: Option<String>,
     target: ModelTarget,
+    alternates: Vec<ModelTarget>,
     files: Vec<Attachment>,
     attachments: Vec<ModelAttachment>,
 }
@@ -402,7 +420,9 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             source,
             tools: exposed,
             reports,
+            provider,
             target,
+            alternates,
             files,
             attachments,
         } = prepared;
@@ -448,6 +468,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             None => {
                 let runner =
                     Failover::new(&self.usecase, &self.runtime, run.organization_id, &trail)
+                        .falling_back_to(&alternates)
                         .holding(Hold {
                             run_id: run.id,
                             seq: AGENT_TASK_SEQ,
@@ -498,6 +519,14 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
         }
         let finished = match reported {
             Ok(report) => Finished::reported(report),
+            Err(CoreError::Unavailable { reason, .. }) if provider.is_some() => Finished::failed(
+                outage(
+                    provider.as_deref().unwrap_or_default(),
+                    reason,
+                    !alternates.is_empty(),
+                ),
+                records,
+            ),
             Err(error) => Finished::failed(reason_of(&error), records),
         };
         let report = finished.result.is_ok().then(|| finished.report.clone());
@@ -628,16 +657,22 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
         } else {
             Vec::new()
         };
-        let target = self
-            .target(run, &source)
-            .await
-            .map_err(|error| match error {
-                CoreError::Database(_) => error,
-                CoreError::Invalid(message) if message == NO_PROVIDER_MESSAGE => {
-                    CoreError::Invalid(message)
-                }
-                other => CoreError::Invalid(format!("no usable model: {}", reason_of(&other))),
-            })?;
+        let choices = self.chosen(run, &source).await?;
+        let mut targets = choices.iter().map(ServedChoice::target);
+        let target = match targets.next() {
+            Some(target) => target,
+            None => self
+                .target(run, &source)
+                .await
+                .map_err(|error| match error {
+                    CoreError::Database(_) => error,
+                    CoreError::Invalid(message) if message == NO_PROVIDER_MESSAGE => {
+                        CoreError::Invalid(message)
+                    }
+                    other => CoreError::Invalid(format!("no usable model: {}", reason_of(&other))),
+                })?,
+        };
+        let alternates = targets.collect();
         let files = self
             .usecase
             .card_files(run.organization_id, context.card_id)
@@ -650,10 +685,38 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             source,
             tools,
             reports,
+            provider: choices.into_iter().next().map(|choice| choice.provider),
             target,
+            alternates,
             files,
             attachments,
         })
+    }
+
+    async fn chosen(
+        &self,
+        run: &Run,
+        source: &AgentTaskSource,
+    ) -> Result<Vec<ServedChoice>, CoreError> {
+        let declared = source.agent.model_choices();
+        if declared.is_empty() {
+            return Ok(Vec::new());
+        }
+        let served = self
+            .usecase
+            .served_choices(run.organization_id, &run.initiated_by, &source.agent)
+            .await?;
+        let requested = source.task.model.as_ref().map(|model| model.model.as_str());
+        let choices = for_run(&declared, served, requested)
+            .map_err(|refusal| CoreError::Invalid(refusal.to_string()))?;
+        if source.task.model.is_none()
+            && let Some(first) = choices.first()
+        {
+            self.usecase
+                .freeze_agent_task_model(run.organization_id, run.id, &first.model_ref())
+                .await?;
+        }
+        Ok(choices)
     }
 
     async fn target(&self, run: &Run, source: &AgentTaskSource) -> Result<ModelTarget, CoreError> {

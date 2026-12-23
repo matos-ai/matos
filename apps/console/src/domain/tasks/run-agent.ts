@@ -188,6 +188,7 @@ export const WRITES_REFUSED =
 const REFUSAL_STATUS: Readonly<Record<string, number>> = {
 	not_connected: 409,
 	no_provider: 409,
+	provider_not_usable: 409,
 	github_not_connected: 409,
 	executor_disabled: 409,
 	agent_identity_not_active: 409,
@@ -236,6 +237,13 @@ export function describeRunError(
 				'Aucun fournisseur LLM connecté. Connectez-en un pour lancer cet agent.',
 				false,
 				'no_provider',
+			)
+		}
+		if (is('provider_not_usable')) {
+			return info(
+				message && message !== 'provider_not_usable'
+					? message
+					: "Le fournisseur de l'agent n'est pas utilisable : choisis-en un autre dans son onglet Runtime.",
 			)
 		}
 		if (is('github_not_connected')) {

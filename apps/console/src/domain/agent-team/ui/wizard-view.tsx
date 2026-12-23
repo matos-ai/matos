@@ -11,6 +11,12 @@ import {
 	ROLES,
 	WAKE_INTERVALS,
 } from '#/domain/agent-team/constants'
+import {
+	choiceItems,
+	choiceValue,
+	type ModelChoiceGroup,
+	parseChoice,
+} from '#/domain/agent-team/model-choice'
 import { CTL } from '#/domain/agent-team/ui/field-row'
 import { Mascot } from '#/domain/agent-team/ui/mascot'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
@@ -21,7 +27,6 @@ import {
 	type WizardStep,
 } from '#/domain/agent-team/wizard'
 import type { RepositoriesState } from '#/domain/integrations/hooks/use-github'
-import type { ModelGroup } from '#/domain/tasks/run-model'
 import { cn } from '#/lib/utils'
 
 export interface WizardSkill {
@@ -37,7 +42,7 @@ interface Props {
 	repositories: RepositoriesState
 	templates: ReadonlyArray<AgentTemplate>
 	templatesStatus: 'pending' | 'error' | 'success'
-	models: ReadonlyArray<ModelGroup>
+	models: ReadonlyArray<ModelChoiceGroup>
 	modelsLoading: boolean
 	skills: ReadonlyArray<WizardSkill>
 	skillsLoading: boolean
@@ -107,10 +112,12 @@ function Pill({
 
 function Field({
 	label,
+	hint,
 	wide = false,
 	children,
 }: {
 	label: string
+	hint?: string | undefined
 	wide?: boolean
 	children: ReactElement<{ id?: string }>
 }) {
@@ -124,6 +131,7 @@ function Field({
 		>
 			<label htmlFor={id}>{label}</label>
 			{cloneElement(children, { id })}
+			{hint ? <span>{hint}</span> : null}
 		</div>
 	)
 }
@@ -276,18 +284,18 @@ function ConfigForm({
 				</FormSelect>
 			</Field>
 			{modelsLoading || models.length > 0 ? (
-				<Field label="Modèle">
+				<Field
+					label="Modèle"
+					hint={
+						models.find((group) => group.providerKey === state.providerKey)
+							?.label
+					}
+				>
 					<Combobox
-						items={models.map((group) => ({
-							label: group.harness,
-							options: group.models.map((model) => ({
-								value: model,
-								label: model,
-							})),
-						}))}
-						value={state.model}
+						items={choiceItems(models)}
+						value={choiceValue(state)}
 						loading={modelsLoading}
-						onValueChange={(model) => onChange({ model })}
+						onValueChange={(value) => onChange(parseChoice(value))}
 						emptyText="Aucun modèle ne correspond"
 					/>
 				</Field>

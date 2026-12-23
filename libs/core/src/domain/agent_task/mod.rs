@@ -1,4 +1,5 @@
 pub mod delegated_access;
+pub mod model_choice;
 pub mod ports;
 pub mod run_model;
 pub mod subtask;
@@ -9,6 +10,7 @@ use std::time::Duration;
 use chrono::{DateTime, Utc};
 use matos_common::{AgentId, CardId, CoreError, OrganizationId, RunId};
 
+use self::model_choice::ChoiceRefusal;
 use crate::domain::{
     conversation::turn::TurnLimits,
     execution::{RepositoryRef, valid_branch_name},
@@ -151,6 +153,8 @@ pub enum AgentRunRefusal {
     AgentReadOnly,
     #[error("model {0:?} is not served by a harness with a connected provider")]
     ModelNotAvailable(String),
+    #[error(transparent)]
+    ProviderNotUsable(#[from] ChoiceRefusal),
 }
 
 impl AgentRunRefusal {
@@ -169,6 +173,7 @@ impl AgentRunRefusal {
             Self::BudgetSpent(_) => "budget_spent",
             Self::AgentReadOnly => "agent_read_only",
             Self::ModelNotAvailable(_) => "model_not_available",
+            Self::ProviderNotUsable(_) => "provider_not_usable",
         }
     }
 }

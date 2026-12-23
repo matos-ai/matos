@@ -31,12 +31,6 @@ export interface ProviderKeysApi {
 		kind: ProviderKind,
 		strategy: RoutingStrategy,
 	) => Promise<unknown>
-	setPreferences?:
-		| ((
-				kind: ProviderKind,
-				body: Schemas.PreferencesRequest,
-		  ) => Promise<unknown>)
-		| undefined
 }
 
 function invalidatePrefix(client: QueryClient, prefix: string) {
@@ -94,11 +88,6 @@ export function useMyProviderKeys(): ProviderKeysApi {
 			.mutationOptions,
 		...options,
 	})
-	const preferences = useMutation({
-		...tanstackApi.mutation('put', '/api/v1/me/providers/{kind}/preferences')
-			.mutationOptions,
-		...options,
-	})
 	return {
 		groups: query.data?.providers ?? [],
 		loading: query.isPending,
@@ -107,8 +96,7 @@ export function useMyProviderKeys(): ProviderKeysApi {
 			add.isPending ||
 			update.isPending ||
 			remove.isPending ||
-			routing.isPending ||
-			preferences.isPending,
+			routing.isPending,
 		refetch: () => void query.refetch(),
 		addKey: (kind, body) => add.mutateAsync({ path: { kind }, body }),
 		updateKey: (keyId, body) =>
@@ -117,8 +105,6 @@ export function useMyProviderKeys(): ProviderKeysApi {
 		testKey: (keyId) => test.mutateAsync({ path: { key_id: keyId } }),
 		setRouting: (kind, strategy) =>
 			routing.mutateAsync({ path: { kind }, body: { strategy } }),
-		setPreferences: (kind, body) =>
-			preferences.mutateAsync({ path: { kind }, body }),
 	}
 }
 

@@ -230,11 +230,7 @@ async fn run<C: Credentials>(
     let body = check_body(&body, wire).map_err(|reason| ProxyError::bad_request(run_id, reason))?;
     let keys = proxy
         .credentials
-        .executor_keys(
-            ProviderKind::Mistral,
-            grant.organization_id,
-            grant.initiated_by.as_deref(),
-        )
+        .executor_keys(ProviderKind::Mistral, &grant)
         .await?;
     if keys.is_empty() {
         return Err(ProxyError::forbidden(

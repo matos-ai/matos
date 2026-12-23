@@ -5,10 +5,12 @@ use matos_macros::transactional;
 use super::MatosUseCase;
 use crate::{
     domain::{
+        agent_task::model_choice::{Served, ServedChoice, in_order},
         authorization::{Action, Subject},
+        crew::CrewAgent,
         provider::{
             AgentRole, KeyScope, KeySummary, ModelAssignments, ModelRef, ModelTarget,
-            ProviderAccess, ProviderKind, RoutingStrategy, all_paused, candidates,
+            ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy, all_paused, candidates,
             keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
             ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
             price::{ModelPrice, ModelPriceRepository, PriceService},
@@ -31,6 +33,21 @@ fn scrubbed(message: &str, secret: &str) -> String {
         secret => message.replace(secret, "***"),
     };
     cleaned.chars().take(FAILURE_MAX_CHARS).collect()
+}
+
+pub(super) async fn serve_choices<K: ProviderKeyRepository>(
+    keys: &mut K,
+    organization_id: OrganizationId,
+    initiated_by: &str,
+    agent: &CrewAgent,
+) -> Result<Served, CoreError> {
+    let now = Utc::now();
+    let mut choices = Vec::new();
+    for choice in agent.model_choices() {
+        let key = keys.find(organization_id, choice.key).await?;
+        choices.push(ServedChoice::new(&choice, key, initiated_by, now));
+    }
+    Ok(in_order(choices))
 }
 
 /// What the configured providers announce, and which of them failed to answer.
@@ -304,14 +321,65 @@ impl MatosUseCase {
     }
 
     /// For the credentials proxy, which acts for no user: the keys of `kind` an
-    /// execution started by `initiated_by` may use, in order.
+    /// execution started by `initiated_by` may use, in order. `chosen` keys
+    /// are the only ones when there are some.
     pub async fn executor_keys(
         &self,
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
+        chosen: &[ProviderKeyId],
         kind: ProviderKind,
     ) -> Result<Vec<ProviderAccess>, CoreError> {
-        self.ordered_keys(organization_id, initiated_by, kind).await
+        if chosen.is_empty() {
+            return self.ordered_keys(organization_id, initiated_by, kind).await;
+        }
+        let now = Utc::now();
+        let mut keys = self.keys_by_id(organization_id, chosen).await?;
+        keys.retain(|key| key.enabled && key.kind == kind && key.opens_for(initiated_by));
+        keys.sort_by_key(|key| key.paused_at(now));
+        Ok(keys.into_iter().map(ProviderAccess::from).collect())
+    }
+
+    #[transactional()]
+    async fn keys_by_id(
+        &self,
+        organization_id: OrganizationId,
+        ids: &[ProviderKeyId],
+    ) -> Result<Vec<ProviderKey>, CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        let mut found = Vec::with_capacity(ids.len());
+        for id in ids {
+            found.extend(keys.find(organization_id, *id).await?);
+        }
+        Ok(found)
+    }
+
+    /// The providers chosen for `agent` that a run of `initiated_by` can use,
+    /// the paused ones last. Empty when none was chosen.
+    #[transactional()]
+    pub(super) async fn served_choices(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: &str,
+        agent: &CrewAgent,
+    ) -> Result<Served, CoreError> {
+        let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
+        serve_choices(&mut keys, organization_id, initiated_by, agent).await
+    }
+
+    /// The name of the first of `chosen` when every one of them is paused.
+    pub(super) async fn paused_provider(
+        &self,
+        organization_id: OrganizationId,
+        chosen: &[ProviderKeyId],
+    ) -> Result<Option<String>, CoreError> {
+        let now = Utc::now();
+        let keys = self.keys_by_id(organization_id, chosen).await?;
+        Ok(keys
+            .iter()
+            .all(|key| key.paused_at(now))
+            .then(|| keys.first().map(ProviderKey::name))
+            .flatten())
     }
 
     #[transactional()]

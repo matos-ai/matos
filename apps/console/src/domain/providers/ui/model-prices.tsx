@@ -4,7 +4,7 @@ import { InlineAlert } from '#/components/layout/inline-alert'
 import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import { specOf } from '#/domain/providers/model'
+import { kindName } from '#/domain/providers/model'
 import { type PriceDraft, priceDraftOf } from '#/domain/providers/prices'
 import { CTL } from '#/domain/sources/ui/kit'
 import { formatUsd, type Money } from '#/lib/format'
@@ -62,7 +62,7 @@ function PriceItem({
 					{model.id}
 				</span>
 				<span className="mt-0.5 block text-[13px] text-muted-foreground">
-					{specOf(model.provider).name}
+					{kindName(model.provider)}
 				</span>
 			</span>
 			{editing ? (

@@ -1,17 +1,28 @@
 import { Link } from '@tanstack/react-router'
 import type { ReactNode } from 'react'
+import { Combobox } from '#/components/ui/combobox'
 import { FormSelect } from '#/components/ui/form-select'
 import type { AgentForm } from '#/domain/agent-team/agent-config'
 import { DIRECTION, EFFORTS, ROLES } from '#/domain/agent-team/constants'
 import { type Harness, harnessOfAgent } from '#/domain/agent-team/harness'
+import {
+	choiceItems,
+	choiceValue,
+	currentProviderLabel,
+	modelChoiceGroups,
+	parseChoice,
+	withCurrentChoice,
+} from '#/domain/agent-team/model-choice'
 import { CTL, FieldRow } from '#/domain/agent-team/ui/field-row'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { DetailSection } from '#/domain/agent-team/ui/panel'
 import { Toggle } from '#/domain/agent-team/ui/toggle'
+import type { ProviderList } from '#/domain/providers/hooks/use-provider-list'
 
 interface Props {
 	form: AgentForm
 	harnesses: ReadonlyArray<Harness>
+	providers: ProviderList
 	missingProvider?: boolean
 	reportsOptions: ReadonlyArray<OptionItem>
 	onChange: (patch: Partial<AgentForm>) => void
@@ -93,18 +104,23 @@ function Switched({
 export function RuntimeTab({
 	form,
 	harnesses,
+	providers,
 	missingProvider = false,
 	reportsOptions,
 	onChange,
 }: Props): ReactNode {
 	const current = harnessOfAgent(harnesses, form.model, form.adapter)
-	const models = current?.models ?? []
-	const modelValues: ReadonlyArray<OptionItem> = models.includes(form.model)
-		? models.map((m) => ({ value: m, label: m }))
-		: [
-				{ value: form.model, label: form.model || 'Modèle par défaut' },
-				...models.map((m) => ({ value: m, label: m })),
-			]
+	const models = modelChoiceGroups(harnesses, providers.providers)
+	const fallback = {
+		model: form.fallbackModel,
+		providerKey: form.fallbackProviderKey,
+	}
+	const choose = (change: Partial<AgentForm>) =>
+		onChange(
+			change.providerKey && change.providerKey === form.fallbackProviderKey
+				? { ...change, fallbackProviderKey: '', fallbackModel: '' }
+				: change,
+		)
 	return (
 		<>
 			<DetailSection title="Identité de l'agent" flush>
@@ -143,8 +159,17 @@ export function RuntimeTab({
 					values={harnesses.map((h) => h.name)}
 					onChange={(adapter) => {
 						const next = harnesses.find((h) => h.name === adapter)
-						onChange(
-							next ? { adapter, model: next.default_model } : { adapter },
+						const provider = providers.providers.find(
+							({ enabled, kind }) => enabled && kind === next?.provider,
+						)
+						choose(
+							next
+								? {
+										adapter,
+										model: next.default_model,
+										providerKey: provider?.id ?? '',
+									}
+								: { adapter },
 						)
 					}}
 				/>
@@ -152,26 +177,70 @@ export function RuntimeTab({
 			<DetailSection title="Modèle" flush>
 				{missingProvider ? (
 					<p className="m-0 border-b bg-signal-attention-soft px-6 py-3.5 font-medium text-signal-attention-ink">
-						Aucune clé ne permet d'utiliser ce modèle.{' '}
-						<Link to="/providers" className="underline">
-							Connecte un fournisseur
-						</Link>{' '}
-						ou choisis un modèle d'un fournisseur déjà connecté.
+						{models.length > 0 ? (
+							"Fournisseur à choisir : sélectionne un modèle chez l'un de tes fournisseurs."
+						) : (
+							<>
+								Aucun fournisseur disponible.{' '}
+								<Link to="/settings/providers" className="underline">
+									Ajouter un fournisseur
+								</Link>
+							</>
+						)}
 					</p>
 				) : null}
-				<Select
+				<FieldRow
 					label="Modèle"
-					value={form.model}
-					values={modelValues}
-					onChange={(model) => onChange({ model })}
-				/>
+					hint={currentProviderLabel(form.providerKey, providers)}
+				>
+					<Combobox
+						aria-label="Modèle"
+						className="max-w-[460px]"
+						items={choiceItems(withCurrentChoice(models, form, providers))}
+						value={choiceValue(form)}
+						placeholder="Choisir un modèle"
+						emptyText="Aucun modèle ne correspond"
+						onValueChange={(value) => choose(parseChoice(value))}
+					/>
+				</FieldRow>
+				<FieldRow
+					label="Modèle de repli"
+					hint={
+						fallback.model
+							? currentProviderLabel(fallback.providerKey, providers)
+							: 'Sans repli, la tâche échoue si le fournisseur ne répond pas'
+					}
+				>
+					<Combobox
+						aria-label="Modèle de repli"
+						className="max-w-[460px]"
+						items={choiceItems(
+							withCurrentChoice(
+								models.filter(
+									({ providerKey }) => providerKey !== form.providerKey,
+								),
+								fallback,
+								providers,
+							),
+						)}
+						value={choiceValue(fallback)}
+						noneLabel="Aucun"
+						disabled={!form.providerKey}
+						emptyText="Aucun modèle ne correspond"
+						onValueChange={(value) => {
+							const { model, providerKey } = parseChoice(value)
+							onChange({
+								fallbackModel: model,
+								fallbackProviderKey: providerKey,
+							})
+						}}
+					/>
+				</FieldRow>
 				<p className="m-0 border-t px-6 py-4 text-muted-foreground">
-					L'adaptateur est décidé par le modèle : choisir un modèle d'un autre
-					fournisseur change l'adaptateur qui exécute l'agent. La clé utilisée
-					est votre clé personnelle du fournisseur, sinon celle de
-					l'organisation.{' '}
-					<Link to="/providers" className="text-primary-ink underline">
-						Gérer mes fournisseurs
+					Avec un fournisseur personnel, seule la personne qui l'a ajouté peut
+					lancer l'agent.{' '}
+					<Link to="/settings/providers" className="text-primary-ink underline">
+						Gérer les fournisseurs
 					</Link>
 				</p>
 				<Select

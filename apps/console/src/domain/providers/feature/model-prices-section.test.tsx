@@ -224,7 +224,7 @@ describe('model prices', () => {
 			{ 'GET /api/v1/providers': ORG, 'GET /api/v1/models': CATALOG },
 			false,
 		)
-		await screen.findByRole('article', { name: 'Anthropic' })
+		await screen.findByRole('region', { name: 'Fournisseurs' })
 		expect(
 			screen.queryByRole('region', { name: 'Prix des modèles' }),
 		).toBeNull()

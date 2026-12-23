@@ -8,7 +8,7 @@ use matos_core::{
     domain::execution::ExecutorModel,
     domain::execution::harness::Harness,
     domain::provider::{
-        AgentRole, KeySummary, ModelAssignments, ModelRef, ProviderKind, RoutingStrategy,
+        AgentRole, KeyAuth, KeySummary, ModelAssignments, ModelRef, ProviderKind, RoutingStrategy,
         keys::ProviderGroup, ports::CatalogModel, price::ModelPrice,
     },
     domain::user_provider::{UserProviderGroup, UserProviderPreference},
@@ -149,11 +149,28 @@ impl From<RoutingStrategyDto> for RoutingStrategy {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum KeyAuthDto {
+    ApiKey,
+    Subscription,
+}
+
+impl From<KeyAuth> for KeyAuthDto {
+    fn from(auth: KeyAuth) -> Self {
+        match auth {
+            KeyAuth::ApiKey => Self::ApiKey,
+            KeyAuth::Subscription => Self::Subscription,
+        }
+    }
+}
+
 /// A provider key. The secret itself is never part of any response.
 #[derive(Debug, Serialize, ToSchema)]
 pub struct KeyResponse {
     pub id: ProviderKeyId,
     pub kind: ProviderKindDto,
+    pub auth: KeyAuthDto,
     pub label: String,
     pub base_url: Option<String>,
     /// The last four characters of the key.
@@ -173,6 +190,7 @@ impl From<KeySummary> for KeyResponse {
         Self {
             id: key.id,
             kind: key.kind.into(),
+            auth: key.auth.into(),
             label: key.label,
             base_url: key.base_url,
             preview: key.preview,

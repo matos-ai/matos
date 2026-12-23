@@ -85,8 +85,7 @@ impl Credentials for Database {
     async fn executor_keys(
         &self,
         _: ProviderKind,
-        _: OrganizationId,
-        _: Option<&str>,
+        _: &TaskGrant,
     ) -> Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError> {
         Ok(vec![(
             ProviderKeyId(Uuid::now_v7()),
@@ -272,6 +271,7 @@ async fn world_with(
         writable_repositories: Vec::new(),
         attachment_paths: Vec::new(),
         initiated_by: None,
+        provider_keys: Vec::new(),
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(30),
         revoked_at: None,

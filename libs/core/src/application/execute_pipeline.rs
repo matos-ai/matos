@@ -9,7 +9,7 @@ use aws_lc_rs::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, Utc};
-use matos_common::{CardId, CoreError, OrganizationId, RunId};
+use matos_common::{CardId, CoreError, OrganizationId, ProviderKeyId, RunId};
 use matos_events::run::RunStarted;
 use matos_macros::transactional;
 use tokio::sync::{Mutex, mpsc};
@@ -28,7 +28,10 @@ use crate::{
     domain::{
         agent::{SecretToken, ToolCall, Usage},
         agent_memory::{AgentMemory, MEMORY_MAX_CHARS},
-        agent_task::actor_of,
+        agent_task::{
+            actor_of,
+            model_choice::{for_run, keys_of},
+        },
         approval::{PLAN_MAX_CHARS, PlannedChange},
         artifact::{Artifact, ReportOrigin},
         card::{Card, CardComment},
@@ -372,6 +375,7 @@ struct Prepared {
     skipped_companions: Vec<SkippedCompanion>,
     organization_id: OrganizationId,
     installation_id: i64,
+    provider_keys: Vec<ProviderKeyId>,
     card: Card,
     agent: Option<ExecutionAgentSource>,
     redactor: Redactor,
@@ -867,6 +871,17 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         if let Err(error @ CoreError::Database(_)) = result {
             return Err(error);
         }
+        if let Err(error) = &result
+            && let Some(provider) = self
+                .usecase
+                .paused_provider(context.run.organization_id, &prepared.provider_keys)
+                .await?
+        {
+            result = Err(CoreError::Invalid(format!(
+                "Le fournisseur « {provider} » refuse les appels (quota atteint ou clé refusée). {}",
+                reason_of(error)
+            )));
+        }
         if matches!(result, Ok(Finish::Audited { .. }))
             && let Some(reason) = self
                 .usecase
@@ -972,15 +987,16 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             .usecase
             .card_replies(organization_id, context.card_id)
             .await?;
-        let (mode, model, prompt) = match &agent {
+        let (mode, model, provider_keys, prompt) = match &agent {
             None => (
                 ExecutionMode::Change,
                 model.clone(),
+                Vec::new(),
                 build_prompt(&context.repository, &context.base_branch, &card, &replies),
             ),
             Some(source) => {
                 let mode = ExecutionMode::of_writes(source.task.allow_writes);
-                let model = self.agent_model(context, source, model).await?;
+                let (model, provider_keys) = self.agent_model(context, source, model).await?;
                 let prompt = build_agent_prompt(
                     &context.repository,
                     &context.base_branch,
@@ -989,7 +1005,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                     source,
                     mode,
                 );
-                (mode, model, prompt)
+                (mode, model, provider_keys, prompt)
             }
         };
         let mut identifiers = vec![run_id.0, card.id.0, organization_id.0];
@@ -1056,7 +1072,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 mode,
                 branch,
                 (&rules.companions, &rules.extras, &attachments),
-                access.identity(),
+                (access.identity(), provider_keys.clone()),
             )
             .await?;
         let commit = CommitSettings {
@@ -1089,6 +1105,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             skipped_companions: rules.skipped,
             organization_id,
             installation_id: installation.installation_id,
+            provider_keys,
             card,
             agent,
             redactor: Redactor::new(&token),
@@ -1378,14 +1395,31 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         context: &ExecutionContext,
         source: &ExecutionAgentSource,
         fallback: &ExecutorModel,
-    ) -> Result<ExecutorModel, CoreError> {
-        if let Some(frozen) = &source.task.model
-            && let Ok(model) = ExecutorModel::try_from(frozen.model.clone())
+    ) -> Result<(ExecutorModel, Vec<ProviderKeyId>), CoreError> {
+        let run = &context.run;
+        let requested = source.task.model.as_ref().map(|model| model.model.as_str());
+        let declared = source.agent.model_choices();
+        if !declared.is_empty() {
+            let served = self
+                .usecase
+                .served_choices(run.organization_id, &run.initiated_by, &source.agent)
+                .await?;
+            let choices = for_run(&declared, served, requested)
+                .map_err(|refusal| CoreError::Invalid(refusal.to_string()))?;
+            if let Some(first) = choices.first() {
+                let model = ExecutorModel::try_from(first.model.clone())?;
+                self.usecase
+                    .freeze_agent_task_model(run.organization_id, run.id, &first.model_ref())
+                    .await?;
+                return Ok((model, keys_of(&choices)));
+            }
+        }
+        if let Some(frozen) = requested
+            && let Ok(model) = ExecutorModel::try_from(frozen.to_owned())
         {
-            return Ok(model);
+            return Ok((model, Vec::new()));
         }
         let harness = agent_harness(&source.agent.model, fallback);
-        let run = &context.run;
         let user_default = match self
             .usecase
             .user_preferences_of(run.organization_id, &run.initiated_by)
@@ -1413,7 +1447,10 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 },
             )
             .await?;
-        Ok(ExecutorModel::try_from(frozen.model).unwrap_or(chosen))
+        Ok((
+            ExecutorModel::try_from(frozen.model).unwrap_or(chosen),
+            Vec::new(),
+        ))
     }
 
     async fn task_token(
@@ -1423,7 +1460,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         mode: ExecutionMode,
         branch: String,
         (companions, extras, attachments): (&[Companion], &[ExtraRepository], &[TaskAttachment]),
-        identity: GitIdentity,
+        (identity, provider_keys): (GitIdentity, Vec<ProviderKeyId>),
     ) -> Result<(String, String, GitIdentity), CoreError> {
         let run_id = context.run.id;
         if let Some(stored) = self.usecase.delegation_for(run_id, TASK_TOKEN_SLOT).await? {
@@ -1468,6 +1505,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                         .filter_map(|attachment| attachment.object_path().map(str::to_owned))
                         .collect(),
                     initiated_by: Some(context.run.initiated_by.clone()),
+                    provider_keys,
                     git_identity: identity,
                     expires_at,
                     revoked_at: None,

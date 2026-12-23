@@ -11,7 +11,8 @@ import { source } from '#/domain/sources/test-fixtures'
 import { card } from '#/domain/tasks/test-fixtures'
 import { clearAuth, setAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { HARNESS_LIST } from '#/test-utils/harnesses'
+import { chooseValue, listValues, textOf } from '#/test-utils/combobox'
+import { HARNESS_LIST, keyResponse } from '#/test-utils/harnesses'
 import { fieldValue, optionLabels, pickOption } from '#/test-utils/select'
 import {
 	DEV,
@@ -36,6 +37,24 @@ const EXTRA = [
 	'/providers',
 ]
 
+const MY_PROVIDERS: Schemas.UserProviderListResponse = {
+	providers: [
+		{
+			kind: 'anthropic',
+			strategy: 'priority',
+			default_model: null,
+			is_default: false,
+			keys: [
+				keyResponse('anthropic', {
+					id: 'claude-perso',
+					label: 'Perso',
+					auth: 'subscription',
+				}),
+			],
+		},
+	],
+}
+
 type Page = Parameters<typeof AgentDetailPage>[0]
 type Routes = Parameters<typeof mockApi>[0]
 
@@ -44,6 +63,8 @@ async function open(props: Page, extra: Routes = {}, agent = DEV) {
 		...teamRoutes(agent),
 		[`PATCH /api/v1/team/agents/${agent.id}`]: { ...agent, revision: 2 },
 		'GET /api/v1/harnesses': HARNESS_LIST,
+		'GET /api/v1/me/providers': MY_PROVIDERS,
+		'GET /api/v1/providers': { providers: [] },
 		'GET /api/v1/cards': { items: [] },
 		'GET /api/v1/runs/active': { items: [] },
 		...extra,
@@ -108,7 +129,7 @@ describe('agent detail page', () => {
 		).toBe('page')
 	})
 
-	it('invites to connect a provider when no key runs the model', async () => {
+	it('invites to add a provider when none is available', async () => {
 		await open(
 			{ agentId: 'a-dev', tab: 'runtime' },
 			{
@@ -124,9 +145,9 @@ describe('agent detail page', () => {
 		).toBe('/agents/a-dev/runtime')
 		expect(
 			screen
-				.getByRole('link', { name: 'Connecte un fournisseur' })
+				.getByRole('link', { name: 'Ajouter un fournisseur' })
 				.getAttribute('href'),
-		).toBe('/providers')
+		).toBe('/settings/providers')
 	})
 
 	it("shows the agent's FerrisKey client and its status", async () => {
@@ -478,21 +499,99 @@ describe('agent detail page', () => {
 			await user.clear(screen.getByLabelText('Description'))
 			await user.type(screen.getByLabelText('Description'), 'Nouvelle')
 			await pickOption(screen.getByLabelText('Rôle'), 'DevOps')
-			await pickOption(screen.getByLabelText('Modèle'), 'claude-haiku-5-5')
+			await chooseValue(
+				user,
+				screen.getByLabelText('Modèle'),
+				'claude-perso|claude-haiku-5-5',
+			)
 			await pickOption(screen.getByLabelText('Rapporte à'), 'a-legal')
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			expect(await screen.findByText(/Enregistré · révision 2/)).toBeTruthy()
-			expect(patches(fetchMock)[0]?.body).toEqual({
+			expect(patches(fetchMock)[0]?.body).toMatchObject({
 				name: 'Dev 2',
 				description: 'Nouvelle',
 				role: 'DevOps',
 				model: 'claude-haiku-5-5',
 				reports_to: 'a-legal',
-				change_summary: 'nom, description, rôle, hiérarchie, modèle',
+				change_summary:
+					'nom, description, rôle, hiérarchie, modèle, fournisseur',
 			})
 		})
 
-		it('derives the adapter from the model and lists only its models', async () => {
+		it('keeps the provider chosen with the model', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open({ agentId: 'a-dev', tab: 'runtime' })
+			const model = screen.getByLabelText('Modèle')
+			await waitFor(async () =>
+				expect(await listValues(user, model)).toContain(
+					'claude-perso|claude-haiku-5-5',
+				),
+			)
+			await chooseValue(user, model, 'claude-perso|claude-haiku-5-5')
+			expect(screen.getByText('Perso · Claude Code (personnel)')).toBeTruthy()
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body).toMatchObject({
+				model: 'claude-haiku-5-5',
+				config: { providerKey: 'claude-perso' },
+			})
+		})
+
+		it('keeps a fallback model from another provider', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'runtime' },
+				{
+					'GET /api/v1/providers': {
+						providers: [
+							{
+								kind: 'openai',
+								strategy: 'priority',
+								keys: [keyResponse('openai', { id: 'gpt', label: 'Équipe' })],
+							},
+						],
+					},
+				},
+				{
+					...DEV,
+					model: 'claude-haiku-5-5',
+					config: { providerKey: 'claude-perso' },
+				},
+			)
+			const fallback = screen.getByLabelText('Modèle de repli')
+			expect(screen.getByText(/Sans repli, la tâche échoue/)).toBeTruthy()
+			await waitFor(async () =>
+				expect(await listValues(user, fallback)).toEqual([
+					'gpt|gpt-6-sol',
+					'gpt|gpt-6-mini',
+				]),
+			)
+			await chooseValue(user, fallback, 'gpt|gpt-6-mini')
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body).toMatchObject({
+				config: {
+					providerKey: 'claude-perso',
+					fallbackProviderKey: 'gpt',
+					fallbackModel: 'gpt-6-mini',
+				},
+			})
+		})
+
+		it("says when the kept provider is someone else's", async () => {
+			await open(
+				{ agentId: 'a-dev', tab: 'runtime' },
+				{},
+				{ ...DEV, config: { providerKey: 'gone' } },
+			)
+			expect(
+				await screen.findByText(
+					"Fournisseur d'une autre personne, ou supprimé",
+				),
+			).toBeTruthy()
+		})
+
+		it('derives the adapter from the model', async () => {
 			const user = userEvent.setup()
 			const fetchMock = await open(
 				{ agentId: 'a-dev', tab: 'runtime' },
@@ -502,20 +601,13 @@ describe('agent detail page', () => {
 			await waitFor(() =>
 				expect(fieldValue(screen.getByLabelText('Adaptateur'))).toBe('Codex'),
 			)
-			expect(await optionLabels(screen.getByLabelText('Modèle'))).toEqual([
-				'gpt-6-sol',
-				'gpt-6-mini',
-			])
-			expect(
-				screen.getByText(/L'adaptateur est décidé par le modèle/),
-			).toBeTruthy()
 			expect(
 				screen
-					.getByRole('link', { name: 'Gérer mes fournisseurs' })
+					.getByRole('link', { name: 'Gérer les fournisseurs' })
 					.getAttribute('href'),
-			).toBe('/providers')
+			).toBe('/settings/providers')
 			await pickOption(screen.getByLabelText('Adaptateur'), 'Antigravity')
-			expect(fieldValue(screen.getByLabelText('Modèle'))).toBe('gemini-3-pro')
+			expect(textOf(screen.getByLabelText('Modèle'))).toBe('gemini-3-pro')
 			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
 			expect(patches(fetchMock)[0]?.body).toMatchObject({
@@ -525,10 +617,10 @@ describe('agent detail page', () => {
 		})
 
 		it('keeps an unknown current model as an extra first option', async () => {
+			const user = userEvent.setup()
 			await open({ agentId: 'a-dev', tab: 'runtime' })
-			const options = await optionLabels(screen.getByLabelText('Modèle'))
+			const options = await listValues(user, screen.getByLabelText('Modèle'))
 			expect(options[0]).toBe('Claude Sonnet 5.5')
-			expect(options).toHaveLength(4)
 			expect(fieldValue(screen.getByLabelText('Adaptateur'))).toBe(
 				'Claude Code',
 			)

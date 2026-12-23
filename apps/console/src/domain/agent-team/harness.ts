@@ -97,16 +97,3 @@ export function keySourceOf(
 export function hasUsableKey(source: KeySource): boolean {
 	return source.kind !== 'loading' && source.kind !== 'none'
 }
-
-export function missesProvider(
-	agent: { model: string; archived: boolean },
-	harnesses: ReadonlyArray<Harness>,
-	keySource: (kind: ProviderKind) => KeySource,
-): boolean {
-	if (agent.archived) return false
-	const without = (harness: Harness) =>
-		keySource(harness.provider).kind === 'none'
-	if (!agent.model) return harnesses.length > 0 && harnesses.every(without)
-	const harness = harnessOfModel(harnesses, agent.model)
-	return harness !== undefined && without(harness)
-}

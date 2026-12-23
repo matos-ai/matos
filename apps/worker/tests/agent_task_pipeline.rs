@@ -11,7 +11,9 @@ use matos_core::{
     AgentTaskConfig, AgentTaskPipeline, MatosUseCase,
     domain::{
         agent::{SecretToken, Usage},
-        agent_task::{AgentRunError, AgentRunRefusal, ports::TaskRuntime},
+        agent_task::{
+            AgentRunError, AgentRunRefusal, model_choice::ChoiceRefusal, ports::TaskRuntime,
+        },
         approval::{Approval, Verdict, envelope::ToolPattern, service::NewEnvelope},
         attachment::{MediaType, Upload},
         authorization::Subject,
@@ -1258,6 +1260,186 @@ async fn without_any_credential_the_run_is_refused_early_and_never_falls_back_to
         return;
     };
     assert_eq!(world.refusal, Some(AgentRunRefusal::NoProvider));
+}
+
+async fn add_org_provider(world: &World, kind: ProviderKind, secret: &str) -> Uuid {
+    world
+        .usecase
+        .add_provider_key(AddKey {
+            subject: decider(world.organization_id),
+            owner: KeyOwner::Organization,
+            kind,
+            label: secret.into(),
+            secret: SecretToken::new(secret),
+            base_url: None,
+            priority: KeyPriority::try_from(0).unwrap(),
+        })
+        .await
+        .unwrap()
+        .id
+        .0
+}
+
+async fn choose(world: &World, model: &str, config: Value) {
+    world
+        .usecase
+        .update_crew_agent(
+            decider(world.organization_id),
+            world.card.attributes.assignee_agent_id.unwrap(),
+            UpdateAgent {
+                model: Some(model.into()),
+                config: Some(config),
+                ..UpdateAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+}
+
+async fn run_refusing_first_key(
+    world: &World,
+    oauth: &OAuth,
+    refused: &'static str,
+) -> Vec<String> {
+    let runtime = RateLimitedFirstKey {
+        refused,
+        attempts: Arc::default(),
+    };
+    AgentTaskPipeline::new(
+        world.usecase.clone(),
+        runtime.clone(),
+        oauth.clone(),
+        Gateway::default(),
+        None::<GithubApps>,
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
+    )
+    .execute(world.run_id, None)
+    .await
+    .unwrap();
+    let attempts = runtime.attempts.lock().unwrap();
+    attempts.iter().map(ToString::to_string).collect()
+}
+
+#[tokio::test]
+async fn the_provider_chosen_for_the_agent_wins_over_the_initiators_default() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let google = add_org_provider(&world, ProviderKind::Google, "google-0000").await;
+    choose(&world, "gemini-3.1-pro", json!({ "providerKey": google })).await;
+    let script = script(vec![], "Fait.");
+
+    pipeline(&world, &script, &oauth, &Gateway::default())
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    assert_eq!(run_row(&world).await.0, "succeeded");
+    let access = script.seen.access.lock().unwrap().clone().unwrap();
+    assert_eq!(access.0, ProviderKind::Google);
+    assert_eq!(access.1, "google-0000");
+    assert_eq!(*script.seen.model.lock().unwrap(), "gemini-3.1-pro-preview");
+}
+
+#[tokio::test]
+async fn a_failing_provider_hands_over_to_the_agents_fallback_model() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let main = add_org_provider(&world, ProviderKind::Anthropic, "sk-ant-main").await;
+    add_org_provider(&world, ProviderKind::Anthropic, "sk-ant-other").await;
+    let google = add_org_provider(&world, ProviderKind::Google, "google-0000").await;
+    choose(
+        &world,
+        "claude-sonnet-5-5",
+        json!({
+            "providerKey": main,
+            "fallbackProviderKey": google,
+            "fallbackModel": "gemini-3.1-pro",
+        }),
+    )
+    .await;
+
+    let attempts = run_refusing_first_key(&world, &oauth, "sk-ant-main").await;
+
+    assert_eq!(attempts, ["sk-ant-main", "google-0000"]);
+    assert_eq!(run_row(&world).await.0, "succeeded");
+}
+
+#[tokio::test]
+async fn without_a_fallback_a_failing_provider_fails_the_run_and_no_other_key_is_tried() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let main = add_org_provider(&world, ProviderKind::Anthropic, "sk-ant-main").await;
+    add_org_provider(&world, ProviderKind::Anthropic, "sk-ant-other").await;
+    choose(&world, "claude-sonnet-5-5", json!({ "providerKey": main })).await;
+
+    let attempts = run_refusing_first_key(&world, &oauth, "sk-ant-main").await;
+
+    assert_eq!(attempts, ["sk-ant-main"]);
+    let (status, error) = run_row(&world).await;
+    assert_eq!(status, "failed");
+    let error = error.unwrap();
+    assert!(error.contains("« sk-ant-main »"), "{error}");
+    assert!(error.contains("quota atteint"), "{error}");
+    assert!(error.contains("pas de modèle de repli"), "{error}");
+}
+
+#[tokio::test]
+async fn an_agent_on_someone_elses_personal_provider_is_refused_at_launch() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let mut other = own_provider(world.organization_id);
+    other.subject.id = "user-2".into();
+    other.kind = ProviderKind::Anthropic;
+    other.base_url = None;
+    let personal = world.usecase.put_user_provider(other).await.unwrap().id;
+    choose(
+        &world,
+        "claude-sonnet-5-5",
+        json!({ "providerKey": personal }),
+    )
+    .await;
+    let version = world
+        .usecase
+        .card_for_index(world.organization_id, world.card.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .version;
+
+    let started = world
+        .usecase
+        .start_agent_run(
+            human(world.organization_id),
+            world.card.id,
+            matos_core::domain::agent_task::StartAgentRun {
+                expected_version: version,
+                allow_writes: false,
+                model: None,
+            },
+        )
+        .await;
+
+    assert!(
+        matches!(
+            started,
+            Err(AgentRunError::Refused(AgentRunRefusal::ProviderNotUsable(
+                ChoiceRefusal::Private
+            )))
+        ),
+        "{started:?}"
+    );
 }
 
 #[tokio::test]

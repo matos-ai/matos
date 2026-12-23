@@ -144,6 +144,12 @@ impl TryFrom<&str> for RoutingStrategy {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyAuth {
+    ApiKey,
+    Subscription,
+}
+
 /// One secret of a provider in one scope. The secret never leaves the
 /// backend: the API only ever shows `preview`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,6 +178,7 @@ pub struct KeySummary {
     pub organization_id: OrganizationId,
     pub scope: KeyScope,
     pub kind: ProviderKind,
+    pub auth: KeyAuth,
     pub label: String,
     pub base_url: Option<String>,
     pub preview: String,
@@ -210,6 +217,33 @@ pub struct SkippedKey {
     pub reason: UnavailableReason,
 }
 
+impl ProviderKey {
+    pub fn name(&self) -> String {
+        match self.label.trim() {
+            "" => format!("…{}", self.preview.trim_start_matches('…')),
+            label => label.to_owned(),
+        }
+    }
+
+    pub fn opens_for(&self, initiated_by: Option<&str>) -> bool {
+        match &self.scope {
+            KeyScope::Organization => true,
+            KeyScope::Member { subject } => Some(subject.as_str()) == initiated_by,
+        }
+    }
+
+    pub fn paused_at(&self, now: DateTime<Utc>) -> bool {
+        self.cooldown_until.is_some_and(|until| until > now)
+    }
+
+    pub fn auth(&self) -> KeyAuth {
+        match (self.kind, AnthropicAuth::of(self.secret.expose())) {
+            (ProviderKind::Anthropic, AnthropicAuth::OAuthToken) => KeyAuth::Subscription,
+            _ => KeyAuth::ApiKey,
+        }
+    }
+}
+
 impl From<&ProviderKey> for KeySummary {
     fn from(key: &ProviderKey) -> Self {
         Self {
@@ -217,6 +251,7 @@ impl From<&ProviderKey> for KeySummary {
             organization_id: key.organization_id,
             scope: key.scope.clone(),
             kind: key.kind,
+            auth: key.auth(),
             label: key.label.clone(),
             base_url: key.base_url.clone(),
             preview: key.preview.clone(),
@@ -628,6 +663,15 @@ mod tests {
         );
         assert_eq!(secrets(&list), ["m-1", "m-9", "o-0", "o-2", "o-elapsed"]);
         assert!(list.iter().all(|access| access.key.is_some()));
+    }
+
+    #[test]
+    fn a_setup_token_is_a_subscription_and_only_at_anthropic() {
+        let mut key = org_key("sk-ant-oat01-abc", 0);
+        assert_eq!(KeySummary::from(&key).auth, KeyAuth::Subscription);
+        key.kind = ProviderKind::Mistral;
+        assert_eq!(key.auth(), KeyAuth::ApiKey);
+        assert_eq!(org_key("sk-ant-api03-abc", 0).auth(), KeyAuth::ApiKey);
     }
 
     #[test]

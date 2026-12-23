@@ -30,13 +30,12 @@ pub trait Credentials: Send + Sync + 'static {
         token_sha256: [u8; 32],
     ) -> impl Future<Output = Result<Option<TaskGrant>, CredentialsError>> + Send;
 
-    /// The provider keys of the run in the order to try them: its initiator's
-    /// own ones first, then the organization's.
+    /// The provider keys of the run in the order to try them: those chosen for
+    /// its agent and no others, else its initiator's own, then the organization's.
     fn executor_keys(
         &self,
         provider: ProviderKind,
-        organization_id: OrganizationId,
-        initiated_by: Option<&str>,
+        grant: &TaskGrant,
     ) -> impl Future<Output = Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError>> + Send;
 
     /// Writes the pause of a key in the database, where every replica reads it.
@@ -114,12 +113,16 @@ impl Credentials for Live {
     async fn executor_keys(
         &self,
         provider: ProviderKind,
-        organization_id: OrganizationId,
-        initiated_by: Option<&str>,
+        grant: &TaskGrant,
     ) -> Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError> {
         Ok(self
             .usecase
-            .executor_keys(organization_id, initiated_by, provider)
+            .executor_keys(
+                grant.organization_id,
+                grant.initiated_by.as_deref(),
+                &grant.provider_keys,
+                provider,
+            )
             .await
             .map_err(CredentialsError::from_display)?
             .into_iter()

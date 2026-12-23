@@ -8,7 +8,8 @@ use matos_core::{
         agent::SecretToken,
         authorization::Subject,
         provider::{
-            KeyPriority, ModelAssignments, ModelRef, ProviderAccess, ProviderKind, RoutingStrategy,
+            KeyAuth, KeyPriority, ModelAssignments, ModelRef, ProviderAccess, ProviderKind,
+            RoutingStrategy,
             keys::{AddKey, ChangeKey, KeyOwner},
             ports::{CatalogModel, ModelCatalog},
             service::PutProvider,
@@ -701,15 +702,15 @@ async fn a_member_key_comes_before_the_organizations_and_nobody_else_sees_it() {
         .unwrap();
 
     let for_alice = usecase
-        .executor_keys(organization_id, Some("alice"), ProviderKind::Anthropic)
+        .executor_keys(organization_id, Some("alice"), &[], ProviderKind::Anthropic)
         .await
         .unwrap();
     let for_bob = usecase
-        .executor_keys(organization_id, Some("bob"), ProviderKind::Anthropic)
+        .executor_keys(organization_id, Some("bob"), &[], ProviderKind::Anthropic)
         .await
         .unwrap();
     let none = usecase
-        .executor_keys(organization_id, None, ProviderKind::Anthropic)
+        .executor_keys(organization_id, None, &[], ProviderKind::Anthropic)
         .await
         .unwrap();
 
@@ -736,6 +737,61 @@ async fn a_member_key_comes_before_the_organizations_and_nobody_else_sees_it() {
             .await
             .unwrap()
             .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn chosen_keys_are_the_only_ones_and_a_personal_one_stays_with_its_owner() {
+    let Some(pool) = pool().await else { return };
+    let organization_id = organization(&pool).await;
+    let usecase = usecase(&pool);
+    let admin = subject(organization_id, true);
+    let alice = Subject {
+        id: "alice".into(),
+        ..subject(organization_id, false)
+    };
+    let anthropic = ProviderKind::Anthropic;
+    usecase
+        .add_provider_key(add(&admin, anthropic, "main", 0, "sk-ant-main-0000"))
+        .await
+        .unwrap();
+    let spare = usecase
+        .add_provider_key(add(&admin, anthropic, "spare", 10, "sk-ant-spare-1111"))
+        .await
+        .unwrap();
+    let mine = usecase
+        .add_provider_key(AddKey {
+            owner: KeyOwner::Member,
+            ..add(&alice, anthropic, "mine", 0, "sk-ant-oat01-mine-2222")
+        })
+        .await
+        .unwrap();
+    let keys = async |initiator: &str, chosen: &[ProviderKeyId], kind: ProviderKind| {
+        usecase
+            .executor_keys(organization_id, Some(initiator), chosen, kind)
+            .await
+            .unwrap()
+            .into_iter()
+            .filter_map(|access| access.key)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(mine.auth, KeyAuth::Subscription);
+    assert_eq!(keys("alice", &[mine.id], anthropic).await, [mine.id]);
+    assert_eq!(
+        keys("alice", &[mine.id, spare.id], anthropic).await,
+        [mine.id, spare.id]
+    );
+    assert_eq!(keys("bob", &[mine.id], anthropic).await, []);
+    assert_eq!(keys("bob", &[spare.id], ProviderKind::Mistral).await, []);
+
+    usecase
+        .cool_down_key(organization_id, mine.id, Utc::now() + Duration::minutes(5))
+        .await
+        .unwrap();
+    assert_eq!(
+        keys("alice", &[mine.id, spare.id], anthropic).await,
+        [spare.id, mine.id]
     );
 }
 
@@ -780,7 +836,7 @@ async fn a_paused_or_disabled_key_is_skipped_unless_every_key_is_paused() {
         let usecase = usecase.clone();
         async move {
             usecase
-                .executor_keys(organization_id, None, ProviderKind::Anthropic)
+                .executor_keys(organization_id, None, &[], ProviderKind::Anthropic)
                 .await
                 .unwrap()
                 .into_iter()

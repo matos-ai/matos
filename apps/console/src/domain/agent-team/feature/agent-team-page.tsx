@@ -4,13 +4,12 @@ import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
 import type { AgentFilter } from '#/domain/agent-team/agent-filters'
 import { hasUsableAgent } from '#/domain/agent-team/agent-template'
-import { missesProvider } from '#/domain/agent-team/harness'
 import { useAgentActivity } from '#/domain/agent-team/hooks/use-agent-activity'
-import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
 	useAgentTemplates,
 	useTeamAgents,
 } from '#/domain/agent-team/hooks/use-team-agents'
+import { lacksProvider } from '#/domain/agent-team/model-choice'
 import type { TeamAgent } from '#/domain/agent-team/team-agent'
 import { AgentGrid } from '#/domain/agent-team/ui/agent-grid'
 import { AgentsEmpty } from '#/domain/agent-team/ui/agents-empty'
@@ -18,7 +17,7 @@ import { AgentsHeader } from '#/domain/agent-team/ui/agents-header'
 import { AgentsTabs } from '#/domain/agent-team/ui/agents-tabs'
 import { ListState } from '#/domain/agent-team/ui/list-state'
 import { TemplateCatalog } from '#/domain/agent-team/ui/template-catalog'
-import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
+import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 
 interface Props {
 	filter?: AgentFilter
@@ -35,8 +34,7 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 	const query = useTeamAgents(filter === 'archives')
 	const activity = useAgentActivity()
 	const list = visible(query.data?.items ?? [], filter)
-	const harnesses = useHarnesses().data?.harnesses ?? []
-	const keySource = useKeySources()
+	const { providers } = useProviderList()
 	const proposeCatalog =
 		filter === 'tous' && query.isSuccess && !hasUsableAgent(query.data.items)
 	const templates = useAgentTemplates(proposeCatalog)
@@ -75,7 +73,7 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 					<AgentGrid
 						agents={list}
 						activity={activity}
-						missing={(agent) => missesProvider(agent, harnesses, keySource)}
+						missing={(agent) => lacksProvider(agent, providers)}
 					/>
 				) : (
 					<AgentsEmpty filter={filter} />
