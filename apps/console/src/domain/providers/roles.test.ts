@@ -14,6 +14,7 @@ import {
 	isFallbackRole,
 	missingRoles,
 	prefillOf,
+	ROLE_GROUPS,
 	ROLE_SPECS,
 	type RoleSpec,
 	sameFallbacks,
@@ -55,6 +56,11 @@ const spec = (key: RoleSpec['key']) =>
 const name = (kind: string) => kind.toUpperCase()
 
 describe('model roles', () => {
+	it('places every step in exactly one group', () => {
+		const grouped = ROLE_GROUPS.flatMap((group) => group.roles)
+		expect([...grouped].sort()).toEqual(ROLE_SPECS.map((s) => s.key).sort())
+	})
+
 	it('round-trips a model reference, even with a slash or a colon in the id', () => {
 		const ref = {
 			provider: 'openai_compatible' as const,

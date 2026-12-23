@@ -1,28 +1,29 @@
-import { PixelCrab } from '#/components/brand/pixel-crab'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Notice } from '#/components/layout/notice'
 import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
-import { hueOf } from '#/domain/agent-team/agent-identity'
-import type {
-	FallbackRole,
-	ModelGroup,
-	RoleKey,
-	RoleSpec,
+import { SettingsGroup } from '#/domain/organization/ui/settings-group'
+import {
+	type FallbackRole,
+	type ModelGroup,
+	ROLE_GROUPS,
+	type RoleKey,
+	type RoleSpec,
 } from '#/domain/providers/roles'
+import { cn } from '#/lib/utils'
 
 export interface RoleRow {
 	spec: RoleSpec
 	value: string
-	/** Modèle effectivement servi, ou `null` quand le rôle reste sur son repli. */
+	/** Modèle effectivement servi, ou `null` quand l'étape reste sur son repli. */
 	model: string | null
 	provider: string | null
 	where: 'Local' | 'Cloud' | null
 	groups: ReadonlyArray<ModelGroup>
 	/** Prérempli d'après les prix du catalogue, pas encore enregistré. */
 	suggested?: boolean
-	/** Premier modèle de repli du rôle, absent pour un rôle sans repli possible. */
+	/** Premier modèle de repli de l'étape, absent pour une étape sans repli possible. */
 	fallback?: {
 		value: string
 		model: string | null
@@ -48,7 +49,7 @@ interface Props {
 }
 
 const CONTROL =
-	'h-9 w-full min-w-0 rounded-[10px] border bg-card px-3 font-mono text-[13px] text-foreground squircle sm:w-[240px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60'
+	'h-9 min-w-0 flex-1 rounded-[10px] border bg-card px-3 font-mono text-[13px] text-foreground squircle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60'
 
 export function ModelRoles({
 	rows,
@@ -67,16 +68,16 @@ export function ModelRoles({
 	onRetry,
 }: Props) {
 	return (
-		<section aria-labelledby="roles-title">
+		<section aria-labelledby="steps-title" className="max-w-[760px]">
 			<SectionTitle
-				id="roles-title"
-				title="Rôles"
-				description="Qui pense avec quoi."
+				id="steps-title"
+				title="Étapes"
+				description="Quel modèle fait quoi."
 			/>
 			{error ? (
 				<div role="alert">
 					<p className="m-0 mb-3 text-[13px] text-muted-foreground">
-						Impossible de charger les modèles des rôles.
+						Impossible de charger les modèles des étapes.
 					</p>
 					<Button variant="outline" onClick={onRetry}>
 						Réessayer
@@ -84,25 +85,36 @@ export function ModelRoles({
 				</div>
 			) : loading ? (
 				<output className="grid gap-2">
-					<span className="sr-only">Chargement des rôles…</span>
+					<span className="sr-only">Chargement des étapes…</span>
 					{['a', 'b', 'c'].map((key) => (
 						<Skeleton key={key} className="h-14" />
 					))}
 				</output>
 			) : (
 				<>
-					<ul className="m-0 list-none border-t p-0">
-						{rows.map((row) => (
-							<RoleItem
-								key={row.spec.key}
-								row={row}
-								canManage={canManage}
-								saving={saving}
-								onChange={onChange}
-								onFallback={onFallback}
-							/>
+					<div className="flex flex-col gap-9">
+						{ROLE_GROUPS.map((group) => (
+							<SettingsGroup key={group.id} id={group.id} title={group.title}>
+								<ul className="m-0 list-none divide-y divide-hairline p-0">
+									{group.roles.flatMap((key) => {
+										const row = rows.find((r) => r.spec.key === key)
+										return row
+											? [
+													<StepRow
+														key={key}
+														row={row}
+														canManage={canManage}
+														saving={saving}
+														onChange={onChange}
+														onFallback={onFallback}
+													/>,
+												]
+											: []
+									})}
+								</ul>
+							</SettingsGroup>
 						))}
-					</ul>
+					</div>
 					{canManage && dirty ? (
 						<div className="mt-4 flex flex-wrap items-center gap-2">
 							<Button
@@ -128,8 +140,9 @@ export function ModelRoles({
 						</InlineAlert>
 					) : null}
 					<Notice message={notice} className="mt-3" />
-					<p className="m-0 mt-3 text-[13px] text-muted-foreground">
-						Seuls les admins (rôle FerrisKey{' '}
+					<p className="m-0 mt-3 ml-1 text-[12.5px] text-muted-foreground">
+						Le repli sert quand toutes les clés du modèle échouent. Seuls les
+						admins (rôle FerrisKey{' '}
 						<span className="font-mono text-xs">matos-admin</span>) changent ces
 						choix. Les membres les voient en lecture.
 					</p>
@@ -139,7 +152,50 @@ export function ModelRoles({
 	)
 }
 
-interface ItemProps {
+interface SelectProps {
+	label: string
+	value: string
+	groups: ReadonlyArray<ModelGroup>
+	disabled: boolean
+	empty: string
+	required?: boolean
+	onChange: (value: string) => void
+}
+
+function ModelSelect({
+	label,
+	value,
+	groups,
+	disabled,
+	empty,
+	required = false,
+	onChange,
+}: SelectProps) {
+	return (
+		<select
+			aria-label={label}
+			value={value}
+			disabled={disabled}
+			onChange={(event) => onChange(event.target.value)}
+			className={CONTROL}
+		>
+			<option value="" disabled={required}>
+				{empty}
+			</option>
+			{groups.map((group) => (
+				<optgroup key={group.label} label={group.label}>
+					{group.options.map((option) => (
+						<option key={option.value} value={option.value}>
+							{option.model}
+						</option>
+					))}
+				</optgroup>
+			))}
+		</select>
+	)
+}
+
+interface RowProps {
 	row: RoleRow
 	canManage: boolean
 	saving: boolean
@@ -147,98 +203,75 @@ interface ItemProps {
 	onFallback: (role: FallbackRole, value: string) => void
 }
 
-function RoleItem({ row, canManage, saving, onChange, onFallback }: ItemProps) {
-	const { spec } = row
+function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
+	const { spec, fallback } = row
 	return (
-		<li className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b py-3.5">
-			<span
-				aria-hidden="true"
-				className="flex size-10 shrink-0 items-center justify-center rounded-[10px] bg-tile"
-			>
-				<PixelCrab hue={hueOf(spec.label)} />
-			</span>
-			<span className="min-w-0 flex-[1_1_200px]">
-				<span className="block text-[15px] font-semibold">{spec.label}</span>
-				<span className="mt-0.5 block text-[13px] text-muted-foreground">
-					{spec.need}
+		<li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-[18px] py-3">
+			<span className="min-w-0 flex-[1_1_240px]">
+				<span className="flex items-center gap-2 text-[14.5px]">
+					{spec.label}
+					{row.suggested ? (
+						<span className="rounded-[6px] bg-tile px-1.5 py-px text-[11.5px] font-medium text-foreground/80">
+							Suggéré
+						</span>
+					) : null}
+				</span>
+				<span className="mt-0.5 block text-[12.5px] text-muted-foreground">
+					{spec.description}
 				</span>
 			</span>
-			{canManage ? (
-				<select
-					aria-label={`Changer le modèle du rôle ${spec.label}`}
-					value={row.value}
-					disabled={saving}
-					onChange={(event) => onChange(spec.key, event.target.value)}
-					className={CONTROL}
-				>
-					{spec.unset === undefined ? (
-						<option value="" disabled>
-							Choisir un modèle
-						</option>
-					) : (
-						<option value="">{spec.unset}</option>
-					)}
-					{row.groups.map((group) => (
-						<optgroup key={group.label} label={group.label}>
-							{group.options.map((option) => (
-								<option key={option.value} value={option.value}>
-									{option.model}
-								</option>
-							))}
-						</optgroup>
-					))}
-				</select>
-			) : (
-				<span className="w-full truncate font-mono text-[13px] sm:w-[240px]">
-					{row.model ?? spec.unset ?? 'Non choisi'}
-				</span>
-			)}
-			<span className="w-[120px] truncate text-[13px] text-foreground/80">
-				{row.provider ?? '—'}
-			</span>
-			<span className="w-16">
-				{row.where ? (
-					<span className="rounded-[6px] bg-tile px-2 py-0.5 text-[11.5px] font-semibold text-foreground/80">
-						{row.where}
+			<span className="grid min-w-0 flex-[0_1_400px] gap-1 max-sm:flex-[1_1_100%]">
+				{canManage ? (
+					<span className="flex min-w-0 flex-wrap gap-2 sm:flex-nowrap">
+						<ModelSelect
+							label={`Modèle : ${spec.label}`}
+							value={row.value}
+							groups={row.groups}
+							disabled={saving}
+							empty={spec.unset ?? 'Choisir un modèle'}
+							required={spec.unset === undefined}
+							onChange={(value) => onChange(spec.key, value)}
+						/>
+						{fallback ? (
+							<ModelSelect
+								label={`Modèle de repli : ${spec.label}`}
+								value={fallback.value}
+								groups={fallback.groups}
+								disabled={saving}
+								empty="Aucun repli"
+								onChange={(value) =>
+									onFallback(spec.key as FallbackRole, value)
+								}
+							/>
+						) : null}
+					</span>
+				) : (
+					<span className="truncate font-mono text-[13px] text-foreground/80 sm:text-right">
+						{row.model ?? spec.unset ?? 'Non choisi'}
+					</span>
+				)}
+				{row.provider || (!canManage && fallback?.model) ? (
+					<span
+						className={cn(
+							'flex flex-wrap gap-x-1.5 text-[12px] text-muted-foreground',
+							canManage ? 'px-1' : 'sm:justify-end',
+						)}
+					>
+						{row.provider ? <span>{row.provider}</span> : null}
+						{row.where ? (
+							<>
+								<span aria-hidden="true">·</span>
+								<span>{row.where}</span>
+							</>
+						) : null}
+						{!canManage && fallback?.model ? (
+							<span>
+								· Repli : <span className="font-mono">{fallback.model}</span>
+							</span>
+						) : null}
 					</span>
 				) : null}
 			</span>
-			{row.suggested ? (
-				<span className="rounded-[6px] border px-2 py-0.5 text-[11.5px] font-semibold text-muted-foreground">
-					Suggéré
-				</span>
-			) : null}
-			{row.fallback && canManage ? (
-				<label className="flex w-full flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-					<span className="w-full sm:w-auto">
-						Repli si toutes les clés échouent
-					</span>
-					<select
-						aria-label={`Modèle de repli du rôle ${spec.label}`}
-						value={row.fallback.value}
-						disabled={saving}
-						onChange={(event) =>
-							onFallback(spec.key as FallbackRole, event.target.value)
-						}
-						className={CONTROL}
-					>
-						<option value="">Aucun repli</option>
-						{row.fallback.groups.map((group) => (
-							<optgroup key={group.label} label={group.label}>
-								{group.options.map((option) => (
-									<option key={option.value} value={option.value}>
-										{option.model}
-									</option>
-								))}
-							</optgroup>
-						))}
-					</select>
-				</label>
-			) : row.fallback?.model ? (
-				<span className="w-full text-[13px] text-muted-foreground">
-					Repli : <span className="font-mono">{row.fallback.model}</span>
-				</span>
-			) : null}
 		</li>
 	)
 }

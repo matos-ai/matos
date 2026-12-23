@@ -8,7 +8,7 @@ type Capability = 'chat' | 'embeddings' | 'transcription' | 'ocr'
 export interface RoleSpec {
 	key: RoleKey
 	label: string
-	need: string
+	description: string
 	/** `harness` : l'Exécutant tourne dans un harnais de code, pas chez un fournisseur. */
 	capability: Capability | 'harness'
 	/** Sans choix, le rôle prend ce repli ; `null` : il reste sans modèle. Absent : choix obligatoire. */
@@ -19,68 +19,96 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 	{
 		key: 'captain',
 		label: 'Capitaine',
-		need: 'Chat avec outils',
+		description:
+			'Répond dans les conversations. Ex. : « Où en est ce projet ? »',
 		capability: 'chat',
 		unset: 'Comme le Rédacteur',
 	},
 	{
 		key: 'extractor',
 		label: 'Extracteur',
-		need: 'Lecture longue, citations',
+		description:
+			"Repère les actions d'un compte rendu. Ex. : « Paul envoie le devis ».",
 		capability: 'chat',
 	},
 	{
 		key: 'writer',
 		label: 'Rédacteur',
-		need: 'Écriture structurée',
+		description:
+			'Rédige les tâches proposées. Ex. : un titre et une description.',
 		capability: 'chat',
 	},
 	{
 		key: 'judge',
 		label: 'Juge',
-		need: 'Doublons et arbitrages',
+		description: 'Écarte les doublons. Ex. : une tâche déjà au tableau.',
 		capability: 'chat',
 	},
 	{
 		key: 'router',
 		label: 'Routeur',
-		need: "Choix de l'agent d'une tâche",
+		description:
+			'Choisit à qui confier une tâche. Ex. : une faille va à Sécurité.',
 		capability: 'chat',
 		unset: 'Aucun : le Généraliste reçoit les tâches',
 	},
 	{
 		key: 'integrator',
 		label: 'Intégrateur',
-		need: 'Actions dans les outils connectés',
+		description: 'Agit dans les outils connectés. Ex. : commenter un ticket.',
 		capability: 'chat',
 		unset: 'Comme le Rédacteur',
 	},
 	{
 		key: 'executor',
 		label: 'Exécutant',
-		need: 'Harnais de code',
+		description: "Modifie le code d'un dépôt. Ex. : ouvrir une pull request.",
 		capability: 'harness',
 		unset: 'Modèle par défaut du harnais',
 	},
 	{
 		key: 'reader',
 		label: 'Lecteur',
-		need: 'Lecture de documents, Mistral seulement',
+		description:
+			"Extrait le texte d'un PDF, avec Mistral seulement. Ex. : un devis.",
 		capability: 'ocr',
 		unset: 'Aucun',
 	},
 	{
 		key: 'transcriber',
 		label: 'Transcripteur',
-		need: 'Transcription audio',
+		description: 'Transforme un enregistrement en texte. Ex. : une réunion.',
 		capability: 'transcription',
 		unset: 'Aucun',
 	},
 	{
 		key: 'embeddings',
 		label: 'Recherche',
-		need: 'Embeddings pour retrouver le contexte',
+		description:
+			'Retrouve ce qui ressemble à une demande. Ex. : les tâches proches.',
 		capability: 'embeddings',
+	},
+]
+
+export const ROLE_GROUPS: ReadonlyArray<{
+	id: string
+	title: string
+	roles: ReadonlyArray<RoleKey>
+}> = [
+	{
+		id: 'steps-meeting',
+		title: 'De la réunion à la tâche',
+		roles: ['transcriber', 'reader', 'extractor', 'judge', 'writer'],
+	},
+	{
+		id: 'steps-run',
+		title: 'Exécution des tâches',
+		roles: ['router', 'integrator', 'executor'],
+	},
+	{
+		id: 'steps-chat',
+		title: 'Conversations et recherche',
+		roles: ['captain', 'embeddings'],
 	},
 ]
 
@@ -365,6 +393,6 @@ export function describeAssignmentsError(error: unknown): string {
 	const status = (error as { status?: number } | null)?.status
 	if (status === 403) return 'Seuls les admins changent ces choix.'
 	if (status === 422)
-		return "Choix refusé : un fournisseur n'annonce pas ce modèle, ou le modèle ne sait pas tenir ce rôle."
+		return "Choix refusé : un fournisseur n'annonce pas ce modèle, ou le modèle ne sait pas faire cette étape."
 	return "L'enregistrement a échoué. Réessaie."
 }

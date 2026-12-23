@@ -111,7 +111,7 @@ describe('suggested role models', () => {
 			'PUT /api/v1/model-assignments': { assignments: null },
 		})
 		const section = await screen.findByRole('region', {
-			name: 'Rôles',
+			name: 'Étapes',
 		})
 		const judge = (await within(section).findByText('Juge')).closest(
 			'li',
@@ -120,7 +120,7 @@ describe('suggested role models', () => {
 		expect(
 			(
 				within(judge).getByRole('combobox', {
-					name: 'Changer le modèle du rôle Juge',
+					name: 'Modèle : Juge',
 				}) as HTMLSelectElement
 			).value,
 		).toBe('anthropic|claude-haiku-5-5')
@@ -160,7 +160,7 @@ describe('suggested role models', () => {
 			},
 		})
 		const section = await screen.findByRole('region', {
-			name: 'Rôles',
+			name: 'Étapes',
 		})
 		const judge = (await within(section).findByText('Juge')).closest(
 			'li',

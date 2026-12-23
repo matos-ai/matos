@@ -184,7 +184,7 @@ describe('OrganizationProvidersPage', () => {
 			false,
 		)
 		expect(await screen.findByRole('heading', { name: 'Modèles' })).toBeTruthy()
-		const roles = screen.getByRole('region', { name: 'Rôles' })
+		const roles = screen.getByRole('region', { name: 'Étapes' })
 		expect(await within(roles).findAllByText('claude-sonnet-5-5')).toHaveLength(
 			2,
 		)
@@ -193,6 +193,33 @@ describe('OrganizationProvidersPage', () => {
 		expect(within(roles).getAllByText('Comme le Rédacteur')).toHaveLength(2)
 		expect(within(roles).queryByRole('combobox')).toBeNull()
 		expect(within(roles).getByText(/Seuls les admins/)).toBeTruthy()
+	})
+
+	it('presents the steps as settings, not as agents', async () => {
+		await open({
+			'GET /api/v1/providers': ORG,
+			'GET /api/v1/model-assignments': ASSIGNMENTS,
+			'GET /api/v1/models': CATALOG,
+		})
+		const steps = await screen.findByRole('region', { name: 'Étapes' })
+		const meeting = await within(steps).findByRole('region', {
+			name: 'De la réunion à la tâche',
+		})
+		expect(within(meeting).getAllByRole('listitem')).toHaveLength(5)
+		expect(within(meeting).getByText(/Extrait le texte d'un PDF/)).toBeTruthy()
+		const writer = within(meeting)
+			.getByText('Rédacteur')
+			.closest('li') as HTMLElement
+		expect(
+			within(writer).getByRole('combobox', { name: 'Modèle : Rédacteur' }),
+		).toBeTruthy()
+		expect(
+			within(writer).getByRole('combobox', {
+				name: 'Modèle de repli : Rédacteur',
+			}),
+		).toBeTruthy()
+		expect(steps.querySelector('svg')).toBeNull()
+		expect(steps.textContent).not.toMatch(/agent/i)
 	})
 
 	it('lets an admin change the model of a role and saves every role', async () => {
@@ -204,14 +231,12 @@ describe('OrganizationProvidersPage', () => {
 			'PUT /api/v1/model-assignments': ASSIGNMENTS,
 		})
 		const writer = await screen.findByRole('combobox', {
-			name: 'Changer le modèle du rôle Rédacteur',
+			name: 'Modèle : Rédacteur',
 		})
 		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
 		await user.selectOptions(writer, 'anthropic|claude-opus-5-5')
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
-		expect(
-			await screen.findByText('Modèles des rôles enregistrés'),
-		).toBeTruthy()
+		expect(await screen.findByText('Modèles enregistrés')).toBeTruthy()
 		expect(calls(fetchMock, 'PUT')).toEqual([
 			{
 				path: '/api/v1/model-assignments',
@@ -259,19 +284,17 @@ describe('OrganizationProvidersPage', () => {
 			'PUT /api/v1/model-assignments': ASSIGNMENTS,
 		})
 		const fallback = await screen.findByRole('combobox', {
-			name: 'Modèle de repli du rôle Rédacteur',
+			name: 'Modèle de repli : Rédacteur',
 		})
 		await within(fallback).findByRole('option', { name: 'claude-opus-5-5' })
 		expect(
 			screen.queryByRole('combobox', {
-				name: 'Modèle de repli du rôle Recherche',
+				name: 'Modèle de repli : Recherche',
 			}),
 		).toBeNull()
 		await user.selectOptions(fallback, 'anthropic|claude-opus-5-5')
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
-		expect(
-			await screen.findByText('Modèles des rôles enregistrés'),
-		).toBeTruthy()
+		expect(await screen.findByText('Modèles enregistrés')).toBeTruthy()
 		expect(calls(fetchMock, 'PUT')[0]?.body.fallbacks).toEqual({
 			writer: [{ provider: 'anthropic', model: 'claude-opus-5-5' }],
 		})
@@ -289,7 +312,7 @@ describe('OrganizationProvidersPage', () => {
 			},
 		})
 		const writer = (await screen.findByRole('combobox', {
-			name: 'Changer le modèle du rôle Rédacteur',
+			name: 'Modèle : Rédacteur',
 		})) as HTMLSelectElement
 		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
 		await user.selectOptions(writer, 'anthropic|claude-opus-5-5')
@@ -309,7 +332,7 @@ describe('OrganizationProvidersPage', () => {
 			},
 		})
 		expect(
-			await screen.findByText('Impossible de charger les modèles des rôles.'),
+			await screen.findByText('Impossible de charger les modèles des étapes.'),
 		).toBeTruthy()
 	})
 
