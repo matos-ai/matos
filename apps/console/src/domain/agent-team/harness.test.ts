@@ -4,8 +4,8 @@ import {
 	type Harness,
 	harnessOfModel,
 	hasUsableKey,
-	keySourceLabel,
 	keySourceOf,
+	missesProvider,
 } from '#/domain/agent-team/harness'
 import { personalKey } from '#/test-utils/harnesses'
 
@@ -66,8 +66,25 @@ describe('harness', () => {
 		expect(keySourceOf('anthropic', mine, []).kind).toBe('none')
 		expect(keySourceOf('anthropic', undefined, []).kind).toBe('loading')
 		expect(hasUsableKey({ kind: 'none' })).toBe(false)
-		expect(keySourceLabel({ kind: 'organization' }, false)).toBe(
-			"Clé de l'organisation",
-		)
+	})
+
+	it('spots the agents no key can run', () => {
+		const only =
+			(...kinds: string[]) =>
+			(kind: string) =>
+				kinds.includes(kind)
+					? ({ kind: 'organization' } as const)
+					: ({ kind: 'none' } as const)
+		const agent = (model: string, archived = false) => ({ model, archived })
+		const claude = agent('claude-sonnet-5-5')
+		expect(missesProvider(claude, HARNESSES, only('openai'))).toBe(true)
+		expect(missesProvider(claude, HARNESSES, only('anthropic'))).toBe(false)
+		expect(missesProvider(agent(''), HARNESSES, only('openai'))).toBe(false)
+		expect(missesProvider(agent(''), HARNESSES, only())).toBe(true)
+		expect(missesProvider(agent('llama-9'), HARNESSES, only())).toBe(false)
+		expect(missesProvider(agent('', true), HARNESSES, only())).toBe(false)
+		for (const kind of ['loading', 'organization-unknown'] as const)
+			expect(missesProvider(claude, HARNESSES, () => ({ kind }))).toBe(false)
+		expect(missesProvider(agent(''), [], only())).toBe(false)
 	})
 })

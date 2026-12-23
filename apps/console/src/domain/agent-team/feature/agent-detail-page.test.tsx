@@ -33,6 +33,7 @@ const EXTRA = [
 	'/tasks/$taskId',
 	'/tasks/nouvelle',
 	'/skills',
+	'/providers',
 ]
 
 type Page = Parameters<typeof AgentDetailPage>[0]
@@ -105,6 +106,27 @@ describe('agent detail page', () => {
 				.getByRole('link', { name: "Vue d'ensemble" })
 				.getAttribute('aria-current'),
 		).toBe('page')
+	})
+
+	it('invites to connect a provider when no key runs the model', async () => {
+		await open(
+			{ agentId: 'a-dev', tab: 'runtime' },
+			{
+				'GET /api/v1/me/providers': { providers: [] },
+				'GET /api/v1/providers': { providers: [] },
+			},
+			{ ...DEV, model: 'claude-sonnet-5-5' },
+		)
+		expect(
+			(
+				await screen.findByRole('link', { name: 'Fournisseur LLM manquant' })
+			).getAttribute('href'),
+		).toBe('/agents/a-dev/runtime')
+		expect(
+			screen
+				.getByRole('link', { name: 'Connecte un fournisseur' })
+				.getAttribute('href'),
+		).toBe('/providers')
 	})
 
 	it("shows the agent's FerrisKey client and its status", async () => {

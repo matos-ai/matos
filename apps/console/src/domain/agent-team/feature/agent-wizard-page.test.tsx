@@ -7,29 +7,29 @@ import { skill } from '#/domain/skills/test-fixtures'
 import { clearAuth } from '#/store/auth.store'
 import { TEMPLATES } from '#/test-utils/agent-templates'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import {
-	HARNESS_ROUTES,
-	keyResponse,
-	personalKey,
-} from '#/test-utils/harnesses'
-import { optionLabels, pickOption } from '#/test-utils/select'
+import { chooseValue, listValues, textOf } from '#/test-utils/combobox'
+import { HARNESS_ROUTES } from '#/test-utils/harnesses'
+import { pickOption } from '#/test-utils/select'
 import { TEAM, teamAgent } from '#/test-utils/team-agents'
 
 const EXTRA = ['/agents', '/agents/nouveau', '/agents/$agentId/{-$tab}']
 
-const next = () => screen.getByRole('button', { name: /→$/ })
-
-async function toLastStep(
+const click = async (
 	user: ReturnType<typeof userEvent.setup>,
-	name: string,
-) {
+	name: string | RegExp,
+) => user.click(await screen.findByRole('button', { name }))
+
+async function nameIt(user: ReturnType<typeof userEvent.setup>, name: string) {
 	await user.type(await screen.findByLabelText("Nom de l'agent"), name)
-	await user.click(next())
-	await user.click(await screen.findByRole('button', { name: 'Codex' }))
-	await user.click(next())
-	await user.click(next())
-	await user.click(next())
+	await click(user, 'Continuer →')
 }
+
+const mount = (props: Parameters<typeof AgentWizardPage>[0] = {}) =>
+	renderAtPath(
+		withQueryClient(<AgentWizardPage {...props} />),
+		'/agents/nouveau',
+		EXTRA,
+	)
 
 const CONNECTORS = {
 	...HARNESS_ROUTES,
@@ -68,80 +68,37 @@ function calls(fetchMock: ReturnType<typeof mockApi>, method: string) {
 const agentPosts = (fetchMock: ReturnType<typeof mockApi>) =>
 	calls(fetchMock, 'POST').filter((c) => c.path === '/api/v1/team/agents')
 
-const posts = (fetchMock: ReturnType<typeof mockApi>) =>
-	calls(fetchMock, 'POST')
-
 describe('agent wizard', () => {
 	afterEach(() => {
 		vi.unstubAllGlobals()
 		clearAuth()
 	})
 
-	it('gates steps, offers the four harnesses and creates the agent through the API', async () => {
+	it('creates a fully configured agent from scratch', async () => {
 		const user = userEvent.setup()
-		const created = teamAgent('a-darnold', 'Darnold', {
-			slug: 'darnold',
-			connector_grants: ['chatwoot'],
-		})
+		const created = teamAgent('a-darnold', 'Darnold', { slug: 'darnold' })
 		const fetchMock = mockApi({
 			...CONNECTORS,
 			'GET /api/v1/team/agents': { items: TEAM },
 			'POST /api/v1/team/agents': { status: 201, body: created },
 			'PATCH /api/v1/team/agents/a-darnold': { ...created, revision: 2 },
 		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		expect(screen.queryByText(/Données de démonstration/)).toBeNull()
+		const { router } = await mount()
+		await nameIt(user, 'Darnold')
+		await click(user, 'From scratch')
 
-		expect((next() as HTMLButtonElement).disabled).toBe(true)
-		await user.type(await screen.findByLabelText("Nom de l'agent"), 'Darnold')
-		await user.click(next())
-
-		expect((next() as HTMLButtonElement).disabled).toBe(true)
-		await screen.findByRole('button', { name: 'Codex' })
-		expect(screen.getAllByRole('button', { pressed: false }).length).toBe(4)
-		expect(screen.getByText('Mistral')).toBeTruthy()
-		await user.click(screen.getByRole('button', { name: 'Codex' }))
-		await user.click(next())
-
-		expect(await screen.findByText('Clé OpenAI')).toBeTruthy()
-		expect(screen.getByText(/Ta clé personnelle \(sk-…abcd\)/)).toBeTruthy()
-		expect(screen.queryByText(/Claude/)).toBeNull()
-		expect(screen.queryByLabelText('Clé API OpenAI')).toBeNull()
-		await user.click(next())
-
-		const models = await optionLabels(screen.getByLabelText('Modèle'))
-		expect(models).toEqual(['gpt-6-sol', 'gpt-6-mini'])
-		await pickOption(screen.getByLabelText('Modèle'), 'gpt-6-mini')
-
-		expect(
-			(
-				(await screen.findByRole('checkbox', {
-					name: 'Chatwoot',
-				})) as HTMLInputElement
-			).checked,
-		).toBe(false)
-		expect(screen.queryByText(/Sources à écouter/)).toBeNull()
+		const model = await screen.findByRole('combobox', { name: 'Modèle' })
+		await waitFor(() => expect(textOf(model)).toBe('gpt-6-sol'))
+		expect(await listValues(user, model)).toEqual(['gpt-6-sol', 'gpt-6-mini'])
+		await chooseValue(user, model, 'gpt-6-mini')
 		await user.type(screen.getByLabelText('Titre'), 'Relais')
-		await pickOption(await screen.findByLabelText('Rapporte à'), 'a-chief')
-		await user.click(screen.getByRole('checkbox', { name: 'Chatwoot' }))
-		await user.click(screen.getByRole('checkbox', { name: 'humanizer' }))
-		await user.click(next())
+		await pickOption(screen.getByLabelText('Rapporte à'), 'a-chief')
+		await user.click(await screen.findByRole('checkbox', { name: 'Chatwoot' }))
+		await chooseValue(user, screen.getByLabelText('Compétences'), 'humanizer')
+		await click(user, "Créer l'agent")
 
-		expect(screen.getAllByText('Darnold')).toHaveLength(2)
-		expect(screen.getByText('gpt-6-mini · effort auto')).toBeTruthy()
-		expect(screen.getByText(/Ta clé personnelle/)).toBeTruthy()
-		expect(screen.getByText('Chief of Staff')).toBeTruthy()
-		expect(screen.getByText('Chatwoot')).toBeTruthy()
-		expect(screen.queryByRole('button', { name: "Tester l'agent" })).toBeNull()
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
-
-		await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
-		const [post] = posts(fetchMock)
-		expect(post?.path).toBe('/api/v1/team/agents')
+		await waitFor(() => expect(calls(fetchMock, 'PATCH')).toHaveLength(1))
+		const [post] = agentPosts(fetchMock)
 		expect(post?.body).toMatchObject({
 			slug: 'darnold',
 			name: 'Darnold',
@@ -150,8 +107,6 @@ describe('agent wizard', () => {
 			connector_grants: ['chatwoot'],
 			model: 'gpt-6-mini',
 		})
-		expect(calls(fetchMock, 'PUT')).toEqual([])
-		await waitFor(() => expect(calls(fetchMock, 'PATCH')).toHaveLength(1))
 		const [configured] = calls(fetchMock, 'PATCH')
 		expect(configured?.path).toBe('/api/v1/team/agents/a-darnold')
 		expect(configured?.body.config).toMatchObject({
@@ -160,158 +115,40 @@ describe('agent wizard', () => {
 		})
 		expect(configured?.body.skills).toEqual(['humanizer'])
 		expect(configured?.body.change_summary).toBe('configuration initiale')
-	}, 40000)
-
-	it('asks for the key when none exists and saves it as a personal key', async () => {
-		const user = userEvent.setup()
-		const created = teamAgent('a-zoe', 'Zoé', { slug: 'zoe' })
-		const fetchMock = mockApi({
-			...CONNECTORS,
-			'GET /api/v1/me/providers': { providers: [] },
-			'GET /api/v1/team/agents': { items: [] },
-			'POST /api/v1/me/providers/openai/keys': {
-				status: 201,
-				body: personalKey('openai').keys[0],
-			},
-			'PUT /api/v1/me/providers/openai/preferences': {
-				default_model: 'gpt-6-sol',
-				is_default: false,
-				kind: 'openai',
-			},
-			'POST /api/v1/team/agents': { status: 201, body: created },
-			'PATCH /api/v1/team/agents/a-zoe': created,
-		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await user.type(await screen.findByLabelText("Nom de l'agent"), 'Zoé')
-		await user.click(next())
-		await user.click(await screen.findByRole('button', { name: 'Codex' }))
-		await user.click(next())
-		expect(await screen.findByText('Clé OpenAI')).toBeTruthy()
-		expect(screen.queryByText(/Claude/)).toBeNull()
-		expect(screen.queryByText(/Abonnement/)).toBeNull()
 		await waitFor(() =>
-			expect(screen.getByLabelText('Clé API OpenAI')).toBeTruthy(),
+			expect(router.state.location.pathname).toBe('/agents/a-darnold'),
 		)
-		expect((next() as HTMLButtonElement).disabled).toBe(true)
-		await user.type(screen.getByLabelText('Clé API OpenAI'), 'sk-test')
-		await user.click(next())
-		await user.click(next())
-		expect(screen.getByText('Ta nouvelle clé personnelle')).toBeTruthy()
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
-		await waitFor(() => expect(agentPosts(fetchMock)).toHaveLength(1))
-		expect(
-			[...calls(fetchMock, 'POST'), ...calls(fetchMock, 'PUT')].filter((c) =>
-				c.path.startsWith('/api/v1/me/providers'),
-			),
-		).toEqual([
-			{
-				path: '/api/v1/me/providers/openai/keys',
-				body: { api_key: 'sk-test' },
-			},
-			{
-				path: '/api/v1/me/providers/openai/preferences',
-				body: { default_model: 'gpt-6-sol', is_default: false },
-			},
-		])
 	}, 40000)
 
-	it('does not create the agent when saving the key fails', async () => {
+	it('creates the agent even when no provider is connected', async () => {
 		const user = userEvent.setup()
 		const fetchMock = mockApi({
 			...CONNECTORS,
 			'GET /api/v1/me/providers': { providers: [] },
-			'GET /api/v1/providers': {
-				status: 403,
-				body: { code: 'forbidden', message: 'no', status: 403 },
-			},
 			'GET /api/v1/team/agents': { items: [] },
-			'POST /api/v1/me/providers/openai/keys': {
-				status: 422,
-				body: { code: 'invalid', message: 'bad', status: 422 },
+			'POST /api/v1/team/agents': {
+				status: 201,
+				body: teamAgent('a-zoe', 'Zoé'),
 			},
 		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await user.type(await screen.findByLabelText("Nom de l'agent"), 'Zoé')
-		await user.click(next())
-		await user.click(await screen.findByRole('button', { name: 'Codex' }))
-		await user.click(next())
-		expect(await screen.findByText(/sera utilisée si elle existe/)).toBeTruthy()
-		await user.type(screen.getByLabelText('Clé API OpenAI'), 'sk-bad')
-		await user.click(next())
-		await user.click(next())
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
-		expect(
-			await screen.findByText(/Impossible d'enregistrer ta clé/),
-		).toBeTruthy()
-		expect(agentPosts(fetchMock)).toEqual([])
-	}, 40000)
-
-	it('uses the organization key without asking for one', async () => {
-		const user = userEvent.setup()
-		mockApi({
-			...CONNECTORS,
-			'GET /api/v1/me/providers': { providers: [] },
-			'GET /api/v1/providers': {
-				providers: [
-					{
-						kind: 'anthropic',
-						strategy: 'priority',
-						keys: [keyResponse('anthropic', { preview: 'sk-ant…' })],
-					},
-				],
-			},
-			'GET /api/v1/team/agents': { items: [] },
+		await mount()
+		await nameIt(user, 'Zoé')
+		await click(user, 'From scratch')
+		expect(await screen.findByText(/Aucun fournisseur connecté/)).toBeTruthy()
+		await click(user, "Créer l'agent")
+		await waitFor(() => expect(agentPosts(fetchMock)).toHaveLength(1))
+		expect(agentPosts(fetchMock)[0]?.body).toMatchObject({
+			slug: 'zoe',
+			model: '',
+			connector_grants: [],
+			reports_to: null,
 		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await user.type(await screen.findByLabelText("Nom de l'agent"), 'Zoé')
-		await user.click(next())
-		await user.click(await screen.findByRole('button', { name: 'Claude Code' }))
-		await user.click(next())
-		expect(await screen.findByText('Clé Anthropic')).toBeTruthy()
-		expect(
-			await screen.findByText(/clé de l'organisation sera utilisée/),
-		).toBeTruthy()
-		expect(screen.queryByLabelText('Clé API Anthropic')).toBeNull()
-		expect((next() as HTMLButtonElement).disabled).toBe(false)
-	})
-
-	it('shows an error when harnesses cannot be loaded', async () => {
-		const user = userEvent.setup()
-		mockApi({
-			'GET /api/v1/harnesses': {
-				status: 500,
-				body: { code: 'x', message: 'x', status: 500 },
-			},
-			'GET /api/v1/team/agents': { items: [] },
-		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await user.type(await screen.findByLabelText("Nom de l'agent"), 'Zoé')
-		await user.click(next())
-		expect(
-			await screen.findByText('Impossible de charger les adaptateurs.'),
-		).toBeTruthy()
 	})
 
 	it('derives a free slug from the name', async () => {
 		const user = userEvent.setup()
 		const fetchMock = mockApi({
-			...HARNESS_ROUTES,
+			...CONNECTORS,
 			'GET /api/v1/team/agents': {
 				items: [teamAgent('a-dev', 'Dev', { slug: 'dev' })],
 			},
@@ -320,148 +157,76 @@ describe('agent wizard', () => {
 				body: teamAgent('a-dev-2', 'Dev'),
 			},
 		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await screen.findByLabelText("Nom de l'agent")
-		await waitFor(() =>
-			expect(
-				fetchMock.mock.calls.some(([url]) =>
-					String(url).endsWith('/api/v1/team/agents?archived=false'),
-				),
-			).toBe(true),
-		)
-		await toLastStep(user, 'Dev')
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
-		await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
-		expect(posts(fetchMock)[0]?.body.slug).toBe('dev-2')
+		await mount()
+		await nameIt(user, 'Dev')
+		await click(user, 'From scratch')
+		await user.click(screen.getByLabelText('Rapporte à'))
+		await screen.findByRole('option', { name: 'Dev' })
+		await user.keyboard('{Escape}')
+		await click(user, "Créer l'agent")
+		await waitFor(() => expect(agentPosts(fetchMock)).toHaveLength(1))
+		expect(agentPosts(fetchMock)[0]?.body.slug).toBe('dev-2')
 	})
 
 	it('explains a duplicate name and stays on the wizard', async () => {
 		const user = userEvent.setup()
 		mockApi({
-			...HARNESS_ROUTES,
+			...CONNECTORS,
 			'GET /api/v1/team/agents': { items: [] },
 			'POST /api/v1/team/agents': {
 				status: 409,
 				body: { code: 'conflict', message: 'dup', status: 409 },
 			},
 		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await toLastStep(user, 'Dev')
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
+		await mount()
+		await nameIt(user, 'Dev')
+		await click(user, 'From scratch')
+		await click(user, "Créer l'agent")
 		expect(await screen.findByText('Un agent porte déjà ce nom.')).toBeTruthy()
 		expect(screen.getByRole('button', { name: "Créer l'agent" })).toBeTruthy()
 	})
 
 	it('goes back and keeps the answers', async () => {
 		const user = userEvent.setup()
-		mockApi({ 'GET /api/v1/team/agents': { items: [] } })
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await user.type(await screen.findByLabelText("Nom de l'agent"), 'Zoé')
-		await user.click(next())
-		await user.click(screen.getByRole('button', { name: '← Retour' }))
+		mockApi({ ...CONNECTORS, 'GET /api/v1/team/agents': { items: [] } })
+		await mount()
+		await nameIt(user, 'Zoé')
+		await click(user, 'From scratch')
+		await user.type(screen.getByLabelText('Titre'), 'Relais')
+		await click(user, '← Retour')
+		await click(user, '← Retour')
 		expect(
 			(screen.getByLabelText("Nom de l'agent") as HTMLInputElement).value,
 		).toBe('Zoé')
-	})
-
-	it('creates with no connector and no parent by default', async () => {
-		const user = userEvent.setup()
-		const fetchMock = mockApi({
-			...HARNESS_ROUTES,
-			'GET /api/v1/team/agents': { items: [] },
-			'POST /api/v1/team/agents': {
-				status: 201,
-				body: teamAgent('a-nu', 'Nu'),
-			},
-		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage />),
-			'/agents/nouveau',
-			EXTRA,
-		)
-		await toLastStep(user, 'Nu')
-		expect(screen.getByText('Aucun (accès refusé)')).toBeTruthy()
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
-		await waitFor(() => expect(posts(fetchMock)).toHaveLength(1))
-		expect(posts(fetchMock)[0]?.body).toMatchObject({
-			slug: 'nu',
-			connector_grants: [],
-			reports_to: null,
-		})
-	})
-
-	it('prefills the wizard from a template and creates the agent without any grant', async () => {
-		const user = userEvent.setup()
-		const created = teamAgent('a-audit', 'Audit des tests', {
-			slug: 'audit-des-tests',
-		})
-		const fetchMock = mockApi({
-			...CONNECTORS,
-			'GET /api/v1/skills': {
-				items: [skill('gherkin'), skill('humanizer')],
-			},
-			'GET /api/v1/me/providers': { providers: [personalKey('anthropic')] },
-			'GET /api/v1/team/agent-templates': TEMPLATES,
-			'GET /api/v1/team/agents': { items: TEAM },
-			'POST /api/v1/team/agents': { status: 201, body: created },
-			'PATCH /api/v1/team/agents/a-audit': created,
-		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage templateSlug="audit-tests" />),
-			'/agents/nouveau?gabarit=audit-tests',
-			EXTRA,
-		)
-		expect(
-			await screen.findByText(
-				/Prérempli depuis le gabarit « Audit des tests »/,
-			),
-		).toBeTruthy()
-		const name = screen.getByLabelText("Nom de l'agent") as HTMLInputElement
-		expect(name.value).toBe('Audit des tests')
-		await user.clear(name)
-		await user.type(name, 'Vérif')
-		await user.click(next())
-		expect(
-			(await screen.findByRole('button', { name: 'Claude Code' })).getAttribute(
-				'aria-pressed',
-			),
-		).toBe('true')
-		await user.click(next())
-		await user.click(next())
-
-		expect(
-			(screen.getByLabelText(/Instructions de départ/) as HTMLTextAreaElement)
-				.value,
-		).toBe("Tu es l'agent d'audit des tests de l'équipe.")
+		await click(user, 'Continuer →')
+		await click(user, 'From scratch')
 		expect((screen.getByLabelText('Titre') as HTMLInputElement).value).toBe(
-			'Repère les tests manquants.',
+			'Relais',
 		)
-		expect(
-			(screen.getByRole('checkbox', { name: 'gherkin' }) as HTMLInputElement)
-				.checked,
-		).toBe(true)
-		expect(screen.queryByRole('checkbox', { name: 'tests-rust' })).toBeNull()
-		expect(
-			(screen.getByRole('checkbox', { name: 'Chatwoot' }) as HTMLInputElement)
-				.checked,
-		).toBe(false)
-		await user.click(next())
-		expect(screen.getByText('Aucun (accès refusé)')).toBeTruthy()
-		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
+	})
 
-		await waitFor(() => expect(agentPosts(fetchMock)).toHaveLength(1))
+	const TEMPLATE_ROUTES = {
+		...CONNECTORS,
+		'GET /api/v1/skills': { items: [skill('gherkin'), skill('humanizer')] },
+		'GET /api/v1/team/agent-templates': TEMPLATES,
+		'GET /api/v1/team/agents': { items: TEAM },
+		'POST /api/v1/team/agents': {
+			status: 201,
+			body: teamAgent('a-verif', 'Vérif'),
+		},
+		'PATCH /api/v1/team/agents/a-verif': teamAgent('a-verif', 'Vérif'),
+	}
+
+	it('creates the agent from a template under the chosen name, without any grant', async () => {
+		const user = userEvent.setup()
+		const fetchMock = mockApi(TEMPLATE_ROUTES)
+		await mount()
+		await nameIt(user, 'Vérif')
+		await click(user, 'Utiliser un template')
+		await click(user, 'Audit des tests')
+		await click(user, "Créer l'agent")
+
+		await waitFor(() => expect(calls(fetchMock, 'PATCH')).toHaveLength(1))
 		const [post] = agentPosts(fetchMock)
 		expect(post?.body).toMatchObject({
 			slug: 'verif',
@@ -474,24 +239,29 @@ describe('agent wizard', () => {
 			connector_grants: [],
 		})
 		expect(post?.body).not.toHaveProperty('repository_grants')
-		await waitFor(() => expect(calls(fetchMock, 'PATCH')).toHaveLength(1))
 		expect(calls(fetchMock, 'PATCH')[0]?.body.skills).toEqual(['gherkin'])
 	}, 40000)
 
-	it('says when the template does not exist and starts empty', async () => {
-		mockApi({
-			...HARNESS_ROUTES,
-			'GET /api/v1/team/agent-templates': TEMPLATES,
-			'GET /api/v1/team/agents': { items: [] },
-		})
-		await renderAtPath(
-			withQueryClient(<AgentWizardPage templateSlug="inconnu" />),
-			'/agents/nouveau?gabarit=inconnu',
-			EXTRA,
-		)
-		expect(await screen.findByText(/Ce gabarit est introuvable/)).toBeTruthy()
+	it('opens on the template a link points to', async () => {
+		const user = userEvent.setup()
+		mockApi(TEMPLATE_ROUTES)
+		await mount({ templateSlug: 'securite' })
+		await nameIt(user, 'Garde')
 		expect(
-			(screen.getByLabelText("Nom de l'agent") as HTMLInputElement).value,
-		).toBe('')
+			(await screen.findByRole('button', { name: 'Sécurité' })).getAttribute(
+				'aria-pressed',
+			),
+		).toBe('true')
+	})
+
+	it('waits for a choice when the linked template does not exist', async () => {
+		const user = userEvent.setup()
+		const fetchMock = mockApi(TEMPLATE_ROUTES)
+		await mount({ templateSlug: 'inconnu' })
+		await nameIt(user, 'Garde')
+		await screen.findByRole('button', { name: 'Sécurité' })
+		const create = screen.getByRole('button', { name: "Créer l'agent" })
+		expect((create as HTMLButtonElement).disabled).toBe(true)
+		expect(agentPosts(fetchMock)).toEqual([])
 	})
 })

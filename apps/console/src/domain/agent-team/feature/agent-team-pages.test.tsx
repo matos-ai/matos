@@ -7,6 +7,7 @@ import { OrgChartPage } from '#/domain/agent-team/feature/org-chart-page'
 import { clearAuth } from '#/store/auth.store'
 import { TEMPLATES } from '#/test-utils/agent-templates'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
+import { HARNESS_ROUTES } from '#/test-utils/harnesses'
 import { DEV, TEAM, teamAgent } from '#/test-utils/team-agents'
 
 const EXTRA = [
@@ -156,28 +157,37 @@ describe('team list and org chart', () => {
 		).toBeNull()
 	})
 
-	it('opens the template picker from the header', async () => {
-		const user = userEvent.setup()
-		mockApi({ ...LIST, 'GET /api/v1/team/agent-templates': TEMPLATES })
+	it('keeps a single way to recruit in the header', async () => {
+		mockApi(LIST)
 		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
 		await screen.findByRole('article', { name: 'Chief of Staff' })
 		expect(
-			screen.queryByRole('heading', { name: "Partir d'un gabarit" }),
+			screen.queryByRole('button', { name: /template|gabarit/i }),
 		).toBeNull()
-		await user.click(
-			screen.getByRole('button', { name: 'Créer depuis un gabarit' }),
-		)
-		const dialog = await screen.findByRole('dialog', {
-			name: 'Créer depuis un gabarit',
+	})
+
+	it('warns on the agents whose provider has no key', async () => {
+		mockApi({
+			'GET /api/v1/team/agents': {
+				items: [
+					teamAgent('a-claude', 'Claude', { model: 'claude-sonnet-5-5' }),
+					teamAgent('a-codex', 'Codex', { model: 'gpt-6-sol' }),
+				],
+			},
+			...HARNESS_ROUTES,
 		})
-		const audit = await within(dialog).findByRole('link', {
-			name: 'Audit des tests',
+		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
+		const claude = await screen.findByRole('article', { name: 'Claude' })
+		const badge = await within(claude).findByRole('link', {
+			name: 'Fournisseur LLM manquant',
 		})
-		expect(audit.getAttribute('href')).toBe(
-			'/agents/nouveau?gabarit=audit-tests',
-		)
-		expect(within(dialog).getByRole('link', { name: 'Sécurité' })).toBeTruthy()
-		expect(within(dialog).getByText('claude-opus-5')).toBeTruthy()
+		expect(badge.getAttribute('href')).toBe('/agents/a-claude/runtime')
+		expect(
+			within(screen.getByRole('article', { name: 'Codex' })).queryByRole(
+				'link',
+				{ name: 'Fournisseur LLM manquant' },
+			),
+		).toBeNull()
 	})
 
 	it('proposes the catalog when no agent is usable', async () => {
@@ -189,9 +199,9 @@ describe('team list and org chart', () => {
 		})
 		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
 		expect(
-			await screen.findByRole('heading', { name: "Partir d'un gabarit" }),
+			await screen.findByRole('heading', { name: "Partir d'un template" }),
 		).toBeTruthy()
-		const list = await screen.findByRole('list', { name: "Gabarits d'agent" })
+		const list = await screen.findByRole('list', { name: "Templates d'agent" })
 		expect(
 			within(list).getByRole('link', { name: 'Sécurité' }).getAttribute('href'),
 		).toBe('/agents/nouveau?gabarit=securite')
