@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { Plus } from 'lucide-react'
 import { useEffect, useRef } from 'react'
+import { CrabAvatar } from '#/components/crab-avatar'
 import { BreadcrumbBar } from '#/components/layout/breadcrumb-bar'
 import { Button } from '#/components/ui/button'
 import { DialogTitle } from '#/components/ui/dialog'
@@ -25,7 +26,8 @@ interface Props {
 export function AgentDialog({ agentId, tab, mode, filter }: Props) {
 	const agent = useTeamAgent(agentId)
 	const listed = useTeamAgents().data?.items.find((a) => a.id === agentId)
-	const name = agent.data?.name ?? listed?.name ?? 'Agent'
+	const shown = agent.data ?? listed
+	const name = shown?.name ?? 'Agent'
 	const active = resolveAgentTab(tab)
 	const section = `${agentId}/${active}`
 	const body = useRef<HTMLDivElement>(null)
@@ -39,7 +41,8 @@ export function AgentDialog({ agentId, tab, mode, filter }: Props) {
 			{() => (
 				<>
 					<DialogTitle className="sr-only">{name}</DialogTitle>
-					<div className="flex h-12 shrink-0 items-center gap-4 border-b border-rail-border pr-14 pl-5">
+					<div className="flex h-12 shrink-0 items-center gap-2.5 border-b border-rail-border pr-14 pl-5">
+						{shown ? <CrabAvatar hue={shown.hue} size={26} /> : null}
 						<BreadcrumbBar
 							crumbs={[{ label: 'Agents', to: '/agents' }, { label: name }]}
 							className="mx-0 w-auto min-w-0 max-w-none flex-1 px-0 pt-0 md:px-0 md:pt-0 [&>ol]:flex-nowrap [&>ol]:overflow-hidden"
