@@ -31,7 +31,7 @@ const HINT: Partial<Record<TaskStatus, string>> = {
 	backlog: 'Proposées par les agents, rien ne bouge sans toi.',
 }
 
-const ROW_BUTTON = 'squircle h-8 rounded-[8px] px-3'
+const ROW_BUTTON = 'squircle h-8 rounded-sm px-3'
 
 const shortAge = (age: string) => age.replace('il y a ', '')
 
@@ -130,7 +130,7 @@ function TaskRow({
 			<Link
 				to="/tasks/$taskId"
 				params={{ taskId: taskPathId(task.id) }}
-				className="min-w-0 flex-[1_1_360px] text-foreground outline-none after:absolute after:inset-0 after:rounded-[8px] focus-visible:after:outline-2 focus-visible:after:outline-ring"
+				className="min-w-0 flex-[1_1_360px] text-foreground outline-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:outline-2 focus-visible:after:outline-ring"
 			>
 				<span className="block truncate text-[14.5px] font-medium">
 					{task.title}
@@ -223,7 +223,7 @@ export function TasksList({
 							<button
 								type="button"
 								onClick={() => onExpand(group.key)}
-								className="mt-2 min-h-8 rounded-[8px] px-1 text-[13px] font-medium text-link hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+								className="mt-2 min-h-8 rounded-sm px-1 text-[13px] font-medium text-link hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 							>
 								{hidden === 1 ? '1 autre' : `${hidden} autres`}
 							</button>
@@ -248,7 +248,7 @@ export function TasksBoard({ groups, agentOf }: BoardProps) {
 					<section
 						key={group.key}
 						aria-label={group.label}
-						className="squircle flex min-w-0 flex-col rounded-[14px] bg-tile p-3"
+						className="squircle flex min-w-0 flex-col rounded-xl bg-tile p-3"
 					>
 						<GroupHeading group={group} className="mx-1 mt-0.5 mb-3 text-sm" />
 						<div className="flex flex-col gap-2">
@@ -264,7 +264,7 @@ export function TasksBoard({ groups, agentOf }: BoardProps) {
 										key={task.id}
 										to="/tasks/$taskId"
 										params={{ taskId: taskPathId(task.id) }}
-										className="squircle block rounded-[10px] bg-card p-3 text-foreground shadow-[0_1px_0_var(--border)] outline-none hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring"
+										className="squircle block rounded-md bg-card p-3 text-foreground shadow-[0_1px_0_var(--border)] outline-none hover:shadow-raised focus-visible:outline-2 focus-visible:outline-ring"
 									>
 										<span className="block font-mono text-[11.5px] text-muted-foreground">
 											{task.shortId}

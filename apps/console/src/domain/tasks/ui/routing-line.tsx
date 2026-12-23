@@ -44,7 +44,7 @@ export function RoutingLine({
 				</DropdownMenuTrigger>
 				<DropdownMenuContent
 					align="start"
-					className="squircle max-h-72 w-64 overflow-auto rounded-[14px]"
+					className="squircle max-h-72 w-64 overflow-auto rounded-xl"
 				>
 					<DropdownMenuLabel>Confier à un autre agent</DropdownMenuLabel>
 					<DropdownMenuRadioGroup

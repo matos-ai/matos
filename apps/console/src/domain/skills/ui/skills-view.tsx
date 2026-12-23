@@ -39,7 +39,7 @@ interface Props {
 	onOpen: (skill: Skill) => void
 }
 
-const ACTION = 'h-9 rounded-[10px] px-3.5 text-sm squircle'
+const ACTION = 'h-9 rounded-md px-3.5 text-sm squircle'
 const GRID =
 	'grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-3.5'
 
@@ -82,7 +82,7 @@ export function SkillsView({
 			/>
 			<Notice message={notice} className="mb-3" />
 			<div className="flex flex-wrap items-center gap-2">
-				<label className="flex min-h-9 flex-[0_1_320px] items-center gap-2 rounded-[10px] border bg-card px-3 text-muted-foreground squircle focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
+				<label className="flex min-h-9 flex-[0_1_320px] items-center gap-2 rounded-md border bg-card px-3 text-muted-foreground squircle focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
 					<Search aria-hidden="true" className="size-[15px] shrink-0" />
 					<input
 						type="search"
@@ -114,10 +114,7 @@ export function SkillsView({
 					<output className={GRID}>
 						<span className="sr-only">Chargement des compétences…</span>
 						{['a', 'b', 'c'].map((key) => (
-							<Skeleton
-								key={key}
-								className="h-[188px] rounded-[16px] squircle"
-							/>
+							<Skeleton key={key} className="h-[188px] rounded-xl squircle" />
 						))}
 					</output>
 				) : skills.length === 0 ? (
@@ -187,12 +184,12 @@ function SkillCard({ skill, crew, onOpen }: CardProps) {
 			type="button"
 			onClick={() => onOpen(skill)}
 			aria-label={`Ouvrir ${skill.name}`}
-			className="flex h-full w-full flex-col gap-3 rounded-[16px] border bg-card p-5 text-left text-foreground squircle hover:border-input/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+			className="flex h-full w-full flex-col gap-3 rounded-xl border bg-card p-5 text-left text-foreground squircle hover:border-input/50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			<span className="flex min-w-0 items-center gap-3">
 				<span
 					aria-hidden="true"
-					className="flex size-10 shrink-0 items-center justify-center rounded-[11px] bg-tile squircle"
+					className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-tile squircle"
 				>
 					<BookOpenText className="size-[19px]" strokeWidth={1.7} />
 				</span>
@@ -216,7 +213,7 @@ function SkillCard({ skill, crew, onOpen }: CardProps) {
 						{crew.slice(0, 3).map((member) => (
 							<span
 								key={member.id}
-								className="-mr-[5px] flex size-6 items-center justify-center rounded-[7px] border-2 border-card bg-tile"
+								className="-mr-[5px] flex size-6 items-center justify-center rounded-sm border-2 border-card bg-tile"
 							>
 								<PixelCrab hue={member.hue} />
 							</span>
@@ -224,7 +221,7 @@ function SkillCard({ skill, crew, onOpen }: CardProps) {
 					</span>
 				) : null}
 				<span className="ml-2 min-w-0 truncate first:ml-0">{users}</span>
-				<span className="ml-auto shrink-0 rounded-[6px] bg-tile px-2 py-0.5 text-foreground/80">
+				<span className="ml-auto shrink-0 rounded-sm bg-tile px-2 py-0.5 text-foreground/80">
 					{sourceLabel(skill.source)}
 				</span>
 			</span>

@@ -313,7 +313,7 @@ export function AppRail({
 					</button>
 					<span
 						aria-hidden="true"
-						className="squircle grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-action text-action-foreground"
+						className="squircle grid size-[26px] shrink-0 place-items-center rounded-sm bg-action text-action-foreground"
 					>
 						<MatosMark className="size-5" />
 					</span>
@@ -380,7 +380,7 @@ export function AppRail({
 				>
 					<span
 						aria-hidden="true"
-						className="squircle grid size-[26px] shrink-0 place-items-center rounded-[7px] bg-action text-action-foreground"
+						className="squircle grid size-[26px] shrink-0 place-items-center rounded-sm bg-action text-action-foreground"
 					>
 						<MatosMark className="size-5" />
 					</span>

@@ -76,7 +76,7 @@ export function AuthorizeDialog({ title, target, busy, onConfirm }: Props) {
 							value={calls}
 							onChange={(event) => setCalls(event.target.value)}
 							aria-invalid={parsed === null}
-							className="w-32 rounded-[6px] border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary"
+							className="w-32 rounded-sm border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary"
 						/>
 					</label>
 					<fieldset className="m-0 grid gap-1 border-0 p-0">

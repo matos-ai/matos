@@ -42,7 +42,7 @@ import {
 import { isApiRequestError } from '#/lib/api-error'
 
 const CONTROL =
-	'rounded-[6px] border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary'
+	'rounded-sm border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary'
 const LABEL = 'grid gap-1 text-xs text-muted-foreground'
 
 interface Submitted {

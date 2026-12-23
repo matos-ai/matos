@@ -85,7 +85,7 @@ export function Composer({
 			}}
 			{...gestures}
 			className={cn(
-				'squircle rounded-[18px] border bg-card w-full min-w-0 pt-3.5 pr-3 pb-3 pl-3.5 transition sm:pr-3.5 sm:pl-4-colors focus-within:border-input',
+				'squircle rounded-xl border bg-card w-full min-w-0 pt-3.5 pr-3 pb-3 pl-3.5 transition sm:pr-3.5 sm:pl-4-colors focus-within:border-input',
 				className,
 			)}
 		>
@@ -119,7 +119,7 @@ export function Composer({
 						title={submitTitle}
 						aria-keyshortcuts={submitShortcuts}
 						disabled={submitDisabled}
-						className="squircle grid size-[34px] cursor-pointer place-items-center rounded-[10px] bg-action text-action-foreground transition-colors hover:bg-action/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
+						className="squircle grid size-[34px] cursor-pointer place-items-center rounded-md bg-action text-action-foreground transition-colors hover:bg-action/85 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-40"
 					>
 						<ArrowUp aria-hidden="true" className="size-4" strokeWidth={2.2} />
 					</button>

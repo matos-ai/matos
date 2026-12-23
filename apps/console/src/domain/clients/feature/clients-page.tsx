@@ -105,7 +105,7 @@ export function ClientsPage() {
 				placeholder="Rechercher un client"
 				value={search}
 				onChange={(event) => setSearch(event.target.value)}
-				className="mb-4 w-full max-w-sm rounded-[6px] border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary"
+				className="mb-4 w-full max-w-sm rounded-sm border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary"
 			/>
 			{update.isError && editing === null ? (
 				<InlineAlert tone="danger" className="mb-2.5">

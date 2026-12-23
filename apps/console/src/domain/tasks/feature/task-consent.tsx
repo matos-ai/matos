@@ -33,14 +33,14 @@ export function TaskConsent({ cardId }: { cardId: string }) {
 	return (
 		<section aria-label="Décisions demandées" className="grid gap-3 pl-[50px]">
 			{outcome ? (
-				<output className="squircle block rounded-[10px] border bg-card px-3 py-2 text-[13px]">
+				<output className="squircle block rounded-md border bg-card px-3 py-2 text-[13px]">
 					{outcome.message}
 				</output>
 			) : null}
 			{error ? (
 				<p
 					role="alert"
-					className="squircle m-0 rounded-[10px] border border-destructive/50 px-3 py-2 text-[13px] text-destructive"
+					className="squircle m-0 rounded-md border border-destructive/50 px-3 py-2 text-[13px] text-destructive"
 				>
 					{error}
 				</p>

@@ -245,7 +245,7 @@ export function ThreadMessage({
 				)}
 			>
 				{delivery ? null : <MessageAttachments attachments={attachments} end />}
-				<div className="squircle mt-1 max-w-[min(520px,100%)] rounded-[16px] bg-secondary px-4 py-3 text-[15px] leading-normal">
+				<div className="squircle mt-1 max-w-[min(520px,100%)] rounded-xl bg-secondary px-4 py-3 text-[15px] leading-normal">
 					<Foldable>{content}</Foldable>
 					<PullRequestChips body={body} />
 				</div>
@@ -280,7 +280,7 @@ export function ThreadMessage({
 				<div
 					className={cn(
 						'mt-1 text-[15px] leading-[1.55]',
-						!agent && 'squircle rounded-[14px] border bg-card px-4 py-3',
+						!agent && 'squircle rounded-xl border bg-card px-4 py-3',
 					)}
 				>
 					{agent ? content : <Foldable>{content}</Foldable>}

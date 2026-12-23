@@ -69,7 +69,7 @@ function proposedLine(count: number): string {
 
 function LiveStatus({ broken }: { broken: boolean }) {
 	return (
-		<span className="inline-flex min-h-9 items-center gap-2 rounded-[10px] bg-secondary px-3.5 text-[13px] text-foreground squircle">
+		<span className="inline-flex min-h-9 items-center gap-2 rounded-md bg-secondary px-3.5 text-[13px] text-foreground squircle">
 			<span
 				aria-hidden="true"
 				className={cn(

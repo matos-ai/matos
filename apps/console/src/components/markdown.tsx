@@ -453,7 +453,7 @@ export function SeverityBadge({
 		<span
 			data-severity={severity}
 			className={cn(
-				'inline-flex items-center gap-1 rounded-[6px] border px-1.5 py-px align-[0.08em] text-[11.5px] leading-[1.35] font-medium whitespace-nowrap',
+				'inline-flex items-center gap-1 rounded-sm border px-1.5 py-px align-[0.08em] text-[11.5px] leading-[1.35] font-medium whitespace-nowrap',
 				SEVERITY_TONE[severity],
 			)}
 		>

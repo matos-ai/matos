@@ -9,7 +9,7 @@ export function AdapterChip({ adapter }: Props) {
 	return (
 		<span
 			aria-hidden="true"
-			className="inline-grid size-[26px] shrink-0 place-items-center rounded-[7px] text-[11px] font-bold text-white"
+			className="inline-grid size-[26px] shrink-0 place-items-center rounded-sm text-[11px] font-bold text-white"
 			style={{
 				backgroundColor: known ? `hsl(${known.hue} 55% 42%)` : 'var(--faint)',
 			}}

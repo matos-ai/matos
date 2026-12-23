@@ -33,7 +33,7 @@ function DecidedRow({
 	return (
 		<li className="border-b">
 			<details className="group">
-				<summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3.5 gap-y-1 rounded-[8px] px-1 py-3 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+				<summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3.5 gap-y-1 rounded-sm px-1 py-3 hover:bg-secondary/60 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
 					<Pill tone={STATUS_TONE[status]} className="w-[76px]">
 						{STATUS_LABEL[status]}
 					</Pill>
@@ -54,7 +54,7 @@ function DecidedRow({
 						className="size-3.5 shrink-0 text-muted-foreground transition-transform group-open:rotate-90 motion-reduce:transition-none"
 					/>
 				</summary>
-				<div className="squircle mb-3.5 grid gap-2.5 rounded-[10px] bg-tile px-3.5 py-3 text-[13px] md:ml-[90px]">
+				<div className="squircle mb-3.5 grid gap-2.5 rounded-md bg-tile px-3.5 py-3 text-[13px] md:ml-[90px]">
 					<p className="m-0 text-muted-foreground">
 						{KIND_LABEL[a.kind]}
 						{requester ? ` · demandée par ${requester}` : ''}

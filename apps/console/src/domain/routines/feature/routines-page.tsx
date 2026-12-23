@@ -103,7 +103,7 @@ export function RoutinesPage() {
 				}
 			/>
 			<Notice message={notice} className="mb-3" />
-			<label className="mb-3 flex max-w-[360px] items-center gap-2 rounded-[6px] border bg-background px-[9px] py-1.5 focus-within:border-primary">
+			<label className="mb-3 flex max-w-[360px] items-center gap-2 rounded-sm border bg-background px-[9px] py-1.5 focus-within:border-primary">
 				<Search aria-hidden="true" className="size-4 text-muted-foreground" />
 				<input
 					type="search"

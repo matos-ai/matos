@@ -29,7 +29,7 @@ const STATE_STYLE: Readonly<Record<AgentState, { dot: string; ink: string }>> =
 		archived: { dot: 'bg-faint/50', ink: 'text-muted-foreground' },
 	}
 
-const CHIP = 'rounded-[6px] bg-tile px-2 py-[3px] text-[11.5px]'
+const CHIP = 'rounded-sm bg-tile px-2 py-[3px] text-[11.5px]'
 
 export function AgentCard({ agent, missingProvider, activity }: Props) {
 	const money = useMoney()
@@ -41,7 +41,7 @@ export function AgentCard({ agent, missingProvider, activity }: Props) {
 	return (
 		<article
 			aria-labelledby={`agent-${agent.id}`}
-			className="relative flex flex-col overflow-hidden rounded-[16px] bg-tile text-foreground squircle has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
+			className="relative flex flex-col overflow-hidden rounded-xl bg-tile text-foreground squircle has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2 has-[a:focus-visible]:outline-ring"
 		>
 			<div className="relative flex h-[168px] items-center justify-center">
 				<span
@@ -60,7 +60,7 @@ export function AgentCard({ agent, missingProvider, activity }: Props) {
 				<span
 					aria-hidden="true"
 					className={cn(
-						'relative flex size-[104px] items-center justify-center rounded-[6px] bg-card shadow-raised',
+						'relative flex size-[104px] items-center justify-center rounded-sm bg-card shadow-raised',
 						resting && 'opacity-55',
 					)}
 					style={{ transform: `rotate(${tilt}deg)` }}

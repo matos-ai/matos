@@ -56,7 +56,7 @@ export function AttentionList({ status, items }: Props) {
 							</span>
 							<Link
 								{...TARGETS[item.target]}
-								className="inline-flex min-h-[34px] flex-none items-center rounded-[9px] bg-secondary px-3.5 text-[13px] font-medium text-foreground squircle hover:bg-rail-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+								className="inline-flex min-h-[34px] flex-none items-center rounded-md bg-secondary px-3.5 text-[13px] font-medium text-foreground squircle hover:bg-rail-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 							>
 								{item.action}
 							</Link>

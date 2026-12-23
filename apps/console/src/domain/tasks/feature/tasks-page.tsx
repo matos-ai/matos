@@ -44,10 +44,10 @@ interface Props {
 }
 
 const PILL =
-	'squircle h-8 w-auto max-w-60 rounded-[8px] bg-card px-3 text-[13px] text-foreground'
+	'squircle h-8 w-auto max-w-60 rounded-sm bg-card px-3 text-[13px] text-foreground'
 
 const VIEW =
-	'flex min-h-[30px] items-center rounded-[7px] px-3 text-[13px] text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring'
+	'flex min-h-[30px] items-center rounded-sm px-3 text-[13px] text-foreground outline-none focus-visible:outline-2 focus-visible:outline-ring'
 
 const GROUPING_CHOICE: Record<TaskGrouping, string> = {
 	statut: 'Grouper : statut',
@@ -151,10 +151,7 @@ export function TasksPage({ search }: Props) {
 				title="Tâches"
 				description="Ce que tes agents font, et ce qu'ils te proposent."
 				actions={
-					<Button
-						asChild
-						className="squircle h-[38px] rounded-[10px] px-4 text-sm"
-					>
+					<Button asChild className="squircle h-[38px] rounded-md px-4 text-sm">
 						<Link to="/tasks/nouvelle">
 							<Plus aria-hidden="true" />
 							Nouvelle tâche
@@ -165,7 +162,7 @@ export function TasksPage({ search }: Props) {
 			<div className="-mt-1 flex flex-wrap items-center gap-2">
 				<nav
 					aria-label="Affichage"
-					className="squircle flex rounded-[9px] bg-secondary p-0.5"
+					className="squircle flex rounded-md bg-secondary p-0.5"
 				>
 					<Link
 						to="/tasks"
@@ -253,7 +250,7 @@ export function TasksPage({ search }: Props) {
 					<button
 						type="button"
 						onClick={() => update({ statut: undefined })}
-						className="squircle inline-flex h-8 items-center gap-1.5 rounded-[8px] border bg-card px-3 text-[13px] hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring"
+						className="squircle inline-flex h-8 items-center gap-1.5 rounded-sm border bg-card px-3 text-[13px] hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring"
 					>
 						{`Statut : ${STATUS_LABEL[filters.status].toLowerCase()}`}
 						<X aria-hidden="true" className="size-3.5" />
@@ -291,7 +288,7 @@ export function TasksPage({ search }: Props) {
 				<output className="mt-8 grid gap-2">
 					<span className="sr-only">Chargement…</span>
 					{['a', 'b', 'c', 'd'].map((key) => (
-						<Skeleton key={key} className="h-12 rounded-[8px]" />
+						<Skeleton key={key} className="h-12 rounded-sm" />
 					))}
 				</output>
 			) : visible.length === 0 ? (

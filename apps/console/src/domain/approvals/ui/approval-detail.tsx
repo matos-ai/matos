@@ -18,7 +18,7 @@ import {
 } from '#/domain/approvals/model'
 
 const PRE =
-	'squircle m-0 max-h-72 overflow-auto rounded-[10px] border bg-background p-2.5 font-mono text-[12px] leading-[1.5] whitespace-pre-wrap break-words'
+	'squircle m-0 max-h-72 overflow-auto rounded-md border bg-background p-2.5 font-mono text-[12px] leading-[1.5] whitespace-pre-wrap break-words'
 
 export const CODE =
 	'rounded-[5px] bg-secondary px-1.5 py-px font-mono text-[12px] text-foreground'
@@ -56,7 +56,7 @@ export function ApprovalDetail({ approval: a }: { approval: Approval }) {
 			<div className="grid gap-1.5">
 				<section
 					aria-label="Plan"
-					className="squircle max-h-96 overflow-auto rounded-[10px] border bg-background px-3 py-2"
+					className="squircle max-h-96 overflow-auto rounded-md border bg-background px-3 py-2"
 				>
 					<Markdown source={plan.plan} variant="document" />
 				</section>

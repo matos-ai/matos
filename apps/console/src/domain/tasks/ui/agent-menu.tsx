@@ -45,7 +45,7 @@ function AutoIcon() {
 	return (
 		<span
 			aria-hidden="true"
-			className="grid size-5 shrink-0 place-items-center rounded-[6px] bg-tile text-muted-foreground"
+			className="grid size-5 shrink-0 place-items-center rounded-sm bg-tile text-muted-foreground"
 		>
 			<Sparkles className="size-3" />
 		</span>
@@ -85,7 +85,7 @@ export function AgentMenu({
 							? `Agent : ${selected.name}`
 							: 'Choisir un agent'
 				}
-				className="squircle flex min-h-[34px] max-w-56 cursor-pointer items-center gap-1.5 rounded-[10px] pr-2.5 pl-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
+				className="squircle flex min-h-[34px] max-w-56 cursor-pointer items-center gap-1.5 rounded-md pr-2.5 pl-1.5 text-[13px] font-medium text-foreground outline-none transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 			>
 				{automatic ? (
 					<AutoIcon />
@@ -107,7 +107,7 @@ export function AgentMenu({
 			<DropdownMenuContent
 				align="start"
 				side="bottom"
-				className="squircle w-72 rounded-[14px] p-0"
+				className="squircle w-72 rounded-xl p-0"
 			>
 				<Search label="Rechercher un agent" value={query} onChange={setQuery} />
 				<div className="max-h-64 overflow-auto p-1">
@@ -151,7 +151,7 @@ export function AgentMenu({
 								<DropdownMenuSubTrigger>
 									Sans agent spécialisé
 								</DropdownMenuSubTrigger>
-								<DropdownMenuSubContent className="squircle max-h-80 w-60 overflow-auto rounded-[14px]">
+								<DropdownMenuSubContent className="squircle max-h-80 w-60 overflow-auto rounded-xl">
 									{models.length === 0 ? (
 										<DropdownMenuItem disabled>
 											Aucun fournisseur connecté

@@ -7,7 +7,7 @@ interface Props {
 	orgChart?: boolean
 }
 
-const ACTION = 'h-9 rounded-[10px] px-3.5 text-sm squircle'
+const ACTION = 'h-9 rounded-md px-3.5 text-sm squircle'
 
 export function AgentsHeader({ orgChart = false }: Props) {
 	return (

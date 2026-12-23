@@ -38,11 +38,11 @@ export function SourceCard({
 }: Props) {
 	const state = stateOf(source)
 	return (
-		<article className="squircle relative flex min-w-0 flex-col gap-3.5 rounded-[16px] border bg-card p-5 transition-colors duration-150 outline-ring hover:border-input/60 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2">
+		<article className="squircle relative flex min-w-0 flex-col gap-3.5 rounded-xl border bg-card p-5 transition-colors duration-150 outline-ring hover:border-input/60 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:outline-offset-2">
 			<div className="flex items-start gap-3">
 				<span
 					aria-hidden="true"
-					className="squircle grid size-10 shrink-0 place-items-center rounded-[11px] bg-tile text-foreground"
+					className="squircle grid size-10 shrink-0 place-items-center rounded-lg bg-tile text-foreground"
 				>
 					<Webhook className="size-[19px]" strokeWidth={1.7} />
 				</span>
@@ -51,7 +51,7 @@ export function SourceCard({
 						<Link
 							to="/sources/$sourceId/{-$tab}"
 							params={{ sourceId: source.id }}
-							className="text-foreground outline-none after:absolute after:inset-0 after:rounded-[16px] after:content-['']"
+							className="text-foreground outline-none after:absolute after:inset-0 after:rounded-xl after:content-['']"
 						>
 							{source.name}
 						</Link>
@@ -85,7 +85,7 @@ export function SourceCard({
 					)}
 				</span>
 			</div>
-			<span className="rounded-[8px] bg-background px-2.5 py-2 font-mono text-[12px] text-foreground/80 [overflow-wrap:anywhere]">
+			<span className="rounded-sm bg-background px-2.5 py-2 font-mono text-[12px] text-foreground/80 [overflow-wrap:anywhere]">
 				{source.slug}
 			</span>
 			<div className="flex min-w-0 flex-wrap items-center gap-2 text-[13px]">

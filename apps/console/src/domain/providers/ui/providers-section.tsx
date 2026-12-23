@@ -46,7 +46,7 @@ export function ProvidersSection({
 			variant="secondary"
 			disabled={busy}
 			onClick={onAdd}
-			className="h-[34px] rounded-[9px] px-3.5 squircle"
+			className="h-[34px] rounded-md px-3.5 squircle"
 		>
 			<Plus aria-hidden="true" />
 			Ajouter un fournisseur
@@ -69,7 +69,7 @@ export function ProvidersSection({
 							Une partie des fournisseurs n'a pas pu être chargée.
 						</InlineAlert>
 					) : null}
-					<ul className="squircle m-0 list-none divide-y divide-hairline overflow-hidden rounded-[16px] border bg-card p-0">
+					<ul className="squircle m-0 list-none divide-y divide-hairline overflow-hidden rounded-xl border bg-card p-0">
 						{providers.map((provider) => (
 							<ProviderRow
 								key={provider.id}
@@ -87,7 +87,7 @@ export function ProvidersSection({
 			) : loading ? (
 				<output className="grid gap-2">
 					<span className="sr-only">Chargement des fournisseurs…</span>
-					<Skeleton className="h-32 rounded-[16px] squircle" />
+					<Skeleton className="h-32 rounded-xl squircle" />
 				</output>
 			) : error ? (
 				<div role="alert">

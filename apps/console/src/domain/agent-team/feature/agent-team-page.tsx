@@ -63,10 +63,7 @@ export function AgentTeamPage({ filter = 'tous' }: Props) {
 					<output className="grid grid-cols-[repeat(auto-fill,minmax(min(300px,100%),1fr))] gap-4">
 						<span className="sr-only">Chargement…</span>
 						{['a', 'b', 'c'].map((key) => (
-							<Skeleton
-								key={key}
-								className="h-[380px] rounded-[16px] squircle"
-							/>
+							<Skeleton key={key} className="h-[380px] rounded-xl squircle" />
 						))}
 					</output>
 				) : list.length > 0 ? (

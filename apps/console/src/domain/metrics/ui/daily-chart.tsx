@@ -57,7 +57,7 @@ export function DailyChart({ points: daily, previous: previousDaily }: Props) {
 	const current = active === null ? undefined : points[active]
 	const before = active === null ? undefined : previous?.[active]
 	return (
-		<div className="squircle min-w-0 rounded-[14px] border bg-card px-4 py-3.5">
+		<div className="squircle min-w-0 rounded-xl border bg-card px-4 py-3.5">
 			<div className="mb-3 flex items-center gap-2">
 				<div className="flex gap-0.5 rounded-md bg-secondary p-0.5 text-[11.5px]">
 					{MODES.map((item) => (

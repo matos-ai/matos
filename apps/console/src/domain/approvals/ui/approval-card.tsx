@@ -71,10 +71,10 @@ export function ApprovalCard({
 	return (
 		<article
 			aria-label={a.title}
-			className="squircle rounded-[16px] border bg-card px-5 py-5 md:px-[22px]"
+			className="squircle rounded-xl border bg-card px-5 py-5 md:px-[22px]"
 		>
 			<div className="flex flex-wrap items-start gap-3.5">
-				<span className="squircle flex size-10 flex-none items-center justify-center rounded-[10px] bg-tile">
+				<span className="squircle flex size-10 flex-none items-center justify-center rounded-md bg-tile">
 					{requester ? (
 						<PixelCrab hue={hue ?? hueOf(requester)} />
 					) : (
@@ -105,7 +105,7 @@ export function ApprovalCard({
 				<ApprovalDetail approval={a} />
 				{pending ? (
 					<>
-						<div className="squircle flex flex-wrap gap-x-5 gap-y-2 rounded-[10px] bg-tile px-3.5 py-3 text-[13px]">
+						<div className="squircle flex flex-wrap gap-x-5 gap-y-2 rounded-md bg-tile px-3.5 py-3 text-[13px]">
 							<ApprovalTarget approval={a} />
 							<span>
 								<span className="text-muted-foreground">Si tu approuves</span>{' '}
@@ -122,7 +122,7 @@ export function ApprovalCard({
 								rows={2}
 								value={note}
 								onChange={(event) => setNote(event.target.value)}
-								className="squircle rounded-[8px] border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
+								className="squircle rounded-sm border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/25"
 							/>
 						</label>
 						<div className="flex flex-wrap items-center gap-2">
@@ -158,7 +158,7 @@ export function ApprovalCard({
 									to="/tasks/$taskId"
 									params={{ taskId: taskPathId(a.card_id) }}
 									aria-label={`Voir la tâche : ${a.title}`}
-									className="inline-flex min-h-9 items-center rounded-[8px] px-3 text-[14px] text-link hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+									className="inline-flex min-h-9 items-center rounded-sm px-3 text-[14px] text-link hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 								>
 									Voir la tâche
 								</Link>

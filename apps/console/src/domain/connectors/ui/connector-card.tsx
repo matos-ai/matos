@@ -37,7 +37,7 @@ const STATE = {
 	archived: { label: 'Archivé', ink: 'text-muted-foreground', dot: 'bg-faint' },
 } as const
 
-const CTA = 'squircle h-[30px] rounded-[8px] px-2.5 text-[12.5px]'
+const CTA = 'squircle h-[30px] rounded-sm px-2.5 text-[12.5px]'
 
 export function ConnectorCard({
 	connector,
@@ -54,14 +54,14 @@ export function ConnectorCard({
 	return (
 		<article
 			className={cn(
-				'squircle flex min-w-0 flex-col gap-3 rounded-[16px] border bg-card p-5',
+				'squircle flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-5',
 				kind === 'archived' && 'opacity-70',
 			)}
 		>
 			<div className="flex items-center gap-3">
 				<span
 					aria-hidden="true"
-					className="squircle grid size-10 shrink-0 place-items-center rounded-[11px] bg-action text-[16px] font-bold text-action-foreground"
+					className="squircle grid size-10 shrink-0 place-items-center rounded-lg bg-action text-[16px] font-bold text-action-foreground"
 				>
 					{connector.name.charAt(0).toUpperCase()}
 				</span>

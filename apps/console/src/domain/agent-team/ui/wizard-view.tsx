@@ -202,7 +202,7 @@ function StartChoice({
 			aria-label={title}
 			aria-describedby={id}
 			onClick={onClick}
-			className="squircle flex flex-col items-start gap-2 rounded-[14px] border bg-background p-5 text-left transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring"
+			className="squircle flex flex-col items-start gap-2 rounded-xl border bg-background p-5 text-left transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring"
 		>
 			<Icon aria-hidden="true" className="size-5" />
 			<b className="text-[15px] font-semibold">{title}</b>

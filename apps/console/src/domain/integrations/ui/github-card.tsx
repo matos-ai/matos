@@ -19,7 +19,7 @@ interface Props {
 
 export function GithubCard({ icon, title, subtitle, state, children }: Props) {
 	return (
-		<section className="squircle min-w-0 rounded-[16px] border bg-card p-5">
+		<section className="squircle min-w-0 rounded-xl border bg-card p-5">
 			<div className="flex items-center gap-3">
 				{icon}
 				<div className="min-w-0 flex-1">
@@ -52,7 +52,7 @@ export function GithubCard({ icon, title, subtitle, state, children }: Props) {
 
 export function Chip({ children }: { children: ReactNode }) {
 	return (
-		<span className="squircle rounded-[6px] bg-tile px-2 py-1 font-mono text-[12px]">
+		<span className="squircle rounded-sm bg-tile px-2 py-1 font-mono text-[12px]">
 			{children}
 		</span>
 	)

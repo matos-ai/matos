@@ -43,7 +43,7 @@ export function ProviderRouting({ groups, busy, onStrategy }: Props) {
 									onChange={(event) =>
 										onStrategy(routed, event.target.value as RoutingStrategy)
 									}
-									className="h-8 rounded-[8px] border bg-card px-2 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+									className="h-8 rounded-sm border bg-card px-2 text-[13px] text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 								>
 									{STRATEGIES.map((strategy) => (
 										<option key={strategy.value} value={strategy.value}>

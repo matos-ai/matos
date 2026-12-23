@@ -135,7 +135,7 @@ function Banner({
 	children: ReactNode
 }) {
 	return (
-		<div className="squircle flex items-center gap-2.5 rounded-[14px] bg-tile px-3.5 py-2.5 text-[13px]">
+		<div className="squircle flex items-center gap-2.5 rounded-xl bg-tile px-3.5 py-2.5 text-[13px]">
 			<Icon aria-hidden="true" className="size-4 shrink-0" />
 			<div className="min-w-0 flex-1">
 				<b className="block font-semibold">{title}</b>
@@ -273,10 +273,10 @@ export function TaskPage({ pathId }: Props) {
 						<span className="sr-only">Chargement…</span>
 						<Skeleton className="h-4 w-20 rounded-md" />
 						<Skeleton className="h-9 w-2/3 rounded-md" />
-						<Skeleton className="mt-6 h-24 rounded-[14px]" />
+						<Skeleton className="mt-6 h-24 rounded-xl" />
 					</output>
 					<div className={cn(COLUMN, 'pb-5')}>
-						<div className="squircle h-[106px] rounded-[18px] border bg-card" />
+						<div className="squircle h-[106px] rounded-xl border bg-card" />
 					</div>
 				</section>
 				<aside
@@ -540,7 +540,7 @@ export function TaskPage({ pathId }: Props) {
 									<DropdownMenu>
 										<DropdownMenuTrigger
 											aria-label="Actions de la tâche"
-											className="mt-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-[8px] text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+											className="mt-1 grid size-8 shrink-0 cursor-pointer place-items-center rounded-sm text-muted-foreground hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
 										>
 											<Ellipsis aria-hidden="true" className="size-4" />
 										</DropdownMenuTrigger>
@@ -807,7 +807,7 @@ export function TaskPage({ pathId }: Props) {
 											title="Arrêter et envoyer (⌘ ⇧ Entrée)"
 											disabled={cancelling}
 											onClick={() => send(true)}
-											className="squircle h-[34px] rounded-[10px] border px-3 text-[13px] font-medium text-foreground hover:bg-tile disabled:opacity-60"
+											className="squircle h-[34px] rounded-md border px-3 text-[13px] font-medium text-foreground hover:bg-tile disabled:opacity-60"
 										>
 											Arrêter et envoyer
 										</button>

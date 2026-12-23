@@ -65,7 +65,7 @@ export function StartTiles() {
 					<Link
 						key={start.title}
 						{...start.link}
-						className="relative flex h-[300px] flex-col justify-end overflow-hidden rounded-[14px] bg-tile p-[22px] text-foreground squircle hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+						className="relative flex h-[300px] flex-col justify-end overflow-hidden rounded-xl bg-tile p-[22px] text-foreground squircle hover:bg-secondary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 					>
 						<span
 							aria-hidden="true"
@@ -93,7 +93,7 @@ export function StartTiles() {
 						<span
 							aria-hidden="true"
 							className={cn(
-								'absolute top-[38px] left-1/2 -ml-[60px] grid size-[120px] place-items-center rounded-[6px] bg-card shadow-raised',
+								'absolute top-[38px] left-1/2 -ml-[60px] grid size-[120px] place-items-center rounded-sm bg-card shadow-raised',
 								start.tilt,
 							)}
 						>

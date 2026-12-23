@@ -55,7 +55,7 @@ export function ProviderRow({
 		>
 			<span
 				aria-hidden="true"
-				className="flex size-9 shrink-0 items-center justify-center rounded-[10px] bg-tile squircle"
+				className="flex size-9 shrink-0 items-center justify-center rounded-md bg-tile squircle"
 			>
 				<ProviderLogo type={type} className="size-[18px]" />
 			</span>

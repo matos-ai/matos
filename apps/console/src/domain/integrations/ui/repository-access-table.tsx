@@ -83,7 +83,7 @@ export function RepositoryAccessTable({
 							{agents.map((agent) => (
 								<td key={agent.id} className={TD}>
 									{hasGrant(agent, repository.full_name) ? (
-										<span className="squircle rounded-[6px] bg-tile px-2 py-[3px] text-[12px] font-medium text-foreground/80">
+										<span className="squircle rounded-sm bg-tile px-2 py-[3px] text-[12px] font-medium text-foreground/80">
 											Autorisé
 										</span>
 									) : (

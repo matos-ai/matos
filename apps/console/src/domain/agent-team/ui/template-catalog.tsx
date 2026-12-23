@@ -14,7 +14,7 @@ interface Props {
 const GRID =
 	'm-0 grid list-none grid-cols-[repeat(auto-fill,minmax(min(220px,100%),1fr))] gap-3 p-0'
 const CARD =
-	'squircle flex h-full w-full flex-col gap-2 rounded-[14px] border bg-card p-4 text-left text-foreground transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring'
+	'squircle flex h-full w-full flex-col gap-2 rounded-xl border bg-card p-4 text-left text-foreground transition-colors hover:bg-tile focus-visible:outline-2 focus-visible:outline-ring'
 
 function TemplateBody({ template }: { template: AgentTemplate }) {
 	return (
@@ -54,7 +54,7 @@ export function TemplateCatalog({
 			<output className={GRID}>
 				<span className="sr-only">Chargement des templates…</span>
 				{['a', 'b', 'c'].map((key) => (
-					<Skeleton key={key} className="h-[148px] rounded-[14px] squircle" />
+					<Skeleton key={key} className="h-[148px] rounded-xl squircle" />
 				))}
 			</output>
 		)

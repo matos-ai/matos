@@ -172,7 +172,7 @@ export function NotificationSettingsSection() {
 			) : query.isPending ? (
 				<output>
 					<span className="sr-only">Chargement des notifications…</span>
-					<Skeleton className="h-40 max-w-[620px] rounded-[16px]" />
+					<Skeleton className="h-40 max-w-[620px] rounded-xl" />
 				</output>
 			) : (
 				<NotificationForm

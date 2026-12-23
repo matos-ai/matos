@@ -60,13 +60,13 @@ export function ActivitySection({
 					actions={
 						<Tabs.List
 							aria-label="Mesure"
-							className="flex rounded-[9px] bg-secondary p-0.5 squircle"
+							className="flex rounded-md bg-secondary p-0.5 squircle"
 						>
 							{ACTIVITY_MODES.map((m) => (
 								<Tabs.Trigger
 									key={m.id}
 									value={m.id}
-									className="min-h-[30px] cursor-pointer rounded-[7px] px-3 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:shadow-xs"
+									className="min-h-[30px] cursor-pointer rounded-sm px-3 text-[13px] font-medium text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=active]:bg-card data-[state=active]:font-semibold data-[state=active]:shadow-xs"
 								>
 									{m.label}
 								</Tabs.Trigger>
@@ -98,7 +98,7 @@ export function ActivitySection({
 					<Tabs.Content
 						key={m.id}
 						value={m.id}
-						className="mt-7 rounded-[14px] bg-tile p-[22px] squircle focus-visible:outline-2 focus-visible:outline-ring"
+						className="mt-7 rounded-xl bg-tile p-[22px] squircle focus-visible:outline-2 focus-visible:outline-ring"
 					>
 						{status === 'ready' && bars.length > 0 ? (
 							<>

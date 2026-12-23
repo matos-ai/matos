@@ -19,7 +19,7 @@ export function SettingsGroup({ id, title, children }: GroupProps) {
 			>
 				{title}
 			</h2>
-			<div className="squircle divide-y divide-hairline overflow-hidden rounded-[16px] border bg-card">
+			<div className="squircle divide-y divide-hairline overflow-hidden rounded-xl border bg-card">
 				{children}
 			</div>
 		</section>

@@ -35,7 +35,7 @@ const LINE_CLASS = {
 } as const
 
 const DIFF =
-	'squircle m-0 max-h-96 overflow-auto rounded-[12px] bg-tile px-3.5 py-3 font-mono text-xs leading-[1.7]'
+	'squircle m-0 max-h-96 overflow-auto rounded-lg bg-tile px-3.5 py-3 font-mono text-xs leading-[1.7]'
 
 export function RunCheckpoints({
 	runId,
