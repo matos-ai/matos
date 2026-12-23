@@ -98,8 +98,7 @@ const SAVE_TABS: ReadonlyArray<AgentTabId> = [
 	'perms',
 ]
 const RECENT = 6
-const SHELL =
-	'mx-auto max-w-[1160px] px-4 pt-8 pb-16 text-[14px] leading-normal sm:px-8'
+const SHELL = 'pt-4 sm:pt-4 md:pt-4 pb-16 text-[14px] leading-normal'
 
 const byRecent = (a: Task, b: Task) =>
 	Date.parse(b.card.updated_at) - Date.parse(a.card.updated_at)
@@ -263,14 +262,11 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 			agent.archived ? `${short} restauré` : `${short} archivé`,
 		)
 
-	const togglePause = () =>
+	const resume = () =>
 		send(
-			{
-				paused: !agent.paused,
-				change_summary: agent.paused ? 'reprise' : 'pause',
-			},
+			{ paused: false, change_summary: 'reprise' },
 			agent.id,
-			agent.paused ? 'Agent relancé' : 'Agent mis en pause',
+			'Agent relancé',
 		)
 
 	const removeSub = (subId: string) =>
@@ -365,8 +361,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 				busy={update.isPending}
 				isDefault={defaultAgent.data?.agent_id === agent.id}
 				onToggleDefault={toggleDefault}
-				onAssign={() => assign(agent.id)}
-				onTogglePause={togglePause}
+				onResume={resume}
 				onToggleArchive={toggleArchive}
 			/>
 			<AgentTabBar agentId={agent.id} active={tab} />

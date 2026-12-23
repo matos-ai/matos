@@ -4,18 +4,22 @@ import { cn } from '#/lib/utils'
 
 interface Props {
 	crumbs: ReadonlyArray<Crumb>
+	className?: string
 }
 
 const FOCUS =
 	'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring'
 
 /** Fil d'Ariane discret des pages imbriquées ; absent sur une page de premier niveau. */
-export function BreadcrumbBar({ crumbs }: Props) {
+export function BreadcrumbBar({ crumbs, className }: Props) {
 	if (crumbs.length < 2) return null
 	return (
 		<nav
 			aria-label="Fil d'Ariane"
-			className="mx-auto w-full max-w-[1120px] px-5 pt-4 md:px-10 md:pt-5"
+			className={cn(
+				'mx-auto w-full max-w-[1120px] px-5 pt-4 md:px-10 md:pt-5',
+				className,
+			)}
 		>
 			<ol className="m-0 flex min-w-0 list-none flex-wrap items-center gap-x-1.5 gap-y-1 p-0 text-[13px] text-muted-foreground md:flex-nowrap md:overflow-hidden md:whitespace-nowrap">
 				{crumbs.map((crumb, index) => {
@@ -23,7 +27,10 @@ export function BreadcrumbBar({ crumbs }: Props) {
 					return (
 						<li
 							key={crumb.to ?? crumb.label}
-							className="flex min-w-0 items-center gap-1.5"
+							className={cn(
+								'flex items-center gap-1.5',
+								last ? 'min-w-0' : 'shrink-0',
+							)}
 						>
 							{index > 0 ? (
 								<span aria-hidden="true" className="text-faint">

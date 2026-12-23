@@ -111,9 +111,8 @@ describe('agent detail page', () => {
 		expect(
 			within(nav).getByRole('link', { name: 'Audit →' }).getAttribute('href'),
 		).toBe('/audit/runs')
-		for (const label of ['Assigner une tâche', 'Pause', "Plus d'actions"])
-			expect(screen.getByRole('button', { name: label })).toBeTruthy()
-		for (const label of ['Définir comme principal', 'Lancer'])
+		expect(screen.getByRole('button', { name: "Plus d'actions" })).toBeTruthy()
+		for (const label of ['Définir comme principal', 'Lancer', 'Pause'])
 			expect(screen.queryByRole('button', { name: label })).toBeNull()
 		expect(screen.queryByText(/Données de démonstration/)).toBeNull()
 	})
@@ -252,38 +251,28 @@ describe('agent detail page', () => {
 		expect(screen.getByText('Aucun run en cours')).toBeTruthy()
 	})
 
-	it('pauses and resumes through the API', async () => {
+	it('offers to resume only when the agent is paused', async () => {
 		const user = userEvent.setup()
-		const fetchMock = await open({ agentId: 'a-dev' })
-		await user.click(screen.getByRole('button', { name: 'Pause' }))
-		expect(await screen.findByText('Agent mis en pause')).toBeTruthy()
-		expect(patches(fetchMock)[0]).toEqual({
-			path: '/api/v1/team/agents/a-dev',
-			body: { paused: true, change_summary: 'pause' },
-		})
+		await open({ agentId: 'a-dev' })
+		await user.click(screen.getByRole('button', { name: "Plus d'actions" }))
+		expect(
+			await screen.findByRole('menuitem', { name: 'Archiver' }),
+		).toBeTruthy()
+		expect(screen.queryByRole('menuitem', { name: 'Reprendre' })).toBeNull()
 	})
 
-	it('shows the resume button for a paused agent', async () => {
+	it('resumes a paused agent from the actions menu', async () => {
 		const user = userEvent.setup()
 		const paused = { ...DEV, paused: true }
 		const fetchMock = await open({ agentId: 'a-dev' }, {}, paused)
 		expect(screen.getByText('en pause')).toBeTruthy()
-		await user.click(screen.getByRole('button', { name: 'Reprendre' }))
+		await user.click(screen.getByRole('button', { name: "Plus d'actions" }))
+		await user.click(await screen.findByRole('menuitem', { name: 'Reprendre' }))
 		await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
 		expect(patches(fetchMock)[0]?.body).toEqual({
 			paused: false,
 			change_summary: 'reprise',
 		})
-	})
-
-	it('opens the new task chat page with the agent preselected', async () => {
-		const user = userEvent.setup()
-		const { router } = await open({ agentId: 'a-dev' })
-		await user.click(screen.getByRole('button', { name: 'Assigner une tâche' }))
-		await waitFor(() =>
-			expect(router.state.location.pathname).toBe('/tasks/nouvelle'),
-		)
-		expect(router.state.location.search).toMatchObject({ agent: 'a-dev' })
 	})
 
 	it('shows a loading state, then not-found on 404', async () => {
