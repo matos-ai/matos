@@ -54,7 +54,7 @@ export function AgentsEmpty({ filter }: Props) {
 			action={
 				filter === 'tous' ? (
 					<Button asChild>
-						<Link to="/agents/nouveau">
+						<Link to="/agents/nouveau" resetScroll={false}>
 							<Plus aria-hidden="true" />
 							Recruter un premier agent
 						</Link>

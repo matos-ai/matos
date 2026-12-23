@@ -28,8 +28,9 @@ describe('breadcrumbs', () => {
 		expect(breadcrumbs('/agents/organigramme')).toEqual([{ label: 'Agents' }])
 	})
 
-	it('stays on the list for an agent, whose dialog has its own trail', () => {
+	it('stays on the list for an agent and its creation, both dialogs', () => {
 		expect(breadcrumbs('/agents/dev/skills')).toEqual([{ label: 'Agents' }])
+		expect(breadcrumbs('/agents/nouveau')).toEqual([{ label: 'Agents' }])
 	})
 
 	it('names a task with its short id tag', () => {
@@ -66,10 +67,6 @@ describe('breadcrumbs', () => {
 	})
 
 	it('names the creation pages', () => {
-		expect(breadcrumbs('/agents/nouveau').map((c) => c.label)).toEqual([
-			'Agents',
-			'Nouvel agent',
-		])
 		expect(breadcrumbs('/routines/nouvelle')[1]?.label).toBe('Nouvelle routine')
 		expect(breadcrumbs('/sources/nouvelle')[1]?.label).toBe('Nouvelle source')
 		expect(breadcrumbs('/tasks/nouvelle')).toEqual([

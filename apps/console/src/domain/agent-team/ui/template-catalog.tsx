@@ -80,6 +80,7 @@ export function TemplateCatalog({
 					) : (
 						<Link
 							to="/agents/nouveau"
+							resetScroll={false}
 							search={{ gabarit: template.slug }}
 							aria-label={template.name}
 							className={CARD}

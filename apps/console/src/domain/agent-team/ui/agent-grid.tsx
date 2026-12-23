@@ -36,6 +36,7 @@ function RecruitCard() {
 	return (
 		<Link
 			to="/agents/nouveau"
+			resetScroll={false}
 			className="flex min-h-[380px] flex-col items-center justify-center gap-2.5 rounded-[16px] border-[1.5px] border-dashed border-border px-6 text-center text-sm font-medium text-foreground/80 squircle hover:bg-card focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
 		>
 			<span

@@ -23,6 +23,7 @@ const mount = async (
 		onBack: vi.fn(),
 		onNext: vi.fn(),
 		onCreate: vi.fn(),
+		onCancel: vi.fn(),
 	}
 	const props: Props = {
 		state: { ...initialWizard(), name: 'Darnold', ...patch },
@@ -62,7 +63,7 @@ describe('WizardView', () => {
 		expect(onChange).toHaveBeenCalledWith({ name: 'D' })
 		await user.type(input, '{Enter}')
 		expect(onNext).toHaveBeenCalledTimes(1)
-		expect(screen.getByRole('link', { name: 'Annuler' })).toBeTruthy()
+		expect(screen.getByRole('button', { name: 'Annuler' })).toBeTruthy()
 		expect(screen.queryByRole('button', { name: '← Retour' })).toBeNull()
 	})
 
@@ -176,13 +177,26 @@ describe('WizardView', () => {
 				.getAllByRole('listitem')
 				.filter((item) => item.getAttribute('aria-current') === 'step')
 				.map((item) => item.textContent),
-		).toEqual(['3. Configuration'])
+		).toEqual(['3Configuration'])
+	})
+
+	it('goes back to a finished step from the stepper, never forward', async () => {
+		const user = userEvent.setup()
+		const { onChange } = await mount({ step: 'start' })
+		const list = await screen.findByRole('list', { name: 'Étapes de création' })
+		expect(
+			within(list)
+				.getAllByRole('button')
+				.map((button) => button.textContent),
+		).toEqual(['Nom'])
+		await user.click(within(list).getByRole('button', { name: 'Nom' }))
+		expect(onChange).toHaveBeenCalledWith({ step: 'name' })
 	})
 
 	it('has no accessibility violation on any step', async () => {
 		for (const step of ['name', 'start', 'template', 'config'] as const) {
 			const view = await mount({ step, skills: ['redaction'] })
-			await screen.findByRole('heading', { level: 1 })
+			await screen.findByRole('heading', { level: 3 })
 			await expectNoAxeViolations(view.container)
 			view.unmount()
 		}

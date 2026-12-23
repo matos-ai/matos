@@ -12,14 +12,20 @@ import {
 
 interface Props {
 	active: boolean
-	agentId: string
-	name: string
+	path: string
+	title: string
+	description: string
 }
 
-export function UnsavedChangesGuard({ active, agentId, name }: Props) {
+export function UnsavedChangesGuard({
+	active,
+	path,
+	title,
+	description,
+}: Props) {
 	const blocker = useBlocker({
 		shouldBlockFn: ({ next }) =>
-			!('agentId' in next.params && next.params.agentId === agentId),
+			next.pathname !== path && !next.pathname.startsWith(`${path}/`),
 		enableBeforeUnload: active,
 		disabled: !active,
 		withResolver: true,
@@ -31,10 +37,8 @@ export function UnsavedChangesGuard({ active, agentId, name }: Props) {
 		>
 			<AlertDialogContent>
 				<AlertDialogHeader>
-					<AlertDialogTitle>Abandonner les modifications ?</AlertDialogTitle>
-					<AlertDialogDescription>
-						Ce que tu as changé sur {name} n'est pas enregistré et sera perdu.
-					</AlertDialogDescription>
+					<AlertDialogTitle>{title}</AlertDialogTitle>
+					<AlertDialogDescription>{description}</AlertDialogDescription>
 				</AlertDialogHeader>
 				<AlertDialogFooter>
 					<AlertDialogCancel>Continuer à modifier</AlertDialogCancel>
