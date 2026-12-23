@@ -3,7 +3,6 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Schemas } from '#/api/api.client'
 import { renderAtPath } from '#/components/layout/test-router'
-import { AGENT_TABS } from '#/domain/agent-team/agent-tabs'
 import { AgentDetailPage } from '#/domain/agent-team/feature/agent-detail-page'
 import { ADMIN_ROLE } from '#/domain/identity/roles'
 import { skill } from '#/domain/skills/test-fixtures'
@@ -32,6 +31,8 @@ const EXTRA = [
 	'/tasks',
 	'/tasks/$taskId',
 	'/tasks/nouvelle',
+	'/skills',
+	'/audit/{-$tab}',
 ]
 
 type Page = Parameters<typeof AgentDetailPage>[0]
@@ -70,22 +71,37 @@ describe('agent detail page', () => {
 		clearAuth()
 	})
 
-	it('renders header and eleven tab links with the active one marked', async () => {
+	it('renders the header and four tabs, with the sections of the active one', async () => {
 		await open({ agentId: 'a-dev', tab: 'skills' })
 		expect(
 			screen.getByRole('heading', { name: /Dev \(cycle autonome\)/ }),
 		).toBeTruthy()
 		const nav = screen.getByRole('navigation', { name: "Sections de l'agent" })
-		for (const tab of AGENT_TABS)
-			expect(within(nav).getByRole('link', { name: tab.label })).toBeTruthy()
 		expect(
 			within(nav)
+				.getAllByRole('link')
+				.map((link) => link.textContent),
+		).toEqual(["Vue d'ensemble", 'Comportement', 'Accès', 'Réglages'])
+		expect(
+			within(nav)
+				.getByRole('link', { name: 'Comportement' })
+				.getAttribute('aria-current'),
+		).toBe('true')
+		const sections = screen.getByRole('navigation', { name: 'Comportement' })
+		expect(
+			within(sections)
+				.getAllByRole('link')
+				.map((link) => link.getAttribute('href')),
+		).toEqual([
+			'/agents/a-dev/instructions',
+			'/agents/a-dev/memory',
+			'/agents/a-dev/skills',
+		])
+		expect(
+			within(sections)
 				.getByRole('link', { name: 'Compétences' })
 				.getAttribute('aria-current'),
 		).toBe('page')
-		expect(
-			within(nav).getByRole('link', { name: 'Audit →' }).getAttribute('href'),
-		).toBe('/audit/runs')
 		for (const label of ['Assigner une tâche', 'Pause', "Plus d'actions"])
 			expect(screen.getByRole('button', { name: label })).toBeTruthy()
 		for (const label of ['Définir comme principal', 'Lancer'])
@@ -96,6 +112,9 @@ describe('agent detail page', () => {
 	it('falls back to overview and shows the real identity', async () => {
 		await open({ agentId: 'a-dev', tab: 'bogus' })
 		expect(screen.getByText('Harness / Runtime')).toBeTruthy()
+		expect(
+			screen.getByRole('link', { name: "Voir l'audit" }).getAttribute('href'),
+		).toBe('/audit/runs')
 		expect(screen.queryByText('Clé publique')).toBeNull()
 		expect(screen.getByText('Description Dev (cycle autonome)')).toBeTruthy()
 		expect(screen.getByText('Chief of Staff')).toBeTruthy()
@@ -312,6 +331,7 @@ describe('agent detail page', () => {
 		it('reads the instructions of the agent', async () => {
 			await open({ agentId: 'a-dev', tab: 'instructions', mode: 'lire' })
 			expect(screen.getByText(/^# Dev · Natalia/)).toBeTruthy()
+			expect(screen.queryByText('Fichiers')).toBeNull()
 			expect(
 				screen.getByRole('link', { name: 'Éditer' }).getAttribute('href'),
 			).toContain('mode=editer')
@@ -645,50 +665,113 @@ describe('agent detail page', () => {
 	})
 
 	describe('skills', () => {
-		it('lists the agent skills and removes one', async () => {
+		const CATALOG = {
+			'GET /api/v1/skills': {
+				items: [skill('ui-ux'), skill('humanizer'), skill('fix')],
+			},
+		}
+
+		it('picks several skills of the organization and saves them once', async () => {
 			const user = userEvent.setup()
 			const fetchMock = await open(
 				{ agentId: 'a-dev', tab: 'skills' },
-				{},
-				{ ...DEV, skills: ['humanizer', 'fix'] },
+				CATALOG,
+				{ ...DEV, skills: ['humanizer'] },
 			)
-			expect(screen.getByText('2 activées')).toBeTruthy()
-			expect(screen.queryByText(/sur 86/)).toBeNull()
-			await user.click(screen.getByRole('button', { name: 'Retirer fix' }))
-			expect(await screen.findByText('fix désactivée')).toBeTruthy()
-			expect(patches(fetchMock)[0]?.body).toEqual({
-				skills: ['humanizer'],
-				change_summary: 'compétences',
-			})
+			expect(
+				(
+					await screen.findByRole('checkbox', { name: /humanizer/ })
+				).getAttribute('aria-checked'),
+			).toBe('true')
+			await user.click(screen.getByRole('checkbox', { name: /ui-ux/ }))
+			await user.click(screen.getByRole('checkbox', { name: /fix/ }))
+			await user.click(screen.getByRole('checkbox', { name: /humanizer/ }))
+			expect(patches(fetchMock)).toEqual([])
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			expect(await screen.findByText('Compétences enregistrées')).toBeTruthy()
+			expect(patches(fetchMock).map((call) => call.body)).toEqual([
+				{ skills: ['ui-ux', 'fix'], change_summary: 'compétences' },
+			])
 		})
 
-		it('adds a free-text skill and a suggestion from the catalog', async () => {
+		it('searches the skills by name without losing the selection', async () => {
 			const user = userEvent.setup()
 			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'skills' },
+				CATALOG,
+				{ ...DEV, skills: [] },
+			)
+			await user.click(await screen.findByRole('checkbox', { name: /ui-ux/ }))
+			const search = screen.getByRole('searchbox', {
+				name: 'Rechercher une compétence',
+			})
+			await user.type(search, 'HUMAN')
+			expect(
+				screen.getAllByRole('checkbox').map((box) => box.textContent),
+			).toHaveLength(1)
+			await user.click(screen.getByRole('checkbox', { name: /humanizer/ }))
+			await user.clear(search)
+			await user.type(search, 'zzz')
+			expect(screen.queryByRole('checkbox')).toBeNull()
+			expect(
+				screen.getByText('Aucune compétence ne correspond à « zzz ».'),
+			).toBeTruthy()
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body.skills).toEqual(['ui-ux', 'humanizer'])
+		})
+
+		it('cancels a selection without calling the API', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open({ agentId: 'a-dev', tab: 'skills' }, CATALOG)
+			const box = await screen.findByRole('checkbox', { name: /ui-ux/ })
+			await user.click(box)
+			await user.click(screen.getByRole('button', { name: 'Annuler' }))
+			expect(box.getAttribute('aria-checked')).toBe('false')
+			expect(patches(fetchMock)).toEqual([])
+		})
+
+		it('never accepts a typed name, and lets go of an unknown skill', async () => {
+			const user = userEvent.setup()
+			const fetchMock = await open(
+				{ agentId: 'a-dev', tab: 'skills' },
+				CATALOG,
+				{ ...DEV, skills: ['ggg'] },
+			)
+			const unknown = await screen.findByRole('checkbox', { name: /ggg/ })
+			expect(screen.getByText("Absente de l'organisation")).toBeTruthy()
+			expect(screen.queryByRole('textbox')).toBeNull()
+			await user.click(unknown)
+			await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+			await waitFor(() => expect(patches(fetchMock)).toHaveLength(1))
+			expect(patches(fetchMock)[0]?.body.skills).toEqual([])
+		})
+
+		it('sends to the skills page when the organization has none', async () => {
+			await open(
+				{ agentId: 'a-dev', tab: 'skills' },
+				{ 'GET /api/v1/skills': { items: [] } },
+			)
+			expect(
+				(
+					await screen.findByRole('link', { name: 'Créer une compétence' })
+				).getAttribute('href'),
+			).toBe('/skills')
+		})
+
+		it('says when the skills cannot be loaded', async () => {
+			await open(
 				{ agentId: 'a-dev', tab: 'skills' },
 				{
 					'GET /api/v1/skills': {
-						items: [skill('ui-ux'), skill('humanizer')],
+						status: 500,
+						body: { code: 'boom', message: 'boom', status: 500 },
 					},
 				},
 			)
 			expect(
-				await screen.findByRole('button', { name: 'Ajouter humanizer' }),
+				await screen.findByText('Impossible de charger les compétences.'),
 			).toBeTruthy()
-			expect(
-				screen.queryByRole('button', { name: 'Ajouter paperclip' }),
-			).toBeNull()
-			expect(screen.getByText('Aucune compétence')).toBeTruthy()
-			await user.type(
-				screen.getByLabelText('Nom de la compétence'),
-				'mon-skill',
-			)
-			await user.click(screen.getByRole('button', { name: 'Ajouter' }))
-			expect(await screen.findByText('mon-skill activée')).toBeTruthy()
-			expect(patches(fetchMock)[0]?.body.skills).toEqual(['mon-skill'])
-			await user.click(screen.getByRole('button', { name: 'Ajouter ui-ux' }))
-			await waitFor(() => expect(patches(fetchMock)).toHaveLength(2))
-			expect(patches(fetchMock)[1]?.body.skills).toEqual(['ui-ux'])
 		})
 	})
 

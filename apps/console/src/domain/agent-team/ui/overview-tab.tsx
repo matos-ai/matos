@@ -292,14 +292,19 @@ export function OverviewTab({
 				title="Tâches récentes"
 				flush
 				actions={
-					<Link
-						to="/tasks"
-						search={{ vue: 'liste', q: '' }}
-						className="inline-flex items-center gap-1"
-					>
-						Tout voir
-						<ArrowRight aria-hidden="true" className="size-3.5" />
-					</Link>
+					<>
+						<Link to="/audit/{-$tab}" params={{ tab: 'runs' }}>
+							Voir l'audit
+						</Link>
+						<Link
+							to="/tasks"
+							search={{ vue: 'liste', q: '' }}
+							className="inline-flex items-center gap-1"
+						>
+							Tout voir
+							<ArrowRight aria-hidden="true" className="size-3.5" />
+						</Link>
+					</>
 				}
 			>
 				<TaskList

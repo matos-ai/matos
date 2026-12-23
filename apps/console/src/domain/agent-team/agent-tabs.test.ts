@@ -1,24 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { AGENT_TABS, resolveAgentTab } from '#/domain/agent-team/agent-tabs'
+import {
+	AGENT_TAB_GROUPS,
+	AGENT_TABS,
+	groupOfTab,
+	resolveAgentTab,
+} from '#/domain/agent-team/agent-tabs'
 
-describe('resolveAgentTab', () => {
-	it('lists the ten tabs in order', () => {
-		expect(AGENT_TABS.map((t) => t.id)).toEqual([
+describe('agent tabs', () => {
+	it('groups the ten sections under four tabs', () => {
+		expect(AGENT_TAB_GROUPS.map((group) => group.label)).toEqual([
+			"Vue d'ensemble",
+			'Comportement',
+			'Accès',
+			'Réglages',
+		])
+		expect(AGENT_TABS.map((tab) => tab.id)).toEqual([
 			'overview',
 			'instructions',
 			'memory',
 			'skills',
-			'sources',
-			'team',
 			'connectors',
-			'runtime',
+			'sources',
 			'perms',
+			'team',
+			'runtime',
 			'rev',
 		])
 	})
 
-	it('keeps known tabs', () => {
-		expect(resolveAgentTab('runtime')).toBe('runtime')
+	it('finds the group of a section', () => {
+		expect(groupOfTab('skills').label).toBe('Comportement')
+		expect(groupOfTab('rev').label).toBe('Réglages')
+	})
+
+	it('keeps the address of every section', () => {
+		for (const tab of AGENT_TABS) expect(resolveAgentTab(tab.id)).toBe(tab.id)
 	})
 
 	it('falls back to overview', () => {
