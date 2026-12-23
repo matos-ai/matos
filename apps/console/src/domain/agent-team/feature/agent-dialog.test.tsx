@@ -25,7 +25,13 @@ async function open(props: Partial<Parameters<typeof AgentDialog>[0]> = {}) {
 		EXTRA,
 	)
 	const dialog = await screen.findByRole('dialog', { name: DEV.name })
-	await within(dialog).findByRole('heading', { level: 1, name: DEV.name })
+	await waitFor(() =>
+		expect(
+			within(dialog).getAllByRole('navigation', {
+				name: "Sections de l'agent",
+			}),
+		).toHaveLength(2),
+	)
 	return { dialog, router }
 }
 
@@ -68,6 +74,17 @@ describe('agent dialog', () => {
 		const { router } = await open()
 		await userEvent.keyboard('{Escape}')
 		await waitFor(() => expect(router.state.location.pathname).toBe('/agents'))
+	})
+
+	it('cancels a rename on Escape without closing', async () => {
+		const user = userEvent.setup()
+		const { dialog, router } = await open()
+		await user.click(
+			await within(dialog).findByRole('button', { name: "Renommer l'agent" }),
+		)
+		await user.keyboard('Autre{Escape}')
+		expect(within(dialog).queryByLabelText("Nom de l'agent")).toBeNull()
+		expect(router.state.location.pathname).toBe(`/agents/${DEV.id}`)
 	})
 
 	it('asks before dropping unsaved changes, and keeps them on demand', async () => {

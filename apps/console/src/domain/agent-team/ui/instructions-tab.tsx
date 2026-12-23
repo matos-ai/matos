@@ -19,7 +19,7 @@ interface Props {
 }
 
 const DOC =
-	'm-0 whitespace-pre-wrap px-5 py-4 font-[inherit] text-[15px] leading-relaxed [overflow-wrap:anywhere]'
+	'm-0 whitespace-pre-wrap px-4 py-3 font-[inherit] text-[15px] leading-relaxed [overflow-wrap:anywhere]'
 
 export function InstructionsTab({ agentId, mode, instr, onChange }: Props) {
 	return (

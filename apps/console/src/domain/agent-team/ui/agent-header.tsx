@@ -1,4 +1,5 @@
-import { Archive, MoreHorizontal, Play, Star } from 'lucide-react'
+import { Archive, MoreHorizontal, Pencil, Play, Star } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { Button } from '#/components/ui/button'
 import {
 	DropdownMenu,
@@ -7,13 +8,12 @@ import {
 	DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import type { TeamAgent } from '#/domain/agent-team/team-agent'
-import { AdapterChip } from '#/domain/agent-team/ui/adapter-chip'
+import { AgentName } from '#/domain/agent-team/ui/agent-name'
 import { Mascot, type MascotState } from '#/domain/agent-team/ui/mascot'
 import { ProviderGapBadge } from '#/domain/agent-team/ui/provider-gap-badge'
 
 interface Props {
 	agent: TeamAgent
-	adapter: string
 	title: string
 	paused: boolean
 	missingProvider?: boolean
@@ -22,15 +22,17 @@ interface Props {
 	/** Cet agent est celui des nouvelles tâches. */
 	isDefault?: boolean
 	onToggleDefault?: () => void
+	onRename: (name: string) => void
 	onResume: () => void
 	onToggleArchive: () => void
 }
 
+const BADGE =
+	'inline-flex items-center gap-1 self-center rounded-full border px-2 py-px text-xs font-medium text-muted-foreground'
 const ACTION = 'h-9 gap-2 px-3.5 text-[14px]'
 
 export function AgentHeader({
 	agent,
-	adapter,
 	title,
 	paused,
 	missingProvider = false,
@@ -38,40 +40,43 @@ export function AgentHeader({
 	busy = false,
 	isDefault = false,
 	onToggleDefault,
+	onRename,
 	onResume,
 	onToggleArchive,
 }: Props) {
-	const meta = title || agent.description
+	const [renaming, setRenaming] = useState(false)
+	const renameChosen = useRef(false)
 	return (
-		<header className="flex min-w-0 items-center gap-5">
+		<header className="flex min-w-0 items-center gap-4">
 			<Mascot
 				name={agent.name}
 				hue={agent.hue}
 				state={mood}
-				className="h-[92px] w-[109px] shrink-0 max-sm:h-[68px] max-sm:w-[80px]"
+				className="h-[60px] w-[71px] shrink-0"
 			/>
-			<div className="flex min-w-0 flex-col gap-2">
-				<h1 className="m-0 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] max-sm:text-[22px]">
-					{agent.name}
+			<div className="flex min-w-0 flex-col gap-1">
+				<div className="flex min-w-0 flex-wrap items-baseline gap-x-2.5 gap-y-1">
+					<AgentName
+						name={agent.name}
+						editing={renaming}
+						disabled={busy}
+						onEditingChange={setRenaming}
+						onRename={onRename}
+					/>
+					{title ? (
+						<span className="text-[14px] text-muted-foreground">{title}</span>
+					) : null}
 					{isDefault ? (
-						<span className="ml-3 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium tracking-normal text-muted-foreground">
+						<span className={BADGE}>
 							<Star aria-hidden="true" className="size-3" />
 							Agent par défaut
 						</span>
 					) : null}
-					{agent.archived ? (
-						<span className="ml-3 inline-block rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium tracking-normal text-muted-foreground">
-							Archivé
-						</span>
-					) : null}
-				</h1>
-				<p className="m-0 flex min-w-0 items-center gap-2.5 text-[14px] text-muted-foreground">
-					<AdapterChip adapter={adapter} />
-					<span className="min-w-0">
-						<span className="text-foreground">{adapter}</span>
-						{meta ? <> · {meta}</> : null}
-					</span>
-				</p>
+					{agent.archived ? <span className={BADGE}>Archivé</span> : null}
+				</div>
+				{agent.description ? (
+					<p className="m-0 max-w-[75ch]">{agent.description}</p>
+				) : null}
 				{missingProvider ? <ProviderGapBadge agentId={agent.id} /> : null}
 			</div>
 			<div className="ml-auto shrink-0 self-start">
@@ -99,7 +104,23 @@ export function AgentHeader({
 								<MoreHorizontal aria-hidden="true" />
 							</Button>
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end">
+						<DropdownMenuContent
+							align="end"
+							onCloseAutoFocus={(event) => {
+								if (!renameChosen.current) return
+								renameChosen.current = false
+								event.preventDefault()
+								setRenaming(true)
+							}}
+						>
+							<DropdownMenuItem
+								onSelect={() => {
+									renameChosen.current = true
+								}}
+							>
+								<Pencil aria-hidden="true" />
+								Renommer
+							</DropdownMenuItem>
 							{paused ? (
 								<DropdownMenuItem onSelect={onResume}>
 									<Play aria-hidden="true" />
