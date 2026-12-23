@@ -262,14 +262,11 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 			agent.archived ? `${short} restauré` : `${short} archivé`,
 		)
 
-	const togglePause = () =>
+	const resume = () =>
 		send(
-			{
-				paused: !agent.paused,
-				change_summary: agent.paused ? 'reprise' : 'pause',
-			},
+			{ paused: false, change_summary: 'reprise' },
 			agent.id,
-			agent.paused ? 'Agent relancé' : 'Agent mis en pause',
+			'Agent relancé',
 		)
 
 	const removeSub = (subId: string) =>
@@ -364,8 +361,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 				busy={update.isPending}
 				isDefault={defaultAgent.data?.agent_id === agent.id}
 				onToggleDefault={toggleDefault}
-				onAssign={() => assign(agent.id)}
-				onTogglePause={togglePause}
+				onResume={resume}
 				onToggleArchive={toggleArchive}
 			/>
 			<AgentTabBar agentId={agent.id} active={tab} />

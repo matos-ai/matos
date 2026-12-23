@@ -30,4 +30,18 @@ describe('agent breadcrumb', () => {
 			(await within(trail).findByText(DEV.name)).getAttribute('aria-current'),
 		).toBe('page')
 	})
+
+	it('assigns a task to the agent from the bar', async () => {
+		mockApi(teamRoutes(DEV))
+		await renderAtPath(
+			withQueryClient(<AgentBreadcrumb agentId={DEV.id} crumbs={CRUMBS} />),
+			`/agents/${DEV.id}`,
+			['/tasks/nouvelle'],
+		)
+		expect(
+			screen
+				.getByRole('link', { name: 'Assigner une tâche' })
+				.getAttribute('href'),
+		).toBe(`/tasks/nouvelle?agent=${DEV.id}`)
+	})
 })

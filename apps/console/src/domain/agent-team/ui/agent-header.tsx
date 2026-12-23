@@ -1,4 +1,4 @@
-import { Archive, MoreHorizontal, Pause, Play, Plus, Star } from 'lucide-react'
+import { Archive, MoreHorizontal, Play, Star } from 'lucide-react'
 import { Button } from '#/components/ui/button'
 import {
 	DropdownMenu,
@@ -22,8 +22,7 @@ interface Props {
 	/** Cet agent est celui des nouvelles tâches. */
 	isDefault?: boolean
 	onToggleDefault?: () => void
-	onAssign: () => void
-	onTogglePause: () => void
+	onResume: () => void
 	onToggleArchive: () => void
 }
 
@@ -39,65 +38,43 @@ export function AgentHeader({
 	busy = false,
 	isDefault = false,
 	onToggleDefault,
-	onAssign,
-	onTogglePause,
+	onResume,
 	onToggleArchive,
 }: Props) {
 	const meta = title || agent.description
 	return (
-		<header className="flex flex-col gap-7">
-			<div className="flex min-w-0 items-center gap-6">
-				<Mascot
-					name={agent.name}
-					hue={agent.hue}
-					state={mood}
-					className="h-[92px] w-[109px] shrink-0 max-sm:h-[68px] max-sm:w-[80px]"
-				/>
-				<div className="flex min-w-0 flex-col gap-2">
-					<h1 className="m-0 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] max-sm:text-[22px]">
-						{agent.name}
-						{isDefault ? (
-							<span className="ml-3 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium tracking-normal text-muted-foreground">
-								<Star aria-hidden="true" className="size-3" />
-								Agent par défaut
-							</span>
-						) : null}
-						{agent.archived ? (
-							<span className="ml-3 inline-block rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium tracking-normal text-muted-foreground">
-								Archivé
-							</span>
-						) : null}
-					</h1>
-					<p className="m-0 flex min-w-0 items-center gap-2.5 text-[14px] text-muted-foreground">
-						<AdapterChip adapter={adapter} />
-						<span className="min-w-0">
-							<span className="text-foreground">{adapter}</span>
-							{meta ? <> · {meta}</> : null}
+		<header className="flex min-w-0 items-center gap-6">
+			<Mascot
+				name={agent.name}
+				hue={agent.hue}
+				state={mood}
+				className="h-[92px] w-[109px] shrink-0 max-sm:h-[68px] max-sm:w-[80px]"
+			/>
+			<div className="flex min-w-0 flex-col gap-2">
+				<h1 className="m-0 text-[28px] leading-[1.15] font-semibold tracking-[-0.02em] [overflow-wrap:anywhere] max-sm:text-[22px]">
+					{agent.name}
+					{isDefault ? (
+						<span className="ml-3 inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium tracking-normal text-muted-foreground">
+							<Star aria-hidden="true" className="size-3" />
+							Agent par défaut
 						</span>
-					</p>
-					{missingProvider ? <ProviderGapBadge agentId={agent.id} /> : null}
-				</div>
+					) : null}
+					{agent.archived ? (
+						<span className="ml-3 inline-block rounded-full border px-2.5 py-0.5 align-middle text-xs font-medium tracking-normal text-muted-foreground">
+							Archivé
+						</span>
+					) : null}
+				</h1>
+				<p className="m-0 flex min-w-0 items-center gap-2.5 text-[14px] text-muted-foreground">
+					<AdapterChip adapter={adapter} />
+					<span className="min-w-0">
+						<span className="text-foreground">{adapter}</span>
+						{meta ? <> · {meta}</> : null}
+					</span>
+				</p>
+				{missingProvider ? <ProviderGapBadge agentId={agent.id} /> : null}
 			</div>
-			<div className="flex flex-wrap items-center gap-2.5">
-				<Button
-					type="button"
-					variant="outline"
-					className={ACTION}
-					onClick={onAssign}
-				>
-					<Plus aria-hidden="true" />
-					Assigner une tâche
-				</Button>
-				<Button
-					type="button"
-					variant="outline"
-					className={ACTION}
-					disabled={busy}
-					onClick={onTogglePause}
-				>
-					{paused ? <Play aria-hidden="true" /> : <Pause aria-hidden="true" />}
-					{paused ? 'Reprendre' : 'Pause'}
-				</Button>
+			<div className="ml-auto shrink-0 self-start">
 				{agent.archived ? (
 					<Button
 						type="button"
@@ -122,7 +99,13 @@ export function AgentHeader({
 								<MoreHorizontal aria-hidden="true" />
 							</Button>
 						</DropdownMenuTrigger>
-						<DropdownMenuContent align="start">
+						<DropdownMenuContent align="end">
+							{paused ? (
+								<DropdownMenuItem onSelect={onResume}>
+									<Play aria-hidden="true" />
+									Reprendre
+								</DropdownMenuItem>
+							) : null}
 							{onToggleDefault ? (
 								<DropdownMenuItem onSelect={onToggleDefault}>
 									<Star aria-hidden="true" />
