@@ -1,4 +1,6 @@
+import { ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
+import { EmptyState } from '#/components/layout/empty-state'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
@@ -15,7 +17,6 @@ import {
 	formatWhen,
 } from '#/domain/approvals/model'
 import { Pill } from '#/domain/audit/ui/pill'
-import { EmptyNote } from '#/domain/audit/ui/rows'
 import { ConfirmDialog } from '#/domain/routines/ui/confirm-dialog'
 import { shortName } from '#/lib/agent-name'
 
@@ -81,16 +82,16 @@ export function EnvelopesSection({ notice }: Props) {
 					Chargement des pré-approbations…
 				</output>
 			) : items.length === 0 ? (
-				<EmptyNote
+				<EmptyState
+					icon={ShieldCheck}
 					title={
 						inactive
 							? 'Aucune pré-approbation'
 							: 'Aucune pré-approbation active'
 					}
-				>
-					Depuis une demande d'appel d'outil, « Approuver et autoriser les
-					prochains appels » en crée une.
-				</EmptyNote>
+					description="Depuis une demande d'appel d'outil, « Approuver et autoriser les prochains appels » en crée une."
+					className="py-10"
+				/>
 			) : (
 				<ul className="m-0 list-none border-t p-0">
 					{items.map((envelope) => (

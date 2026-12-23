@@ -131,6 +131,29 @@ describe('team list and org chart', () => {
 		mockApi({ 'GET /api/v1/team/agents': { items: [] } })
 		await renderAtPath(withQueryClient(<AgentTeamPage />), '/agents', EXTRA)
 		expect(await screen.findByText('Aucun agent')).toBeTruthy()
+		expect(
+			screen
+				.getByRole('link', { name: 'Recruter un premier agent' })
+				.getAttribute('href'),
+		).toBe('/agents/nouveau')
+	})
+
+	it.each([
+		['actifs', 'Aucun agent au travail'],
+		['pause', 'Aucun agent en pause'],
+		['erreur', 'Aucun agent en erreur'],
+		['archives', 'Aucun agent archivé'],
+	] as const)('names what is missing on the %s tab', async (filter, title) => {
+		mockApi({ 'GET /api/v1/team/agents': { items: [] } })
+		await renderAtPath(
+			withQueryClient(<AgentTeamPage filter={filter} />),
+			'/agents',
+			EXTRA,
+		)
+		expect(await screen.findByText(title)).toBeTruthy()
+		expect(
+			screen.queryByRole('link', { name: 'Recruter un premier agent' }),
+		).toBeNull()
 	})
 
 	it('opens the template picker from the header', async () => {
@@ -205,8 +228,7 @@ describe('team list and org chart', () => {
 			'/agents',
 			EXTRA,
 		)
-		expect(await screen.findByText('Aucun agent')).toBeTruthy()
-		expect(screen.getByText(/Aucun agent erreur pour l'instant/)).toBeTruthy()
+		expect(await screen.findByText('Aucun agent en erreur')).toBeTruthy()
 	})
 
 	it('filters paused agents from the API pause flag', async () => {
@@ -234,9 +256,7 @@ describe('team list and org chart', () => {
 			'/agents',
 			EXTRA,
 		)
-		expect(
-			await screen.findByText(/Aucun agent archivés pour l'instant/),
-		).toBeTruthy()
+		expect(await screen.findByText('Aucun agent archivé')).toBeTruthy()
 		expect(
 			fetchMock.mock.calls.some(([url]) =>
 				String(url).includes('archived=true'),

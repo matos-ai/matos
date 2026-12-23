@@ -1,10 +1,10 @@
-import { Plus } from 'lucide-react'
+import { Archive, Plug, Plus } from 'lucide-react'
 import type { Schemas } from '#/api/api.client'
+import { EmptyState } from '#/components/layout/empty-state'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Notice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
-import { SectionTitle } from '#/components/layout/section-title'
 import { TabNav } from '#/components/layout/tab-nav'
 import { Button } from '#/components/ui/button'
 import { CONNECTOR_TABS, type ConnectorTab } from '#/domain/connectors/tabs'
@@ -95,15 +95,25 @@ export function ConnectorsView({
 					Chargement des connecteurs…
 				</output>
 			) : connectors.length === 0 ? (
-				<SectionTitle
-					headingLevel="h2"
-					title="Aucun connecteur"
-					description={
-						tab === 'archives'
-							? 'Les connecteurs archivés apparaîtront ici.'
-							: 'Ajoute un serveur MCP pour donner des outils à tes agents.'
-					}
-				/>
+				tab === 'archives' ? (
+					<EmptyState
+						icon={Archive}
+						title="Aucun connecteur archivé"
+						description="Les connecteurs que tu archives apparaissent ici."
+					/>
+				) : (
+					<EmptyState
+						icon={Plug}
+						title="Aucun connecteur"
+						description="Ajoute un serveur MCP pour donner des outils à tes agents."
+						action={
+							<Button onClick={onAdd}>
+								<Plus aria-hidden="true" />
+								Ajouter un premier connecteur
+							</Button>
+						}
+					/>
+				)
 			) : (
 				<div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] gap-3.5">
 					{connectors.map((c) => (

@@ -1,5 +1,7 @@
 import { Link } from '@tanstack/react-router'
+import { History, Shield } from 'lucide-react'
 import type { ReactNode } from 'react'
+import { EmptyState } from '#/components/layout/empty-state'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
@@ -13,7 +15,6 @@ import type {
 import { ApprovalCard } from '#/domain/approvals/ui/approval-card'
 import type { Authorization } from '#/domain/approvals/ui/authorize-dialog'
 import { DecidedList } from '#/domain/approvals/ui/decided-list'
-import { EmptyNote } from '#/domain/audit/ui/rows'
 import { taskPathId } from '#/domain/tasks/task-ids'
 
 export interface Requester {
@@ -129,10 +130,11 @@ export function ApprovalsView({
 						pendingLabel="Chargement des approbations…"
 					>
 						{pending.approvals.length === 0 ? (
-							<EmptyNote title="Aucune approbation en attente">
-								Quand un agent demande une validation avant d'agir (envoi
-								externe, écriture, dépense), elle apparaît ici.
-							</EmptyNote>
+							<EmptyState
+								icon={Shield}
+								title="Aucune approbation en attente"
+								description="Quand un agent demande une validation avant d'agir (envoi externe, écriture, dépense), elle apparaît ici."
+							/>
 						) : (
 							<div className="flex flex-col gap-3.5">
 								{pending.approvals.map((a) => {
@@ -166,9 +168,12 @@ export function ApprovalsView({
 						pendingLabel="Chargement des décisions…"
 					>
 						{decided.approvals.length === 0 ? (
-							<EmptyNote title="Aucune décision ces 7 derniers jours">
-								Les demandes approuvées, refusées ou expirées apparaissent ici.
-							</EmptyNote>
+							<EmptyState
+								icon={History}
+								title="Aucune décision ces 7 derniers jours"
+								description="Les demandes approuvées, refusées ou expirées apparaissent ici."
+								className="py-10"
+							/>
 						) : (
 							<DecidedList
 								approvals={decided.approvals}

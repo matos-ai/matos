@@ -213,7 +213,13 @@ describe('SourcesPage', () => {
 		})
 		await renderAtPath(withQueryClient(<SourcesPage />), '/sources', EXTRA)
 		expect(await screen.findByText('Aucune source')).toBeTruthy()
+		expect(
+			screen
+				.getByRole('link', { name: 'Créer une source' })
+				.getAttribute('href'),
+		).toBe('/sources/nouvelle')
 		expect(screen.queryByLabelText('Rechercher une source')).toBeNull()
+		expect(screen.queryByText('Derniers événements')).toBeNull()
 	})
 
 	it('shows a load error', async () => {

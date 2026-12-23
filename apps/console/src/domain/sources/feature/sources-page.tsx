@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
-import { Plus, Search } from 'lucide-react'
+import { Archive, Plus, Radio, Search, SearchX } from 'lucide-react'
 import { type ReactNode, useMemo, useState } from 'react'
+import { EmptyState } from '#/components/layout/empty-state'
 import { InlineAlert } from '#/components/layout/inline-alert'
 import { Notice, useNotice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
@@ -131,21 +132,38 @@ export function SourcesPage() {
 						Chargement des sources…
 					</output>
 				) : visible.length === 0 ? (
-					<SectionTitle
-						headingLevel="h3"
-						title={
-							query.trim()
-								? 'Aucune source ne correspond'
-								: showArchived
-									? 'Aucune source archivée'
-									: 'Aucune source'
-						}
-						description={
-							query.trim() || showArchived
-								? undefined
-								: 'Crée un webhook pour transformer les événements de tes outils en tâches.'
-						}
-					/>
+					query.trim() ? (
+						<EmptyState
+							icon={SearchX}
+							title="Aucune source ne correspond"
+							description="Essaie un autre mot."
+							action={
+								<Button variant="outline" onClick={() => setQuery('')}>
+									Effacer la recherche
+								</Button>
+							}
+						/>
+					) : showArchived ? (
+						<EmptyState
+							icon={Archive}
+							title="Aucune source archivée"
+							description="Les sources que tu archives apparaissent ici."
+						/>
+					) : (
+						<EmptyState
+							icon={Radio}
+							title="Aucune source"
+							description="Crée un webhook pour transformer les événements de tes outils en tâches."
+							action={
+								<Button asChild>
+									<Link to="/sources/nouvelle">
+										<Plus aria-hidden="true" />
+										Créer une source
+									</Link>
+								</Button>
+							}
+						/>
+					)
 				) : (
 					<div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3.5">
 						{visible.map((source) => {
@@ -167,7 +185,7 @@ export function SourcesPage() {
 					</div>
 				)}
 			</section>
-			{showArchived || sources.isPending || sources.isError ? null : (
+			{showArchived || items.length === 0 ? null : (
 				<section aria-labelledby="sources-events" className="mt-12">
 					<SectionTitle
 						id="sources-events"
