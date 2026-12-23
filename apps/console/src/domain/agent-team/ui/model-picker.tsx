@@ -75,9 +75,7 @@ export function ModelPicker({
 					aria-label={`${label} : ${summary.join(', ')}`}
 					className="flex min-h-[34px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
 				>
-					{current ? (
-						<ProviderLogo type={current.provider.type} className="size-3.5" />
-					) : null}
+					{current ? <ProviderLogo type={current.provider.type} /> : null}
 					<span
 						className={cn('truncate', !value.model && 'text-muted-foreground')}
 					>
@@ -228,7 +226,7 @@ function ModelColumns({
 									'bg-secondary text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary sm:after:inset-x-auto sm:after:inset-y-2 sm:after:right-0 sm:after:h-auto sm:after:w-0.5',
 							)}
 						>
-							<ProviderLogo type={provider.type} />
+							<ProviderLogo type={provider.type} className="size-3.5" />
 							<span
 								aria-hidden="true"
 								className="absolute right-0 bottom-0 rounded-[4px] bg-popover px-0.5 text-[9px] leading-[11px] font-semibold text-foreground"
@@ -315,7 +313,7 @@ function ModelColumns({
 									>
 										<ProviderLogo
 											type={group.provider.type}
-											className="size-3"
+											className="size-3.5"
 										/>
 										<span className="min-w-0 flex-1 truncate">
 											{modelLabel(model)}
