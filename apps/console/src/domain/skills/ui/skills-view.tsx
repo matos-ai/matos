@@ -80,7 +80,7 @@ export function SkillsView({
 					</>
 				}
 			/>
-			<Notice message={notice} className="mb-3" />
+			<Notice message={notice} />
 			<div className="flex flex-wrap items-center gap-2">
 				<label className="flex min-h-9 flex-[0_1_320px] items-center gap-2 rounded-md border bg-card px-3 text-muted-foreground squircle focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-ring">
 					<Search aria-hidden="true" className="size-[15px] shrink-0" />

@@ -96,54 +96,61 @@ function AttachmentRow() {
 	}
 
 	return (
-		<SettingsRow
-			label="Pièces jointes"
-			help="Taille maximale par fichier"
-			value={
-				editable
-					? undefined
-					: rowValue({ ...limit, data: current }, (bytes) => formatSize(bytes))
-			}
-			control={
-				editable ? (
-					<form
-						onSubmit={submit}
-						noValidate
-						className="flex items-center gap-2"
-					>
-						<Input
-							type="number"
-							min={1}
-							step={1}
-							inputMode="numeric"
-							aria-label="Taille maximale par fichier (Mio)"
-							value={value}
-							onChange={(event) => setValue(event.target.value)}
-							className="w-20 text-right"
-						/>
-						<span className="text-[14px] text-muted-foreground">Mio</span>
-						<Button type="submit" size="sm" disabled={save.isPending || !valid}>
-							Enregistrer
-						</Button>
-					</form>
-				) : null
-			}
-			footer={
-				save.isError ? (
-					<InlineAlert tone="danger">
-						{forbidden
-							? 'Seuls les administrateurs peuvent changer cette limite.'
-							: saveError(save.error)}
-					</InlineAlert>
-				) : message ? (
-					<Notice message={message} className="w-fit" />
-				) : !admin && current !== undefined ? (
-					<p className="m-0 text-[12.5px] text-muted-foreground">
-						Seuls les administrateurs peuvent changer cette limite.
-					</p>
-				) : null
-			}
-		/>
+		<>
+			<Notice message={message} />
+			<SettingsRow
+				label="Pièces jointes"
+				help="Taille maximale par fichier"
+				value={
+					editable
+						? undefined
+						: rowValue({ ...limit, data: current }, (bytes) =>
+								formatSize(bytes),
+							)
+				}
+				control={
+					editable ? (
+						<form
+							onSubmit={submit}
+							noValidate
+							className="flex items-center gap-2"
+						>
+							<Input
+								type="number"
+								min={1}
+								step={1}
+								inputMode="numeric"
+								aria-label="Taille maximale par fichier (Mio)"
+								value={value}
+								onChange={(event) => setValue(event.target.value)}
+								className="w-20 text-right"
+							/>
+							<span className="text-[14px] text-muted-foreground">Mio</span>
+							<Button
+								type="submit"
+								size="sm"
+								disabled={save.isPending || !valid}
+							>
+								Enregistrer
+							</Button>
+						</form>
+					) : null
+				}
+				footer={
+					save.isError ? (
+						<InlineAlert tone="danger">
+							{forbidden
+								? 'Seuls les administrateurs peuvent changer cette limite.'
+								: saveError(save.error)}
+						</InlineAlert>
+					) : !admin && current !== undefined ? (
+						<p className="m-0 text-[12.5px] text-muted-foreground">
+							Seuls les administrateurs peuvent changer cette limite.
+						</p>
+					) : null
+				}
+			/>
+		</>
 	)
 }
 
@@ -179,68 +186,73 @@ function CurrencyRow() {
 	}
 
 	return (
-		<SettingsRow
-			label="Devise"
-			help="Les coûts sont stockés en USD et convertis à l'affichage"
-			value={
-				editable
-					? undefined
-					: rowValue(currency, (data) =>
-							data.currency === 'USD'
-								? 'USD'
-								: `${data.currency} · 1 USD = ${data.usd_rate} ${data.currency}`,
-						)
-			}
-			control={
-				editable ? (
-					<form
-						onSubmit={submit}
-						noValidate
-						className="flex items-center gap-2"
-					>
-						<FormSelect
-							aria-label="Devise"
-							value={code}
-							onChange={(event) => setCode(event.target.value)}
-							className="w-24"
+		<>
+			<Notice message={message} />
+			<SettingsRow
+				label="Devise"
+				help="Les coûts sont stockés en USD et convertis à l'affichage"
+				value={
+					editable
+						? undefined
+						: rowValue(currency, (data) =>
+								data.currency === 'USD'
+									? 'USD'
+									: `${data.currency} · 1 USD = ${data.usd_rate} ${data.currency}`,
+							)
+				}
+				control={
+					editable ? (
+						<form
+							onSubmit={submit}
+							noValidate
+							className="flex items-center gap-2"
 						>
-							{CURRENCIES.map((item) => (
-								<option key={item} value={item}>
-									{item}
-								</option>
-							))}
-						</FormSelect>
-						<span className="text-[14px] text-muted-foreground">1 USD =</span>
-						<Input
-							inputMode="decimal"
-							aria-label={`Taux de change (${code} pour 1 USD)`}
-							value={code === 'USD' ? '1' : rate}
-							disabled={code === 'USD'}
-							onChange={(event) => setRate(event.target.value)}
-							className="w-24 text-right"
-						/>
-						<Button type="submit" size="sm" disabled={save.isPending || !valid}>
-							Enregistrer
-						</Button>
-					</form>
-				) : null
-			}
-			footer={
-				save.isError ? (
-					<InlineAlert tone="danger">
-						{forbidden
-							? 'Seuls les administrateurs peuvent changer la devise.'
-							: saveError(save.error)}
-					</InlineAlert>
-				) : message ? (
-					<Notice message={message} className="w-fit" />
-				) : !admin && current !== undefined ? (
-					<p className="m-0 text-[12.5px] text-muted-foreground">
-						Seuls les administrateurs peuvent changer la devise.
-					</p>
-				) : null
-			}
-		/>
+							<FormSelect
+								aria-label="Devise"
+								value={code}
+								onChange={(event) => setCode(event.target.value)}
+								className="w-24"
+							>
+								{CURRENCIES.map((item) => (
+									<option key={item} value={item}>
+										{item}
+									</option>
+								))}
+							</FormSelect>
+							<span className="text-[14px] text-muted-foreground">1 USD =</span>
+							<Input
+								inputMode="decimal"
+								aria-label={`Taux de change (${code} pour 1 USD)`}
+								value={code === 'USD' ? '1' : rate}
+								disabled={code === 'USD'}
+								onChange={(event) => setRate(event.target.value)}
+								className="w-24 text-right"
+							/>
+							<Button
+								type="submit"
+								size="sm"
+								disabled={save.isPending || !valid}
+							>
+								Enregistrer
+							</Button>
+						</form>
+					) : null
+				}
+				footer={
+					save.isError ? (
+						<InlineAlert tone="danger">
+							{forbidden
+								? 'Seuls les administrateurs peuvent changer la devise.'
+								: saveError(save.error)}
+						</InlineAlert>
+					) : !admin && current !== undefined ? (
+						<p className="m-0 text-[12.5px] text-muted-foreground">
+							Seuls les administrateurs peuvent changer la devise.
+						</p>
+					) : null
+				}
+			/>
+		</>
 	)
 }
 

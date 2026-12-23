@@ -376,7 +376,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 				onToggleArchive={toggleArchive}
 			/>
 			<AgentTabBar agentId={agent.id} active={tab} />
-			<Notice message={message} className={message ? 'mt-5' : undefined} />
+			<Notice message={message} />
 			<div className="mt-7 flex min-w-0 flex-col gap-8">
 				{tab === 'overview' ? (
 					<OverviewTab

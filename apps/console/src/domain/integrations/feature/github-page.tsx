@@ -321,7 +321,7 @@ export function GithubPage({ banner }: Props) {
 				title="GitHub"
 				description="Les dépôts que Matos peut lire, et ce que chaque agent a le droit d'y faire."
 			/>
-			<Notice message={notice} className="mb-3" />
+			<Notice message={notice} />
 			{banner ? (
 				<InlineAlert tone="success" className="mb-3">
 					{banner}

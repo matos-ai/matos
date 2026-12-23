@@ -142,7 +142,7 @@ export function ModelRoles({
 							{saveError}
 						</InlineAlert>
 					) : null}
-					<Notice message={notice} className="mt-3" />
+					<Notice message={notice} />
 					<p className="m-0 mt-3 ml-1 text-[12.5px] text-muted-foreground">
 						Le repli sert quand toutes les clés du modèle échouent. Un
 						fournisseur personnel ne sert que les tâches lancées par la personne

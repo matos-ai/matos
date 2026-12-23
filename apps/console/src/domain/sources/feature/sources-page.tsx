@@ -108,7 +108,7 @@ export function SourcesPage() {
 					</>
 				}
 			/>
-			<Notice message={notice} className="mb-3" />
+			<Notice message={notice} />
 			<section aria-label="Sources configurées" className="grid gap-4">
 				{items.length > 0 ? (
 					<Input

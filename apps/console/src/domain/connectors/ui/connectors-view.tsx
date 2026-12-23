@@ -65,7 +65,7 @@ export function ConnectorsView({
 					{banner}
 				</InlineAlert>
 			) : null}
-			<Notice message={notice} className="mb-3" />
+			<Notice message={notice} />
 			<TabNav
 				variant="segmented"
 				className="mb-5"

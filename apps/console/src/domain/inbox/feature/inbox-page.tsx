@@ -1,5 +1,5 @@
 import { InlineAlert } from '#/components/layout/inline-alert'
-import { useNotice } from '#/components/layout/notice'
+import { Notice, useNotice } from '#/components/layout/notice'
 import { Page } from '#/components/layout/page'
 import { PageHeader } from '#/components/layout/page-header'
 import { TabNav } from '#/components/layout/tab-nav'
@@ -8,7 +8,6 @@ import { formatCount } from '#/domain/dashboard/format'
 import { useInbox, useMarkInboxRead } from '#/domain/inbox/hooks/use-inbox'
 import { INBOX_TABS, type InboxTab } from '#/domain/inbox/tabs'
 import { InboxList } from '#/domain/inbox/ui/inbox-list'
-import { Toast } from '#/domain/tasks/ui/toast'
 
 interface Props {
 	tab: InboxTab
@@ -98,7 +97,7 @@ export function InboxPage({ tab }: Props) {
 					) : null}
 				</>
 			)}
-			<Toast message={message} />
+			<Notice message={message} />
 		</Page>
 	)
 }
