@@ -9,11 +9,6 @@ import {
 	type NavItem,
 	type NavSection,
 } from '#/components/layout/nav-items'
-import {
-	RAIL_FOCUS,
-	RAIL_ICON,
-	RAIL_ITEM,
-} from '#/components/layout/rail-styles'
 import { moveFocusBetweenLinks } from '#/components/layout/roving-focus'
 import {
 	Sheet,
@@ -51,9 +46,15 @@ interface Props {
 	liveAgents?: ReadonlyArray<RailAgent>
 }
 
+const FOCUS =
+	'focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
+
+const ITEM =
+	'squircle relative flex min-h-[34px] w-full items-center gap-[11px] rounded-lg px-2.5 text-left text-[14px] whitespace-nowrap text-foreground transition-colors duration-150 hover:bg-rail-accent/60 aria-[current=page]:bg-rail-accent aria-[current=page]:font-medium'
+
 const ICON_BUTTON = cn(
 	'grid size-8 shrink-0 place-items-center rounded-lg text-rail-foreground transition-colors duration-150 hover:bg-rail-accent/60',
-	RAIL_FOCUS,
+	FOCUS,
 )
 
 const VISIBLE_CREW = 3
@@ -89,7 +90,13 @@ function WithTooltip({
 }
 
 function ItemIcon({ icon: Icon }: { icon: LucideIcon }) {
-	return <Icon aria-hidden="true" strokeWidth={1.7} className={RAIL_ICON} />
+	return (
+		<Icon
+			aria-hidden="true"
+			strokeWidth={1.7}
+			className="size-[17px] shrink-0 text-rail-foreground"
+		/>
+	)
 }
 
 function RailLink({
@@ -112,11 +119,7 @@ function RailLink({
 				to={item.to}
 				activeOptions={{ exact: item.to === '/' }}
 				aria-label={expanded ? undefined : item.label}
-				className={cn(
-					RAIL_ITEM,
-					!expanded && 'justify-center px-0',
-					RAIL_FOCUS,
-				)}
+				className={cn(ITEM, !expanded && 'justify-center px-0', FOCUS)}
 			>
 				<ItemIcon icon={item.icon} />
 				{expanded ? (
@@ -156,7 +159,7 @@ function CrewCard({ agents }: { agents: ReadonlyArray<RailAgent> }) {
 			to="/agents"
 			className={cn(
 				'squircle mx-3 mb-2.5 block rounded-xl border bg-card px-3.5 py-3 text-foreground transition-colors duration-150 hover:border-input/60',
-				RAIL_FOCUS,
+				FOCUS,
 			)}
 		>
 			<span className="flex items-center">
@@ -217,11 +220,7 @@ export function AppRail({
 							type="button"
 							onClick={onNewTask}
 							aria-label={isExpanded ? undefined : 'Nouvelle tâche'}
-							className={cn(
-								RAIL_ITEM,
-								!isExpanded && 'justify-center px-0',
-								RAIL_FOCUS,
-							)}
+							className={cn(ITEM, !isExpanded && 'justify-center px-0', FOCUS)}
 						>
 							<ItemIcon icon={Plus} />
 							{isExpanded ? (

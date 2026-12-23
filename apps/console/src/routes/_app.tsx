@@ -2,7 +2,6 @@ import {
 	createFileRoute,
 	Outlet,
 	useLocation,
-	useMatch,
 	useNavigate,
 } from '@tanstack/react-router'
 import { useMemo } from 'react'
@@ -15,8 +14,6 @@ import { NAV_SECTIONS } from '#/components/layout/nav-items'
 import type { PaletteCommand } from '#/components/layout/palette-filter'
 import { useCommandPalette } from '#/components/layout/use-command-palette'
 import { TooltipProvider } from '#/components/ui/tooltip'
-import { resolveAgentTab } from '#/domain/agent-team/agent-tabs'
-import { AgentSidebar } from '#/domain/agent-team/feature/agent-sidebar'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { usePendingApprovalsCount } from '#/domain/approvals/hooks/use-approvals'
 import { useArtifact } from '#/domain/artifacts/hooks/use-artifacts'
@@ -58,10 +55,6 @@ function AppLayout() {
 	const canExpand = useMediaQuery('(min-width: 1024px)')
 	const mobile = !useMediaQuery('(min-width: 768px)')
 	const { pathname } = useLocation()
-	const agentPage = useMatch({
-		from: '/_app/agents/$agentId/{-$tab}',
-		shouldThrow: false,
-	})
 	const navigate = useNavigate()
 	const { open, setOpen } = useCommandPalette()
 	const newTask = () => void navigate({ to: '/tasks/nouvelle' })
@@ -187,12 +180,6 @@ function AppLayout() {
 						organization={organization}
 						footer={(isExpanded) => <UserMenuFeature compact={!isExpanded} />}
 					/>
-					{agentPage ? (
-						<AgentSidebar
-							agentId={agentPage.params.agentId}
-							active={resolveAgentTab(agentPage.params.tab)}
-						/>
-					) : null}
 					<div className="flex min-h-0 min-w-0 flex-1 flex-col">
 						<BreadcrumbBar crumbs={breadcrumbs(pathname, names)} />
 						<main className="flex min-h-0 min-w-0 flex-1 flex-col">
