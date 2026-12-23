@@ -12,6 +12,7 @@ export function ProviderGapBadge({ agentId, className }: Props) {
 	return (
 		<Link
 			to="/agents/$agentId/{-$tab}"
+			resetScroll={false}
 			params={{ agentId, tab: 'runtime' }}
 			title="Choisir le fournisseur et le modèle"
 			className={cn(

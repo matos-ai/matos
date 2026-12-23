@@ -24,6 +24,7 @@ export function AgentTabBar({ agentId, active }: Props) {
 					<Link
 						key={tab.id}
 						to="/agents/$agentId/{-$tab}"
+						resetScroll={false}
 						params={{ agentId, tab: tab.id }}
 						activeProps={props}
 						inactiveProps={props}

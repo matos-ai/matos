@@ -44,7 +44,7 @@ const ITEM = cn(RAIL_ITEM, RAIL_FOCUS)
 
 export function AgentSidebarView({ agentId, active }: Props) {
 	return (
-		<aside className="sticky top-11 hidden h-[calc(100dvh-2.75rem)] w-56 shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-rail-border bg-rail lg:flex">
+		<aside className="hidden w-56 shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r border-rail-border bg-rail lg:flex">
 			<nav
 				aria-label="Sections de l'agent"
 				className="flex flex-col gap-px px-2.5 py-3"
@@ -59,6 +59,7 @@ export function AgentSidebarView({ agentId, active }: Props) {
 						<Link
 							key={tab.id}
 							to="/agents/$agentId/{-$tab}"
+							resetScroll={false}
 							params={{ agentId, tab: tab.id }}
 							activeProps={current}
 							inactiveProps={current}

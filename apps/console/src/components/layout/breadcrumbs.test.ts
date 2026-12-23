@@ -5,7 +5,6 @@ const TASK = '6f1c2a90-1111-4000-8000-000000000001'
 
 const NAMES: EntityNames = {
 	task: (id) => (id === TASK ? 'Revue sécurité quotidienne' : undefined),
-	agent: (id) => (id === 'dev' ? 'Dev (cycle autonome)' : undefined),
 	source: (id) => (id === 's-1' ? 'Pièces Chatwoot' : undefined),
 	routine: (id) => (id === 'r-1' ? 'Revue hebdomadaire' : undefined),
 	artifact: (id) => (id === 'art-1' ? 'Audit sécurité' : undefined),
@@ -29,6 +28,10 @@ describe('breadcrumbs', () => {
 		expect(breadcrumbs('/agents/organigramme')).toEqual([{ label: 'Agents' }])
 	})
 
+	it('stays on the list for an agent, whose dialog has its own trail', () => {
+		expect(breadcrumbs('/agents/dev/skills')).toEqual([{ label: 'Agents' }])
+	})
+
 	it('names a task with its short id tag', () => {
 		expect(breadcrumbs(`/tasks/${TASK.toUpperCase()}`, NAMES)).toEqual([
 			{ label: 'Tâches', to: '/tasks' },
@@ -39,11 +42,7 @@ describe('breadcrumbs', () => {
 		).toEqual({ label: '99999999', tag: '99999999' })
 	})
 
-	it('names agents, sources and routines from the lookup', () => {
-		expect(breadcrumbs('/agents/dev/skills', NAMES)).toEqual([
-			{ label: 'Agents', to: '/agents' },
-			{ label: 'Dev (cycle autonome)' },
-		])
+	it('names sources and routines from the lookup', () => {
 		expect(breadcrumbs('/sources/s-1/evenements', NAMES)).toEqual([
 			{ label: 'Sources', to: '/sources' },
 			{ label: 'Pièces Chatwoot' },
@@ -80,6 +79,6 @@ describe('breadcrumbs', () => {
 	})
 
 	it('keeps an unknown id as written', () => {
-		expect(breadcrumbs('/agents/abc%20123', NAMES)[1]?.label).toBe('abc 123')
+		expect(breadcrumbs('/sources/abc%20123', NAMES)[1]?.label).toBe('abc 123')
 	})
 })

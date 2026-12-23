@@ -35,6 +35,7 @@ export function InstructionsTab({ agentId, mode, instr, onChange }: Props) {
 						<Link
 							key={m.id}
 							to="/agents/$agentId/{-$tab}"
+							resetScroll={false}
 							params={{ agentId, tab: 'instructions' }}
 							search={{ mode: m.id }}
 							aria-current={m.id === mode ? 'page' : undefined}
