@@ -344,12 +344,13 @@ export function catalogGroups(
 	spec: RoleSpec,
 	models: ReadonlyArray<Schemas.ModelResponse>,
 	providerName: (kind: ProviderKind) => string,
+	usable: (kind: ProviderKind) => boolean,
 ): ModelGroup[] {
 	if (spec.capability === 'harness') return []
 	const capability = spec.capability
 	const groups = new Map<ProviderKind, ModelOption[]>()
 	for (const model of models) {
-		if (!model.capabilities[capability]) continue
+		if (!model.capabilities[capability] || !usable(model.provider)) continue
 		if (spec.key === 'reader' && model.provider !== 'mistral') continue
 		if (spec.key === 'transcriber' && model.provider === 'anthropic') continue
 		const options = groups.get(model.provider) ?? []
@@ -367,24 +368,33 @@ export function catalogGroups(
 
 export function harnessGroups(
 	harnesses: ReadonlyArray<Schemas.HarnessResponse>,
+	usable: (kind: ProviderKind) => boolean,
 ): ModelGroup[] {
-	return harnesses.map((harness) => ({
-		label: harness.name,
-		options: harness.models.map((model) => ({ value: model, model })),
-	}))
+	return harnesses
+		.filter((harness) => usable(harness.provider))
+		.map((harness) => ({
+			label: harness.name,
+			options: harness.models.map((model) => ({ value: model, model })),
+		}))
 }
 
 /** Le modèle choisi s'il manque au catalogue, pour ne jamais l'effacer en silence. */
 export function withCurrent(
 	groups: ReadonlyArray<ModelGroup>,
 	current: string,
+	unavailable = false,
 ): ReadonlyArray<ModelGroup> {
 	if (!current) return groups
 	if (groups.some((g) => g.options.some((o) => o.value === current)))
 		return groups
 	const model = decodeRef(current)?.model ?? current
 	return [
-		{ label: 'Choix actuel', options: [{ value: current, model }] },
+		unavailable
+			? {
+					label: 'Indisponible : aucune clé',
+					options: [{ value: current, model: `${model} (indisponible)` }],
+				}
+			: { label: 'Choix actuel', options: [{ value: current, model }] },
 		...groups,
 	]
 }

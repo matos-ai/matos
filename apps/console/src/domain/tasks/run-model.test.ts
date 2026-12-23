@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import type { Harness } from '#/domain/agent-team/harness'
+import { type Harness, keySourceOf } from '#/domain/agent-team/harness'
+import type { ProviderGroup } from '#/domain/providers/model'
 import { runModelGroups } from '#/domain/tasks/run-model'
 import { personalKey } from '#/test-utils/harnesses'
 
@@ -18,10 +19,18 @@ const HARNESSES = [
 
 const group = personalKey
 
+const from =
+	(
+		mine: ReadonlyArray<ProviderGroup> | undefined,
+		org: ReadonlyArray<ProviderGroup> | 'forbidden',
+	) =>
+	(kind: Harness['provider']) =>
+		keySourceOf(kind, mine, org)
+
 describe('runModelGroups', () => {
 	it('offers the models of the harnesses whose provider has a key', () => {
 		expect(
-			runModelGroups(HARNESSES, [group('openai')], [group('google')]),
+			runModelGroups(HARNESSES, from([group('openai')], [group('google')])),
 		).toEqual([
 			{ harness: 'Codex', models: ['gpt-6.1-sol', 'gpt-6-luna'] },
 			{ harness: 'Antigravity', models: ['gemini-3.1-pro'] },
@@ -29,11 +38,11 @@ describe('runModelGroups', () => {
 	})
 
 	it('offers nothing while the keys load or when none is connected', () => {
-		expect(runModelGroups(HARNESSES, undefined, [])).toEqual([])
-		expect(runModelGroups(HARNESSES, [], [])).toEqual([])
+		expect(runModelGroups(HARNESSES, from(undefined, []))).toEqual([])
+		expect(runModelGroups(HARNESSES, from([], []))).toEqual([])
 	})
 
 	it('keeps every harness when the organization keys cannot be read', () => {
-		expect(runModelGroups(HARNESSES, [], 'forbidden')).toHaveLength(3)
+		expect(runModelGroups(HARNESSES, from([], 'forbidden'))).toHaveLength(3)
 	})
 })

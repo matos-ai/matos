@@ -4,7 +4,7 @@ import { InlineAlert } from '#/components/layout/inline-alert'
 import { Page } from '#/components/layout/page'
 import { uniqueAgentId } from '#/domain/agent-team/agent-identity'
 import { wizardFromTemplate } from '#/domain/agent-team/agent-template'
-import { hasUsableKey, keySourceOf } from '#/domain/agent-team/harness'
+import { hasUsableKey } from '#/domain/agent-team/harness'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
 	useAgentTemplates,
@@ -23,10 +23,8 @@ import {
 } from '#/domain/agent-team/wizard'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
-import {
-	useMyProviderKeys,
-	useOrgProviders,
-} from '#/domain/providers/hooks/use-providers'
+import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
+import { useMyProviderKeys } from '#/domain/providers/hooks/use-providers'
 import { useSkillCatalog, useSkills } from '#/domain/skills/hooks/use-skills'
 
 interface Props {
@@ -99,23 +97,14 @@ function WizardFlow({ initial, notice }: FlowProps) {
 	const repositories = useGithubRepositoryChoices()
 	const harnessesQuery = useHarnesses()
 	const mine = useMyProviderKeys()
-	const org = useOrgProviders()
+	const keySourceFor = useKeySources()
 	const [savingKey, setSavingKey] = useState(false)
 	const [saveKeyFailed, setSaveKeyFailed] = useState(false)
 	const navigate = useNavigate()
 	const harnesses = harnessesQuery.data?.harnesses ?? []
 	const harness = harnesses.find((h) => h.id === state.adapter)
-	const orgKeys = org.isError
-		? 'forbidden'
-		: org.isPending
-			? undefined
-			: org.data.providers
 	const keySource = harness
-		? keySourceOf(
-				harness.provider,
-				mine.loading ? undefined : mine.groups,
-				orgKeys,
-			)
+		? keySourceFor(harness.provider)
 		: ({ kind: 'loading' } as const)
 	const keyAvailable = hasUsableKey(keySource)
 	const agents = team.data?.items ?? []

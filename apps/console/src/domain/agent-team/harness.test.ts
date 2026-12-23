@@ -39,6 +39,21 @@ describe('harness', () => {
 		expect(adapterNameOf(HARNESSES, 'x', 'Cursor')).toBe('Claude Code')
 	})
 
+	it('ignores the keys that are turned off', () => {
+		const off = (group: ReturnType<typeof personalKey>) => ({
+			...group,
+			keys: group.keys.map((key) => ({ ...key, enabled: false })),
+		})
+		const mine = [off(personalKey('openai'))]
+		expect(keySourceOf('openai', mine, []).kind).toBe('none')
+		expect(keySourceOf('openai', mine, [personalKey('openai')]).kind).toBe(
+			'organization',
+		)
+		expect(keySourceOf('openai', [], [off(personalKey('openai'))]).kind).toBe(
+			'none',
+		)
+	})
+
 	it('resolves the key source', () => {
 		const mine = [personalKey('openai', 'sk-…ab')]
 		expect(keySourceOf('openai', mine, [])).toEqual({

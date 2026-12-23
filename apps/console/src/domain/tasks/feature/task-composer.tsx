@@ -6,10 +6,7 @@ import { useDefaultAgent } from '#/domain/agent-team/hooks/use-default-agent'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { useProjects } from '#/domain/projects/hooks/use-projects'
-import {
-	useMyProviders,
-	useOrgProviders,
-} from '#/domain/providers/hooks/use-providers'
+import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import { rememberHandoff } from '#/domain/tasks/handoff'
 import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { useCreateCard } from '#/domain/tasks/hooks/use-tasks'
@@ -63,8 +60,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 	const projects = useProjects(false).data?.items ?? []
 	const defaultAgent = useDefaultAgent().data?.agent_id ?? undefined
 	const harnesses = useHarnesses().data?.harnesses ?? []
-	const mine = useMyProviders()
-	const org = useOrgProviders()
+	const keySource = useKeySources()
 	const create = useCreateCard()
 	const files = useAttachmentDrafts()
 	const navigate = useNavigate()
@@ -76,11 +72,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 
 	const generalist = agents.find((a) => a.generalist)
 	const routable = usableSpecialists(agents).length >= 2
-	const models = runModelGroups(
-		harnesses,
-		mine.isPending ? undefined : (mine.data?.providers ?? []),
-		org.isError ? 'forbidden' : org.data?.providers,
-	)
+	const models = runModelGroups(harnesses, keySource)
 	const chosenId = picked ?? initialChoice(agents, agentId, defaultAgent)
 	const automatic = chosenId === AUTO && routable
 	const agent = agents.find((a) => a.id === chosenId)

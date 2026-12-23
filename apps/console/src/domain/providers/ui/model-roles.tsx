@@ -23,6 +23,7 @@ export interface RoleRow {
 	groups: ReadonlyArray<ModelGroup>
 	/** Prérempli d'après les prix du catalogue, pas encore enregistré. */
 	suggested?: boolean
+	unavailable?: boolean
 	/** Premier modèle de repli de l'étape, absent pour une étape sans repli possible. */
 	fallback?: {
 		value: string
@@ -263,6 +264,11 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 								<span aria-hidden="true">·</span>
 								<span>{row.where}</span>
 							</>
+						) : null}
+						{row.unavailable ? (
+							<span className="text-signal-attention-ink">
+								Aucune clé pour ce fournisseur
+							</span>
 						) : null}
 						{!canManage && fallback?.model ? (
 							<span>

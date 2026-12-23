@@ -6,7 +6,7 @@ import { renderAtPath } from '#/components/layout/test-router'
 import { OrganizationProvidersPage } from '#/domain/providers/feature/organization-providers-page'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { keyResponse } from '#/test-utils/harnesses'
+import { HARNESS_LIST, keyResponse } from '#/test-utils/harnesses'
 
 const ASSIGNMENTS: Schemas.ModelAssignmentsResponse = {
 	assignments: {
@@ -298,6 +298,69 @@ describe('OrganizationProvidersPage', () => {
 		expect(calls(fetchMock, 'PUT')[0]?.body.fallbacks).toEqual({
 			writer: [{ provider: 'anthropic', model: 'claude-opus-5-5' }],
 		})
+	})
+
+	it('hides the models of providers without a key, except the saved choice', async () => {
+		const openai = CATALOG.models.slice(0, 1).map((model) => ({
+			...model,
+			id: 'gpt-6-mini',
+			provider: 'openai' as const,
+		}))
+		await open({
+			'GET /api/v1/providers': ORG,
+			'GET /api/v1/me/providers': { providers: [] },
+			'GET /api/v1/harnesses': HARNESS_LIST,
+			'GET /api/v1/model-assignments': {
+				assignments: {
+					...ASSIGNMENTS.assignments,
+					writer: { provider: 'openai', model: 'gpt-6-sol' },
+					executor: 'devstral-2',
+				},
+			},
+			'GET /api/v1/models': {
+				...CATALOG,
+				models: [...CATALOG.models, ...openai],
+			},
+		})
+		const writer = (await screen.findByRole('combobox', {
+			name: 'Modèle : Rédacteur',
+		})) as HTMLSelectElement
+		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
+		expect(writer.value).toBe('openai|gpt-6-sol')
+		expect(
+			within(writer).getByRole('option', { name: 'gpt-6-sol (indisponible)' }),
+		).toBeTruthy()
+		expect(
+			within(writer).queryByRole('option', { name: 'gpt-6-mini' }),
+		).toBeNull()
+		expect(
+			within(
+				screen.getByRole('combobox', { name: 'Modèle de repli : Rédacteur' }),
+			).queryByRole('option', { name: 'gpt-6-mini' }),
+		).toBeNull()
+		const executor = screen.getByRole('combobox', {
+			name: 'Modèle : Exécutant',
+		})
+		expect(
+			within(executor)
+				.getAllByRole('option')
+				.map((option) => option.textContent),
+		).toEqual([
+			'Modèle par défaut du harnais',
+			'devstral-2 (indisponible)',
+			'claude-opus-5',
+			'claude-sonnet-5-5',
+			'claude-haiku-5-5',
+		])
+		const embeddings = screen.getByRole('combobox', {
+			name: 'Modèle : Recherche',
+		})
+		expect(
+			within(embeddings).getByRole('option', { name: 'bge-m3' }),
+		).toBeTruthy()
+		expect(screen.getAllByText('Aucune clé pour ce fournisseur')).toHaveLength(
+			2,
+		)
 	})
 
 	it('shows a refused save and lets the admin cancel', async () => {
