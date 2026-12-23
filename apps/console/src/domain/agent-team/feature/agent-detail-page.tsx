@@ -49,7 +49,7 @@ import {
 	type TeamAgent,
 } from '#/domain/agent-team/team-agent'
 import { AgentHeader } from '#/domain/agent-team/ui/agent-header'
-import { AgentNav } from '#/domain/agent-team/ui/agent-nav'
+import { AgentTabBar } from '#/domain/agent-team/ui/agent-tab-bar'
 import { ConnectorsTab } from '#/domain/agent-team/ui/connectors-tab'
 import {
 	type DelegatedTask,
@@ -98,7 +98,7 @@ const SAVE_TABS: ReadonlyArray<AgentTabId> = [
 	'perms',
 ]
 const RECENT = 6
-const SHELL = 'px-4 pt-8 pb-16 text-[14px] leading-normal sm:px-8'
+const SHELL = 'pt-8 pb-16 text-[14px] leading-normal'
 
 const byRecent = (a: Task, b: Task) =>
 	Date.parse(b.card.updated_at) - Date.parse(a.card.updated_at)
@@ -348,181 +348,178 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 
 	return (
 		<Page className={SHELL}>
-			<div className="grid gap-8 lg:grid-cols-[176px_minmax(0,1fr)] lg:gap-10">
-				<AgentNav agentId={agent.id} active={tab} />
-				<div className="min-w-0">
-					<AgentHeader
+			<AgentHeader
+				agent={agent}
+				adapter={adapter}
+				missingProvider={missing}
+				title={form.title}
+				paused={agent.paused}
+				mood={
+					agent.paused
+						? 'sleep'
+						: runs.length > 0 || agent.status === 'running'
+							? 'running'
+							: 'idle'
+				}
+				busy={update.isPending}
+				isDefault={defaultAgent.data?.agent_id === agent.id}
+				onToggleDefault={toggleDefault}
+				onAssign={() => assign(agent.id)}
+				onTogglePause={togglePause}
+				onToggleArchive={toggleArchive}
+			/>
+			<AgentTabBar agentId={agent.id} active={tab} />
+			<Notice message={message} className={message ? 'mt-6' : undefined} />
+			<div className="mt-10 flex min-w-0 flex-col gap-10">
+				{tab === 'overview' ? (
+					<OverviewTab
 						agent={agent}
+						form={form}
 						adapter={adapter}
-						missingProvider={missing}
-						title={form.title}
-						paused={agent.paused}
-						mood={
-							agent.paused
-								? 'sleep'
-								: runs.length > 0 || agent.status === 'running'
-									? 'running'
-									: 'idle'
-						}
-						busy={update.isPending}
-						isDefault={defaultAgent.data?.agent_id === agent.id}
-						onToggleDefault={toggleDefault}
-						onAssign={() => assign(agent.id)}
-						onTogglePause={togglePause}
-						onToggleArchive={toggleArchive}
+						subCount={subs.length}
+						reportsTo={parent?.name ?? DIRECTION}
+						tasks={ownTasks.slice(0, RECENT)}
+						taskCount={ownTasks.length}
+						tasksLoading={agentCards.isPending}
+						tasksError={agentCards.isError}
+						activeRuns={runs}
+						identity={{
+							identity: identity.data,
+							loading: identity.isPending,
+							error: identity.isError,
+						}}
 					/>
-					<Notice message={message} className={message ? 'mt-6' : undefined} />
-					<div className="mt-10 flex min-w-0 flex-col gap-10">
-						{tab === 'overview' ? (
-							<OverviewTab
-								agent={agent}
-								form={form}
-								adapter={adapter}
-								subCount={subs.length}
-								reportsTo={parent?.name ?? DIRECTION}
-								tasks={ownTasks.slice(0, RECENT)}
-								taskCount={ownTasks.length}
-								tasksLoading={agentCards.isPending}
-								tasksError={agentCards.isError}
-								activeRuns={runs}
-								identity={{
-									identity: identity.data,
-									loading: identity.isPending,
-									error: identity.isError,
-								}}
-							/>
-						) : null}
-						{tab === 'instructions' ? (
-							<InstructionsTab
-								agentId={agent.id}
-								mode={mode}
-								instr={form.instr}
-								onChange={(instr) => patch({ instr })}
-							/>
-						) : null}
-						{tab === 'memory' ? (
-							<MemoryTab
-								memory={memory.data}
-								loading={memory.isPending}
-								error={memory.isError}
-								saving={replaceMemory.isPending}
-								onRemoveLine={(index) =>
-									saveMemory(
-										withoutLine(memory.data?.content ?? '', index),
-										'Ligne supprimée',
-									)
-								}
-								onSave={(content, onSaved) =>
-									saveMemory(content, 'Mémoire enregistrée', onSaved)
-								}
-							/>
-						) : null}
-						{tab === 'skills' ? (
-							<SkillsTab
-								active={agent.skills}
-								selected={selectedSkills}
-								catalog={skills.data?.items ?? []}
-								loading={skills.isPending}
-								error={skills.isError}
-								busy={update.isPending}
-								onChange={setSkillsDraft}
-								onRetry={() => void skills.refetch()}
-							/>
-						) : null}
-						{tab === 'sources' ? <SourcesTab agentId={agent.id} /> : null}
-						{tab === 'team' ? (
-							<DelegationTab
-								agent={agent}
-								ancestors={ancestors}
-								subs={subs.map((sub) => ({
-									agent: sub,
-									openTasks: openTasks(sub.id),
-								}))}
-								candidates={pool.filter(
-									(a) =>
-										a.id !== agent.id &&
-										!subs.some((sub) => sub.id === a.id) &&
-										!ancestors.some((anc) => anc.id === a.id),
-								)}
-								recent={recent}
-								form={form}
-								onChange={patch}
-								onRemove={removeSub}
-								onAssign={(sub) => assign(sub.id)}
-								onAdd={(id) =>
-									send(
-										{ reports_to: agent.id, change_summary: 'hiérarchie' },
-										id,
-										'Sous-agent ajouté',
-									)
-								}
-							/>
-						) : null}
-						{tab === 'connectors' ? (
-							<ConnectorsTab
-								connectors={connectors.data?.items ?? []}
-								loading={connectors.isPending}
-								error={connectors.isError}
-								granted={granted}
-								form={form}
-								onToggle={toggleConnector}
-								onChange={patch}
-								repositories={repositories}
-								repositoryGrants={repositoryGrants}
-								busy={update.isPending}
-								onAddRepository={addRepository}
-								onRemoveRepository={removeRepository}
-							/>
-						) : null}
-						{tab === 'runtime' ? (
-							<RuntimeTab
-								form={form}
-								harnesses={harnesses}
-								providers={providerList}
-								missingProvider={lacksProvider(
-									{
-										archived: agent.archived,
-										config: {
-											providerKey: form.providerKey,
-											fallbackProviderKey: form.fallbackProviderKey,
-										},
-									},
-									providerList.providers,
-								)}
-								reportsOptions={others}
-								onChange={patch}
-							/>
-						) : null}
-						{tab === 'perms' ? (
-							<PermsTab form={form} onChange={patch} canSetAutonomy={isAdmin} />
-						) : null}
-						{tab === 'rev' ? (
-							<RevisionsTab
-								current={agent.revision}
-								revisions={revisions.data?.items ?? []}
-								loading={revisions.isPending}
-								error={revisions.isError}
-								restoring={restore.isPending}
-								onRestore={restoreRevision}
-							/>
-						) : null}
-					</div>
-					{tab === 'skills' && skillsDirty ? (
-						<SaveBar
-							busy={update.isPending}
-							onCancel={() => setSkillsDraft(null)}
-							onSave={saveSkills}
-						/>
-					) : null}
-					{showBar ? (
-						<SaveBar
-							busy={update.isPending}
-							onCancel={() => setDraft(null)}
-							onSave={save}
-						/>
-					) : null}
-				</div>
+				) : null}
+				{tab === 'instructions' ? (
+					<InstructionsTab
+						agentId={agent.id}
+						mode={mode}
+						instr={form.instr}
+						onChange={(instr) => patch({ instr })}
+					/>
+				) : null}
+				{tab === 'memory' ? (
+					<MemoryTab
+						memory={memory.data}
+						loading={memory.isPending}
+						error={memory.isError}
+						saving={replaceMemory.isPending}
+						onRemoveLine={(index) =>
+							saveMemory(
+								withoutLine(memory.data?.content ?? '', index),
+								'Ligne supprimée',
+							)
+						}
+						onSave={(content, onSaved) =>
+							saveMemory(content, 'Mémoire enregistrée', onSaved)
+						}
+					/>
+				) : null}
+				{tab === 'skills' ? (
+					<SkillsTab
+						active={agent.skills}
+						selected={selectedSkills}
+						catalog={skills.data?.items ?? []}
+						loading={skills.isPending}
+						error={skills.isError}
+						busy={update.isPending}
+						onChange={setSkillsDraft}
+						onRetry={() => void skills.refetch()}
+					/>
+				) : null}
+				{tab === 'sources' ? <SourcesTab agentId={agent.id} /> : null}
+				{tab === 'team' ? (
+					<DelegationTab
+						agent={agent}
+						ancestors={ancestors}
+						subs={subs.map((sub) => ({
+							agent: sub,
+							openTasks: openTasks(sub.id),
+						}))}
+						candidates={pool.filter(
+							(a) =>
+								a.id !== agent.id &&
+								!subs.some((sub) => sub.id === a.id) &&
+								!ancestors.some((anc) => anc.id === a.id),
+						)}
+						recent={recent}
+						form={form}
+						onChange={patch}
+						onRemove={removeSub}
+						onAssign={(sub) => assign(sub.id)}
+						onAdd={(id) =>
+							send(
+								{ reports_to: agent.id, change_summary: 'hiérarchie' },
+								id,
+								'Sous-agent ajouté',
+							)
+						}
+					/>
+				) : null}
+				{tab === 'connectors' ? (
+					<ConnectorsTab
+						connectors={connectors.data?.items ?? []}
+						loading={connectors.isPending}
+						error={connectors.isError}
+						granted={granted}
+						form={form}
+						onToggle={toggleConnector}
+						onChange={patch}
+						repositories={repositories}
+						repositoryGrants={repositoryGrants}
+						busy={update.isPending}
+						onAddRepository={addRepository}
+						onRemoveRepository={removeRepository}
+					/>
+				) : null}
+				{tab === 'runtime' ? (
+					<RuntimeTab
+						form={form}
+						harnesses={harnesses}
+						providers={providerList}
+						missingProvider={lacksProvider(
+							{
+								archived: agent.archived,
+								config: {
+									providerKey: form.providerKey,
+									fallbackProviderKey: form.fallbackProviderKey,
+								},
+							},
+							providerList.providers,
+						)}
+						reportsOptions={others}
+						onChange={patch}
+					/>
+				) : null}
+				{tab === 'perms' ? (
+					<PermsTab form={form} onChange={patch} canSetAutonomy={isAdmin} />
+				) : null}
+				{tab === 'rev' ? (
+					<RevisionsTab
+						current={agent.revision}
+						revisions={revisions.data?.items ?? []}
+						loading={revisions.isPending}
+						error={revisions.isError}
+						restoring={restore.isPending}
+						onRestore={restoreRevision}
+					/>
+				) : null}
 			</div>
+
+			{tab === 'skills' && skillsDirty ? (
+				<SaveBar
+					busy={update.isPending}
+					onCancel={() => setSkillsDraft(null)}
+					onSave={saveSkills}
+				/>
+			) : null}
+			{showBar ? (
+				<SaveBar
+					busy={update.isPending}
+					onCancel={() => setDraft(null)}
+					onSave={save}
+				/>
+			) : null}
 		</Page>
 	)
 }

@@ -7,14 +7,14 @@ interface Props {
 	active: AgentTabId
 }
 
-const ITEM =
-	'inline-flex h-9 shrink-0 items-center whitespace-nowrap rounded-[8px] px-3 text-[14px] text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
+const TAB_CLASS =
+	'inline-flex h-11 shrink-0 items-center whitespace-nowrap border-b-2 border-transparent px-2.5 text-[14px] font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring'
 
-export function AgentNav({ agentId, active }: Props) {
+export function AgentTabBar({ agentId, active }: Props) {
 	return (
 		<nav
 			aria-label="Sections de l'agent"
-			className="flex gap-0.5 overflow-x-auto border-b pb-2 [scrollbar-width:none] lg:sticky lg:top-8 lg:-ml-3 lg:flex-col lg:self-start lg:overflow-visible lg:border-b-0 lg:pb-0 [&::-webkit-scrollbar]:hidden"
+			className="mt-8 flex lg:hidden gap-0.5 overflow-x-auto overflow-y-hidden shadow-[inset_0_-1px_0_var(--color-border)] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
 		>
 			{AGENT_TABS.map((tab) => {
 				const props = {
@@ -28,21 +28,19 @@ export function AgentNav({ agentId, active }: Props) {
 						activeProps={props}
 						inactiveProps={props}
 						className={cn(
-							ITEM,
-							tab.id === active && 'bg-secondary font-medium text-foreground',
+							TAB_CLASS,
+							tab.id === active && 'border-primary text-foreground',
 						)}
 					>
 						{tab.label}
 					</Link>
 				)
 			})}
+			<span className="min-w-6 flex-1" />
 			<Link
 				to="/audit/{-$tab}"
 				params={{ tab: 'runs' }}
-				className={cn(
-					ITEM,
-					'lg:mt-2 lg:rounded-t-none lg:border-t lg:pt-2 lg:h-11',
-				)}
+				className={cn(TAB_CLASS, 'font-normal')}
 			>
 				Audit →
 			</Link>
