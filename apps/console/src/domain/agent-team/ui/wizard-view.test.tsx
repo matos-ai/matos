@@ -7,7 +7,8 @@ import { initialWizard, type WizardState } from '#/domain/agent-team/wizard'
 import type { RepositoriesState } from '#/domain/integrations/hooks/use-github'
 import { TEMPLATES } from '#/test-utils/agent-templates'
 import { expectNoAxeViolations } from '#/test-utils/axe'
-import { chooseValue, listValues } from '#/test-utils/combobox'
+import { chooseValue } from '#/test-utils/combobox'
+import { choiceGroup } from '#/test-utils/harnesses'
 
 type Props = Parameters<typeof WizardView>[0]
 
@@ -31,10 +32,7 @@ const mount = async (
 		repositories: { kind: 'not_connected' } as RepositoriesState,
 		templates: TEMPLATES.items,
 		templatesStatus: 'success',
-		models: [
-			{ harness: 'Claude Code', models: ['claude-sonnet-5-5'] },
-			{ harness: 'Codex', models: ['gpt-6-sol', 'gpt-6-mini'] },
-		],
+		models: [choiceGroup('anthropic', 'Perso', ['claude-sonnet-5-5'])],
 		modelsLoading: false,
 		skills: [
 			{ slug: 'revue', name: 'Revue de code' },
@@ -128,19 +126,24 @@ describe('WizardView', () => {
 			'Rôle',
 			'Titre',
 			'Rapporte à',
-			'Modèle',
-			'Effort de réflexion',
+			/^Modèle :/,
 			'Cadence des réveils',
 			/Instructions de départ/,
 			'Compétences',
 		]) {
 			expect(screen.getByLabelText(label)).toBeTruthy()
 		}
-		expect(await listValues(user, screen.getByLabelText('Modèle'))).toEqual([
-			'claude-sonnet-5-5',
-			'gpt-6-sol',
-			'gpt-6-mini',
-		])
+		await user.click(screen.getByLabelText(/^Modèle :/))
+		await user.click(
+			await screen.findByRole('option', { name: 'Claude Sonnet 5.5' }),
+		)
+		expect(onChange).toHaveBeenCalledWith({
+			model: 'claude-sonnet-5-5',
+			providerKey: 'key-anthropic',
+		})
+		await user.click(screen.getByRole('radio', { name: 'Élevé' }))
+		expect(onChange).toHaveBeenCalledWith({ effort: 'Élevé' })
+		await user.keyboard('{Escape}')
 		await user.type(screen.getByLabelText('Titre'), 'R')
 		expect(onChange).toHaveBeenCalledWith({ title: 'R' })
 		await chooseValue(user, screen.getByLabelText('Compétences'), 'redaction')
@@ -154,7 +157,7 @@ describe('WizardView', () => {
 		const user = userEvent.setup()
 		const { onCreate } = await mount({ step: 'config' }, { models: [] })
 		expect(await screen.findByText(/Aucun fournisseur connecté/)).toBeTruthy()
-		expect(screen.queryByLabelText('Modèle')).toBeNull()
+		expect(screen.queryByLabelText(/^Modèle :/)).toBeNull()
 		await user.click(screen.getByRole('button', { name: "Créer l'agent" }))
 		expect(onCreate).toHaveBeenCalledTimes(1)
 	})

@@ -8,7 +8,7 @@ import {
 	useModelCatalog,
 	usePutModelAssignments,
 } from '#/domain/providers/hooks/use-model-assignments'
-import { type ProviderKind, specOf } from '#/domain/providers/model'
+import { kindName, type ProviderKind } from '#/domain/providers/model'
 import {
 	assignmentsOf,
 	catalogGroups,
@@ -65,7 +65,7 @@ export function ModelRolesSection({ canManage }: Props) {
 	const dirty =
 		ROLE_SPECS.some(({ key }) => draft[key] !== saved[key]) ||
 		!sameFallbacks(fallbacks, savedFallbacks)
-	const providerName = (kind: Parameters<typeof specOf>[0]) => specOf(kind).name
+	const providerName = kindName
 
 	const rows: RoleRow[] = ROLE_SPECS.map((spec) => {
 		const value = draft[spec.key]

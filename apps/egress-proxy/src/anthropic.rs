@@ -180,11 +180,7 @@ async fn run<C: Credentials>(
     check_body(&body, &grant.model).map_err(|reason| ProxyError::forbidden(run_id, reason))?;
     let keys = proxy
         .credentials
-        .executor_keys(
-            ProviderKind::Anthropic,
-            grant.organization_id,
-            grant.initiated_by.as_deref(),
-        )
+        .executor_keys(ProviderKind::Anthropic, &grant)
         .await?;
     if keys.is_empty() {
         return Err(ProxyError::forbidden(

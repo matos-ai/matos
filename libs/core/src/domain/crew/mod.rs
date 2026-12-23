@@ -2,11 +2,12 @@ pub mod ports;
 pub mod service;
 
 use chrono::{DateTime, Utc};
-use matos_common::{AgentId, CoreError, OrganizationId};
+use matos_common::{AgentId, CoreError, OrganizationId, ProviderKeyId};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
+use uuid::Uuid;
 
-use crate::domain::{execution::RepositoryRef, label::clean_label};
+use crate::domain::{execution::RepositoryRef, label::clean_label, provider::is_model_id};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrewAgent {
@@ -34,6 +35,13 @@ pub struct CrewAgent {
     pub created_by: String,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// A model and the one provider it runs on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ModelChoice {
+    pub key: ProviderKeyId,
+    pub model: String,
 }
 
 impl CrewAgent {
@@ -68,6 +76,28 @@ impl CrewAgent {
                 .and_then(|text| Autonomy::try_from(text).ok())
                 .unwrap_or(Autonomy::ReadOnly),
         }
+    }
+
+    /// The provider and model chosen for the agent, then its fallback. Empty
+    /// for an agent no provider was chosen for.
+    pub fn model_choices(&self) -> Vec<ModelChoice> {
+        let Some(key) = self.config.provider_key(PROVIDER_KEY_KEY) else {
+            return Vec::new();
+        };
+        let fallback = self
+            .config
+            .provider_key(FALLBACK_PROVIDER_KEY_KEY)
+            .zip(self.config.text(FALLBACK_MODEL_KEY))
+            .map(|(key, model)| ModelChoice {
+                key,
+                model: model.to_owned(),
+            });
+        std::iter::once(ModelChoice {
+            key,
+            model: self.model.clone(),
+        })
+        .chain(fallback)
+        .collect()
     }
 
     fn config_count(&self, key: &str) -> Option<usize> {
@@ -361,6 +391,9 @@ impl TryFrom<&str> for Autonomy {
 }
 
 const AUTONOMY_KEY: &str = "autonomy";
+const PROVIDER_KEY_KEY: &str = "providerKey";
+const FALLBACK_PROVIDER_KEY_KEY: &str = "fallbackProviderKey";
+const FALLBACK_MODEL_KEY: &str = "fallbackModel";
 pub const MAX_DELEGATION_DEPTH: usize = 3;
 pub const MAX_DELEGATION_PARALLEL: usize = 10;
 const DELEGATION_DEPTH_KEY: &str = "dDepth";
@@ -369,6 +402,16 @@ const BOUNDED_COUNTS: [(&str, usize); 2] = [
     (DELEGATION_DEPTH_KEY, MAX_DELEGATION_DEPTH),
     (DELEGATION_PARALLEL_KEY, MAX_DELEGATION_PARALLEL),
 ];
+
+fn parse_provider_key(name: &str, value: &Value) -> Result<Option<ProviderKeyId>, CoreError> {
+    let refused = || CoreError::Invalid(format!("{name} is a key id or empty"));
+    match value.as_str().ok_or_else(refused)? {
+        "" => Ok(None),
+        id => Uuid::parse_str(id)
+            .map(|id| Some(ProviderKeyId(id)))
+            .map_err(|_| refused()),
+    }
+}
 
 fn count_of(value: &Value) -> Option<usize> {
     match value {
@@ -384,6 +427,20 @@ pub struct AgentConfig(Map<String, Value>);
 
 impl AgentConfig {
     pub const MAX_BYTES: usize = 64 * 1024;
+
+    fn provider_key(&self, name: &str) -> Option<ProviderKeyId> {
+        self.0
+            .get(name)
+            .and_then(|value| parse_provider_key(name, value).ok())
+            .flatten()
+    }
+
+    fn text(&self, name: &str) -> Option<&str> {
+        self.0
+            .get(name)
+            .and_then(Value::as_str)
+            .filter(|text| !text.is_empty())
+    }
 
     pub fn as_map(&self) -> &Map<String, Value> {
         &self.0
@@ -417,6 +474,20 @@ impl TryFrom<Value> for AgentConfig {
                 .as_str()
                 .ok_or_else(|| CoreError::Invalid("autonomy is a string".into()))
                 .and_then(Autonomy::try_from)?;
+        }
+        for name in [PROVIDER_KEY_KEY, FALLBACK_PROVIDER_KEY_KEY] {
+            if let Some(value) = map.get(name) {
+                parse_provider_key(name, value)?;
+            }
+        }
+        if let Some(value) = map.get(FALLBACK_MODEL_KEY)
+            && !value
+                .as_str()
+                .is_some_and(|model| model.is_empty() || is_model_id(model))
+        {
+            return Err(CoreError::Invalid(format!(
+                "{FALLBACK_MODEL_KEY} is a model id or empty"
+            )));
         }
         for (key, max) in BOUNDED_COUNTS {
             let within = map.get(key).is_none_or(|value| {
@@ -712,6 +783,48 @@ pub(crate) mod tests {
         }
         let huge = serde_json::json!({"blob": "a".repeat(AgentConfig::MAX_BYTES)});
         assert!(AgentConfig::try_from(huge).is_err());
+    }
+
+    #[test]
+    fn an_agent_keeps_the_provider_chosen_for_it_and_its_fallback() {
+        let mut dev = agent(OrganizationId::new(), "dev");
+        dev.model = "claude-sonnet-5-5".into();
+        let (main, spare) = (ProviderKeyId::new(), ProviderKeyId::new());
+        let choices = |dev: &mut CrewAgent, config: Value| {
+            dev.config = AgentConfig::try_from(config).unwrap();
+            dev.model_choices()
+                .into_iter()
+                .map(|choice| (choice.key, choice.model))
+                .collect::<Vec<_>>()
+        };
+        let first = (main, "claude-sonnet-5-5".to_owned());
+        assert_eq!(choices(&mut dev, serde_json::json!({})), []);
+        assert_eq!(
+            choices(&mut dev, serde_json::json!({ "providerKey": "" })),
+            []
+        );
+        assert_eq!(
+            choices(
+                &mut dev,
+                serde_json::json!({ "providerKey": main, "fallbackProviderKey": spare, "fallbackModel": "" })
+            ),
+            std::slice::from_ref(&first)
+        );
+        assert_eq!(
+            choices(
+                &mut dev,
+                serde_json::json!({ "providerKey": main, "fallbackProviderKey": spare, "fallbackModel": "gpt-6-luna" })
+            ),
+            [first, (spare, "gpt-6-luna".to_owned())]
+        );
+        for refused in [
+            serde_json::json!({"providerKey": "anthropic"}),
+            serde_json::json!({"providerKey": 3}),
+            serde_json::json!({"fallbackProviderKey": null}),
+            serde_json::json!({"fallbackModel": "two words"}),
+        ] {
+            assert!(AgentConfig::try_from(refused.clone()).is_err(), "{refused}");
+        }
     }
 
     #[test]

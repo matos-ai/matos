@@ -14,7 +14,7 @@ use matos_core::{
     },
 };
 use sqlx::{
-    PgPool,
+    Connection, PgConnection, PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use uuid::Uuid;
@@ -41,12 +41,18 @@ fn random_hash() -> [u8; 32] {
 }
 
 async fn as_proxy(url: &str) -> PgPool {
-    let owner = PgPool::connect(url).await.unwrap();
-    sqlx::raw_sql(ROLE_SQL).execute(&owner).await.unwrap();
-    sqlx::query(&format!("ALTER ROLE {ROLE} PASSWORD '{PASSWORD}'"))
-        .execute(&owner)
+    let mut owner = PgConnection::connect(url).await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+        .bind(ROLE)
+        .execute(&mut owner)
         .await
         .unwrap();
+    sqlx::raw_sql(ROLE_SQL).execute(&mut owner).await.unwrap();
+    sqlx::query(&format!("ALTER ROLE {ROLE} PASSWORD '{PASSWORD}'"))
+        .execute(&mut owner)
+        .await
+        .unwrap();
+    owner.close().await.unwrap();
     let options = PgConnectOptions::from_str(url)
         .unwrap()
         .username(ROLE)
@@ -85,7 +91,7 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
     );
     assert!(
         usecase
-            .executor_keys(organization, Some("user-1"), ProviderKind::Anthropic)
+            .executor_keys(organization, Some("user-1"), &[], ProviderKind::Anthropic)
             .await
             .unwrap()
             .is_empty()
@@ -124,6 +130,7 @@ async fn the_proxy_role_reads_what_the_proxy_reads_and_writes_nothing() {
         writable_repositories: Vec::new(),
         attachment_paths: Vec::new(),
         initiated_by: None,
+        provider_keys: Vec::new(),
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(1),
         revoked_at: None,

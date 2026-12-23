@@ -1,7 +1,7 @@
 #![allow(clippy::unwrap_used)]
 
 use chrono::Utc;
-use matos_common::{CardId, CoreError, OrganizationId, RunId};
+use matos_common::{CardId, CoreError, OrganizationId, ProviderKeyId, RunId};
 use matos_core::{
     MatosUseCase,
     domain::{
@@ -530,6 +530,7 @@ async fn a_task_grant_is_found_by_hash_and_revoked_with_its_run() {
         writable_repositories: vec!["acme/api".parse().unwrap()],
         attachment_paths: Vec::new(),
         initiated_by: None,
+        provider_keys: vec![ProviderKeyId::new(), ProviderKeyId::new()],
         git_identity: GitIdentity::Member,
         expires_at: Utc::now() + chrono::Duration::minutes(40),
         revoked_at: None,
@@ -550,6 +551,7 @@ async fn a_task_grant_is_found_by_hash_and_revoked_with_its_run() {
     assert_eq!(found.branch, grant.branch);
     assert_eq!(found.model, "claude-sonnet-5-5");
     assert_eq!(found.companions, grant.companions);
+    assert_eq!(found.provider_keys, grant.provider_keys);
     assert_eq!(found.writable_repositories, grant.writable_repositories);
     assert_eq!(found.git_identity, GitIdentity::Member);
     let stored_identity: String =
@@ -599,6 +601,7 @@ async fn deleting_a_run_deletes_its_grants() {
                 writable_repositories: Vec::new(),
                 attachment_paths: Vec::new(),
                 initiated_by: None,
+                provider_keys: Vec::new(),
                 git_identity: GitIdentity::App,
                 expires_at: Utc::now() + chrono::Duration::minutes(1),
                 revoked_at: None,

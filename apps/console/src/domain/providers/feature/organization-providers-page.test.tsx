@@ -88,91 +88,139 @@ afterEach(() => {
 })
 
 describe('OrganizationProvidersPage', () => {
-	it('lists two keys of the organization for an admin', async () => {
-		await open({ 'GET /api/v1/providers': ORG })
-		const anthropic = await screen.findByRole('article', { name: 'Anthropic' })
-		expect(within(anthropic).getAllByRole('listitem')).toHaveLength(2)
-		expect(
-			within(anthropic).getByRole('listitem', { name: 'Secours' }),
-		).toBeTruthy()
-		expect(within(anthropic).getByText('Priorité 10')).toBeTruthy()
-		expect(within(anthropic).getByText(/Utilisée le/)).toBeTruthy()
-		expect(
-			within(anthropic).getByRole('button', { name: 'Ajouter une clé' }),
-		).toBeTruthy()
-	})
-
-	it('adds a key to the organization without asking for a model', async () => {
-		const user = userEvent.setup()
-		const fetchMock = await open({
-			'GET /api/v1/providers': ORG,
-			'POST /api/v1/providers/anthropic/keys': {
-				status: 201,
-				body: keyResponse('anthropic', { id: 'o3' }),
-			},
-		})
-		await user.click(
-			within(
-				await screen.findByRole('article', { name: 'Anthropic' }),
-			).getByRole('button', { name: 'Ajouter une clé' }),
-		)
-		expect(screen.queryByLabelText('Modèle par défaut')).toBeNull()
-		await user.type(screen.getByLabelText('Clé API'), 'sk-org')
-		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
-		expect(await screen.findByText('Anthropic : clé ajoutée')).toBeTruthy()
-		expect(calls(fetchMock, 'POST')).toEqual([
+	const PERSO: Schemas.UserProviderListResponse = {
+		providers: [
 			{
-				path: '/api/v1/providers/anthropic/keys',
-				body: { api_key: 'sk-org' },
+				kind: 'anthropic',
+				strategy: 'priority',
+				default_model: null,
+				is_default: false,
+				keys: [
+					keyResponse('anthropic', {
+						id: 'p1',
+						label: 'Perso',
+						auth: 'subscription',
+					}),
+				],
 			},
+		],
+	}
+	const BOTH = {
+		'GET /api/v1/providers': ORG,
+		'GET /api/v1/me/providers': PERSO,
+	}
+
+	async function fillAnthropic(user: ReturnType<typeof userEvent.setup>) {
+		await user.click(
+			await screen.findByRole('button', { name: 'Ajouter un fournisseur' }),
+		)
+		const dialog = await screen.findByRole('dialog')
+		await user.type(within(dialog).getByLabelText('Nom'), 'Nouveau')
+		await user.type(within(dialog).getByLabelText('Clé API'), 'sk-ant-api03-x')
+		return dialog
+	}
+
+	it('lists the providers of the organization and mine together', async () => {
+		await open(BOTH)
+		const section = await screen.findByRole('region', { name: 'Fournisseurs' })
+		await within(section).findByRole('listitem', { name: 'Perso' })
+		expect(
+			within(section)
+				.getAllByRole('listitem', { name: /Principale|Secours|Perso/ })
+				.map((row) => [
+					row.getAttribute('aria-label'),
+					within(row).getByText(/^(Organisation|Personnel)$/).textContent,
+				]),
+		).toEqual([
+			['Principale', 'Organisation'],
+			['Secours', 'Organisation'],
+			['Perso', 'Personnel'],
 		])
 	})
 
-	it('toggles, changes strategy and deletes through the organization routes', async () => {
+	it('lets an admin choose who a new provider serves', async () => {
 		const user = userEvent.setup()
 		const fetchMock = await open({
-			'GET /api/v1/providers': ORG,
-			'PATCH /api/v1/providers/keys/o2': keyResponse('anthropic', {
-				id: 'o2',
-			}),
-			'PUT /api/v1/providers/anthropic/routing': {
-				status: 204,
-				body: undefined,
+			...BOTH,
+			'POST /api/v1/providers/anthropic/keys': {
+				status: 201,
+				body: keyResponse('anthropic'),
 			},
+			'POST /api/v1/me/providers/anthropic/keys': {
+				status: 201,
+				body: keyResponse('anthropic'),
+			},
+		})
+		for (const scope of ['Organisation', 'Personnel']) {
+			const dialog = await fillAnthropic(user)
+			await user.click(within(dialog).getByRole('radio', { name: scope }))
+			await user.click(
+				within(dialog).getByRole('button', { name: 'Enregistrer' }),
+			)
+			await vi.waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		}
+		const body = { label: 'Nouveau', api_key: 'sk-ant-api03-x' }
+		expect(calls(fetchMock, 'POST')).toEqual([
+			{ path: '/api/v1/providers/anthropic/keys', body },
+			{ path: '/api/v1/me/providers/anthropic/keys', body },
+		])
+	})
+
+	it('changes and deletes a provider of the organization', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open({
+			...BOTH,
+			'PATCH /api/v1/providers/keys/o2': keyResponse('anthropic'),
 			'DELETE /api/v1/providers/keys/o1': { status: 204, body: undefined },
 		})
 		await user.click(
 			await screen.findByRole('switch', { name: 'Activer Secours' }),
 		)
-		await user.selectOptions(
-			await screen.findByLabelText('Stratégie Anthropic'),
-			'round_robin',
-		)
 		await user.click(
-			screen.getByRole('button', { name: 'Supprimer Principale' }),
+			screen.getByRole('button', { name: 'Actions pour Principale' }),
 		)
+		await user.click(await screen.findByRole('menuitem', { name: 'Supprimer' }))
 		await user.click(
-			within(screen.getByRole('alertdialog')).getByRole('button', {
+			within(await screen.findByRole('alertdialog')).getByRole('button', {
 				name: 'Supprimer',
 			}),
 		)
-		expect(await screen.findByText('Clé supprimée')).toBeTruthy()
+		expect(await screen.findByText('Fournisseur supprimé')).toBeTruthy()
 		expect(calls(fetchMock, 'PATCH')[0]).toEqual({
 			path: '/api/v1/providers/keys/o2',
 			body: { enabled: false },
 		})
-		expect(calls(fetchMock, 'PUT')[0]?.body).toEqual({
-			strategy: 'round_robin',
-		})
 		expect(calls(fetchMock, 'DELETE')).toHaveLength(1)
 	})
 
-	it('hides every admin action for a member', async () => {
-		await open({ 'GET /api/v1/providers': ORG }, false)
-		await screen.findByRole('article', { name: 'Anthropic' })
-		expect(screen.queryByRole('button', { name: 'Ajouter une clé' })).toBeNull()
-		expect(screen.queryByRole('switch')).toBeNull()
-		expect(screen.queryByLabelText('Stratégie Anthropic')).toBeNull()
+	it('lets a member manage and add personal providers only', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await open(
+			{
+				...BOTH,
+				'POST /api/v1/me/providers/anthropic/keys': {
+					status: 201,
+					body: keyResponse('anthropic'),
+				},
+			},
+			false,
+		)
+		await screen.findByRole('listitem', { name: 'Perso' })
+		expect(
+			screen.getAllByRole('switch').map((el) => el.getAttribute('aria-label')),
+		).toEqual(['Activer Perso'])
+		expect(screen.queryByText('Réglages avancés')).toBeNull()
+		const dialog = await fillAnthropic(user)
+		expect(
+			within(dialog).queryByRole('radiogroup', { name: 'Portée' }),
+		).toBeNull()
+		await user.click(
+			within(dialog).getByRole('button', { name: 'Enregistrer' }),
+		)
+		expect(await screen.findByText('Fournisseur ajouté')).toBeTruthy()
+		expect(calls(fetchMock, 'POST')[0]?.path).toBe(
+			'/api/v1/me/providers/anthropic/keys',
+		)
 	})
 
 	it('shows the roles read-only for a member', async () => {
@@ -265,7 +313,9 @@ describe('OrganizationProvidersPage', () => {
 				body: undefined,
 			},
 		})
-		const select = await screen.findByLabelText('Stratégie Anthropic')
+		const select = await screen.findByLabelText(
+			'Stratégie Anthropic · organisation',
+		)
 		await user.selectOptions(select, 'sticky')
 		await user.selectOptions(select, 'most_remaining')
 		await vi.waitFor(() => expect(calls(fetchMock, 'PUT')).toHaveLength(2))
@@ -396,18 +446,6 @@ describe('OrganizationProvidersPage', () => {
 		})
 		expect(
 			await screen.findByText('Impossible de charger les modèles des étapes.'),
-		).toBeTruthy()
-	})
-
-	it('opens the key dialog of a provider from the add menu', async () => {
-		const user = userEvent.setup()
-		await open({ 'GET /api/v1/providers': ORG })
-		await user.click(
-			await screen.findByRole('button', { name: /Ajouter un fournisseur/ }),
-		)
-		await user.click(await screen.findByRole('menuitem', { name: 'Mistral' }))
-		expect(
-			await screen.findByRole('heading', { name: 'Ajouter une clé Mistral' }),
 		).toBeTruthy()
 	})
 })

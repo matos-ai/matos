@@ -16,6 +16,7 @@ export interface WizardState {
 	title: string
 	reports: string
 	model: string
+	providerKey: string
 	effort: string
 	interval: string
 	instr: string
@@ -34,6 +35,7 @@ export function initialWizard(template = ''): WizardState {
 		title: '',
 		reports: DIRECTION,
 		model: '',
+		providerKey: '',
 		effort: 'Auto',
 		interval: '1 h',
 		instr: '',
@@ -98,6 +100,7 @@ export function buildWizardPatch(
 			...buildDefaultConfig(agent, {
 				title: w.title.trim() || w.role,
 				adapter: adapterName,
+				providerKey: w.providerKey,
 				effort: w.effort,
 				hb: w.interval !== 'Manuelle',
 				interval: w.interval === 'Manuelle' ? '1 h' : w.interval,

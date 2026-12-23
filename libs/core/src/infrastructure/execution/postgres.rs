@@ -1,5 +1,5 @@
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, RunId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, RunId};
 use matos_macros::repository;
 
 use crate::{
@@ -77,9 +77,9 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
             INSERT INTO task_grants (
                 token_sha256, run_id, organization_id, repository, branch, model, expires_at,
                 revoked_at, mode, initiated_by, companions, git_identity, writable_repositories,
-                attachment_paths
+                attachment_paths, provider_key_ids
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
             "#,
             token_sha256.as_slice(),
             grant.run_id.0,
@@ -103,6 +103,11 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
             &grant.attachment_paths,
+            &grant
+                .provider_keys
+                .iter()
+                .map(|key| key.0)
+                .collect::<Vec<_>>(),
         )
         .execute(&mut ***tx)
         .await
@@ -116,7 +121,7 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
             r#"
             SELECT run_id, organization_id, repository, branch, model, expires_at, revoked_at,
                    mode, initiated_by, companions, git_identity, writable_repositories,
-                attachment_paths
+                attachment_paths, provider_key_ids
             FROM task_grants
             WHERE token_sha256 = $1
             "#,
@@ -145,6 +150,11 @@ impl TaskGrantRepository for PgTaskGrantRepository<'_> {
                     .map(|repository| repository.parse())
                     .collect::<Result<_, _>>()?,
                 initiated_by: row.initiated_by,
+                provider_keys: row
+                    .provider_key_ids
+                    .into_iter()
+                    .map(ProviderKeyId)
+                    .collect(),
                 git_identity: GitIdentity::try_from(row.git_identity.as_str())?,
                 expires_at: row.expires_at,
                 revoked_at: row.revoked_at,

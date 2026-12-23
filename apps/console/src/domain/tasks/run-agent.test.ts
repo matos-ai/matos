@@ -127,6 +127,15 @@ describe('describeRunError', () => {
 		],
 		[error(409, 'github_not_connected'), 'github', /GitHub n'est pas connecté/],
 		[
+			error(
+				409,
+				'provider_not_usable',
+				"Le fournisseur « Équipe » de l'agent est désactivé.",
+			),
+			'message',
+			/« Équipe » de l'agent est désactivé/,
+		],
+		[
 			error(409, 'conflict', 'github_not_connected'),
 			'github',
 			/GitHub n'est pas connecté/,

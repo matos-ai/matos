@@ -18154,12 +18154,20 @@
           }
         }
       },
+      "KeyAuthDto": {
+        "type": "string",
+        "enum": [
+          "api_key",
+          "subscription"
+        ]
+      },
       "KeyResponse": {
         "type": "object",
         "description": "A provider key. The secret itself is never part of any response.",
         "required": [
           "id",
           "kind",
+          "auth",
           "label",
           "preview",
           "priority",
@@ -18168,6 +18176,9 @@
           "updated_at"
         ],
         "properties": {
+          "auth": {
+            "$ref": "#/components/schemas/KeyAuthDto"
+          },
           "base_url": {
             "type": [
               "string",

@@ -166,12 +166,15 @@ describe('team list and org chart', () => {
 		).toBeNull()
 	})
 
-	it('warns on the agents whose provider has no key', async () => {
+	it('warns on the agents without a provider', async () => {
 		mockApi({
 			'GET /api/v1/team/agents': {
 				items: [
 					teamAgent('a-claude', 'Claude', { model: 'claude-sonnet-5-5' }),
-					teamAgent('a-codex', 'Codex', { model: 'gpt-6-sol' }),
+					teamAgent('a-codex', 'Codex', {
+						model: 'gpt-6-sol',
+						config: { providerKey: 'key-openai' },
+					}),
 				],
 			},
 			...HARNESS_ROUTES,

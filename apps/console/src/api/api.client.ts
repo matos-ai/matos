@@ -830,8 +830,10 @@ export namespace Schemas {
     trigger_id: RoutineTriggerId;
     webhook_url?: (string | null) | undefined;
   };
+  export type KeyAuthDto = "api_key" | "subscription";
   export type ProviderKeyId = string;
   export type KeyResponse = {
+    auth: KeyAuthDto;
     base_url?: (string | null) | undefined;
     cooldown_until?: (string | null) | undefined;
     created_by: string;

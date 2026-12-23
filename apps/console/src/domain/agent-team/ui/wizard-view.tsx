@@ -5,14 +5,11 @@ import { Button } from '#/components/ui/button'
 import { Combobox } from '#/components/ui/combobox'
 import { FormSelect } from '#/components/ui/form-select'
 import type { AgentTemplate } from '#/domain/agent-team/agent-template'
-import {
-	DIRECTION,
-	EFFORTS,
-	ROLES,
-	WAKE_INTERVALS,
-} from '#/domain/agent-team/constants'
+import { DIRECTION, ROLES, WAKE_INTERVALS } from '#/domain/agent-team/constants'
+import type { ModelChoiceGroup } from '#/domain/agent-team/model-choice'
 import { CTL } from '#/domain/agent-team/ui/field-row'
 import { Mascot } from '#/domain/agent-team/ui/mascot'
+import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { TemplateCatalog } from '#/domain/agent-team/ui/template-catalog'
 import {
@@ -21,7 +18,6 @@ import {
 	type WizardStep,
 } from '#/domain/agent-team/wizard'
 import type { RepositoriesState } from '#/domain/integrations/hooks/use-github'
-import type { ModelGroup } from '#/domain/tasks/run-model'
 import { cn } from '#/lib/utils'
 
 export interface WizardSkill {
@@ -37,7 +33,7 @@ interface Props {
 	repositories: RepositoriesState
 	templates: ReadonlyArray<AgentTemplate>
 	templatesStatus: 'pending' | 'error' | 'success'
-	models: ReadonlyArray<ModelGroup>
+	models: ReadonlyArray<ModelChoiceGroup>
 	modelsLoading: boolean
 	skills: ReadonlyArray<WizardSkill>
 	skillsLoading: boolean
@@ -107,10 +103,12 @@ function Pill({
 
 function Field({
 	label,
+	hint,
 	wide = false,
 	children,
 }: {
 	label: string
+	hint?: string | undefined
 	wide?: boolean
 	children: ReactElement<{ id?: string }>
 }) {
@@ -124,6 +122,7 @@ function Field({
 		>
 			<label htmlFor={id}>{label}</label>
 			{cloneElement(children, { id })}
+			{hint ? <span>{hint}</span> : null}
 		</div>
 	)
 }
@@ -276,19 +275,24 @@ function ConfigForm({
 				</FormSelect>
 			</Field>
 			{modelsLoading || models.length > 0 ? (
-				<Field label="Modèle">
-					<Combobox
-						items={models.map((group) => ({
-							label: group.harness,
-							options: group.models.map((model) => ({
-								value: model,
-								label: model,
-							})),
-						}))}
-						value={state.model}
-						loading={modelsLoading}
-						onValueChange={(model) => onChange({ model })}
-						emptyText="Aucun modèle ne correspond"
+				<Field
+					label="Modèle"
+					hint={
+						models.find((group) => group.providerKey === state.providerKey)
+							?.label
+					}
+				>
+					<ModelPicker
+						label="Modèle"
+						groups={models}
+						value={state}
+						placeholder={modelsLoading ? 'Chargement…' : 'Choisir un modèle'}
+						disabled={modelsLoading}
+						effort={{
+							value: state.effort,
+							onChange: (effort) => onChange({ effort }),
+						}}
+						onChange={onChange}
 					/>
 				</Field>
 			) : (
@@ -300,15 +304,6 @@ function ConfigForm({
 					</span>
 				</div>
 			)}
-			<Field label="Effort de réflexion">
-				<FormSelect
-					className={CTL}
-					value={state.effort}
-					onChange={(event) => onChange({ effort: event.target.value })}
-				>
-					<Options values={EFFORTS} />
-				</FormSelect>
-			</Field>
 			<Field label="Cadence des réveils">
 				<FormSelect
 					className={CTL}

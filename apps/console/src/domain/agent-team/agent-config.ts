@@ -8,6 +8,9 @@ export interface AgentForm {
 	role: string
 	reports: string
 	model: string
+	providerKey: string
+	fallbackProviderKey: string
+	fallbackModel: string
 	effort: string
 	adapter: string
 	engine: string
@@ -43,6 +46,9 @@ export const FIELD_LABELS: Readonly<Record<keyof AgentForm, string>> = {
 	role: 'rôle',
 	reports: 'hiérarchie',
 	model: 'modèle',
+	providerKey: 'fournisseur',
+	fallbackProviderKey: 'fournisseur de repli',
+	fallbackModel: 'modèle de repli',
 	effort: 'effort de réflexion',
 	adapter: 'adaptateur',
 	engine: 'moteur',
@@ -110,6 +116,9 @@ export function buildDefaultConfig(
 ): ConfigFields {
 	return {
 		title: agent.role,
+		providerKey: '',
+		fallbackProviderKey: '',
+		fallbackModel: '',
 		effort: 'Auto',
 		adapter: 'Claude Code',
 		engine: 'ACP',

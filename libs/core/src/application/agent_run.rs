@@ -4,7 +4,7 @@ use matos_events::card::{CardAuthor, CardMoved};
 use matos_macros::transactional;
 use serde_json::Value;
 
-use super::{MatosUseCase, execution::COMMENT_ID_FIELD};
+use super::{MatosUseCase, execution::COMMENT_ID_FIELD, provider::serve_choices};
 use crate::{
     domain::{
         agent::SecretToken,
@@ -245,6 +245,10 @@ fn run_model_of(
     requested
         .map(|model| RunModel::try_from(ModelRequest { model, connected }))
         .transpose()
+}
+
+fn chooses_provider(agent: &CrewAgent, requested: Option<&RunModel>) -> bool {
+    requested.is_none() && !agent.model_choices().is_empty()
 }
 
 struct VettedRun {
@@ -488,7 +492,13 @@ impl MatosUseCase {
             Ok(model) => model,
             Err(refusal) => return Ok(Err(refusal)),
         };
-        if connected.is_empty() {
+        if chooses_provider(&agent, model.as_ref()) {
+            if let Err(refusal) =
+                serve_choices(&mut keys, organization_id, &subject.id, &agent).await?
+            {
+                return Ok(Err(refusal.into()));
+            }
+        } else if connected.is_empty() {
             return Ok(Err(AgentRunRefusal::NoProvider));
         }
         let usable = mcp_connector_repository
@@ -857,14 +867,25 @@ impl MatosUseCase {
                     .unwrap_or_else(|| "no executor is available".into()),
             )));
         }
-        // The executor's default harness is Claude Code: an agent whose model
-        // no harness accepts runs there.
-        let needed = model.as_ref().map_or_else(
-            || harness_of_agent(&agent.model).map_or(ProviderKind::Anthropic, Harness::provider),
-            |model| model.harness().provider(),
-        );
-        if !connected.contains(&needed) {
-            return Ok(Err(AgentRunRefusal::NoProvider));
+        if chooses_provider(&agent, model.as_ref()) {
+            if let Err(refusal) =
+                serve_choices(&mut keys, organization_id, &subject.id, &agent).await?
+            {
+                return Ok(Err(refusal.into()));
+            }
+        } else {
+            // The executor's default harness is Claude Code: an agent whose
+            // model no harness accepts runs there.
+            let needed = model.as_ref().map_or_else(
+                || {
+                    harness_of_agent(&agent.model)
+                        .map_or(ProviderKind::Anthropic, Harness::provider)
+                },
+                |model| model.harness().provider(),
+            );
+            if !connected.contains(&needed) {
+                return Ok(Err(AgentRunRefusal::NoProvider));
+            }
         }
         if PgRunRepository::new(tx)
             .has_active_execution(card_id)

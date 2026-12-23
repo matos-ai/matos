@@ -1128,6 +1128,7 @@ async fn crashed_attempt(world: &World, token: &str, output: Option<serde_json::
                 writable_repositories: Vec::new(),
                 attachment_paths: Vec::new(),
                 initiated_by: None,
+                provider_keys: Vec::new(),
                 git_identity: GitIdentity::App,
                 expires_at,
                 revoked_at: None,

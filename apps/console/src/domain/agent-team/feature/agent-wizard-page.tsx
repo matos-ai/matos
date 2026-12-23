@@ -4,7 +4,7 @@ import { InlineAlert } from '#/components/layout/inline-alert'
 import { Page } from '#/components/layout/page'
 import { uniqueAgentId } from '#/domain/agent-team/agent-identity'
 import { wizardFromTemplate } from '#/domain/agent-team/agent-template'
-import { harnessOfModel, hasUsableKey } from '#/domain/agent-team/harness'
+import { harnessOfModel } from '#/domain/agent-team/harness'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import {
 	useAgentTemplates,
@@ -12,6 +12,10 @@ import {
 	useTeamAgents,
 	useUpdateTeamAgent,
 } from '#/domain/agent-team/hooks/use-team-agents'
+import {
+	firstChoice,
+	modelChoiceGroups,
+} from '#/domain/agent-team/model-choice'
 import { describeAgentError } from '#/domain/agent-team/team-agent'
 import { WizardView } from '#/domain/agent-team/ui/wizard-view'
 import {
@@ -25,9 +29,8 @@ import {
 } from '#/domain/agent-team/wizard'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
-import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
+import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 import { useSkills } from '#/domain/skills/hooks/use-skills'
-import { runModelGroups } from '#/domain/tasks/run-model'
 
 interface Props {
 	templateSlug?: string
@@ -43,16 +46,15 @@ export function AgentWizardPage({ templateSlug }: Props) {
 	const connectorsQuery = useMcpConnectors(false)
 	const repositories = useGithubRepositoryChoices()
 	const harnessesQuery = useHarnesses()
-	const keySource = useKeySources()
+	const { providers, loading: providersLoading } = useProviderList()
 	const create = useCreateTeamAgent()
 	const configure = useUpdateTeamAgent()
 	const navigate = useNavigate()
 
 	const harnesses = harnessesQuery.data?.harnesses ?? []
-	const connected = harnesses.filter((h) => hasUsableKey(keySource(h.provider)))
 	const state = {
 		...draft,
-		model: draft.model || (connected[0]?.default_model ?? ''),
+		...(draft.model ? {} : firstChoice(harnesses, providers)),
 	}
 	const template = templates.data?.items.find((t) => t.slug === draft.template)
 	const agents = team.data?.items ?? []
@@ -135,11 +137,8 @@ export function AgentWizardPage({ templateSlug }: Props) {
 							? 'pending'
 							: 'success'
 				}
-				models={runModelGroups(harnesses, keySource)}
-				modelsLoading={
-					harnessesQuery.isPending ||
-					harnesses.some((h) => keySource(h.provider).kind === 'loading')
-				}
+				models={modelChoiceGroups(harnesses, providers)}
+				modelsLoading={harnessesQuery.isPending || providersLoading}
 				skills={skillItems.map((s) => ({ slug: s.slug, name: s.name }))}
 				skillsLoading={skills.isPending}
 				canAdvance={ready}

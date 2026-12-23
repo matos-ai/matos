@@ -12,7 +12,7 @@ pub mod triage;
 use std::{fmt, time::Duration};
 
 use chrono::{DateTime, Utc};
-use matos_common::{CoreError, OrganizationId, RunId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId, RunId};
 use serde::{Deserialize, Serialize};
 
 use self::harness::{ANTIGRAVITY_MODELS, CODEX_MODELS, Harness};
@@ -683,6 +683,8 @@ pub struct TaskGrant {
     /// Who started the run, whose own Anthropic key is used before the
     /// organization's; `None` on grants issued before it was recorded.
     pub initiated_by: Option<String>,
+    /// The only keys the run may use, in order. Empty for the usual order.
+    pub provider_keys: Vec<ProviderKeyId>,
     pub git_identity: GitIdentity,
     pub expires_at: DateTime<Utc>,
     pub revoked_at: Option<DateTime<Utc>>,
@@ -807,6 +809,7 @@ mod tests {
             writable_repositories: Vec::new(),
             attachment_paths: Vec::new(),
             initiated_by: None,
+            provider_keys: Vec::new(),
             git_identity: GitIdentity::App,
             expires_at: now + chrono::Duration::minutes(5),
             revoked_at: None,

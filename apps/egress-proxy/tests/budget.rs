@@ -36,7 +36,7 @@ use matos_egress_proxy::{
     Credentials, CredentialsError, Proxy, ProxyConfig, RegistryConfig, router,
 };
 use sqlx::{
-    PgPool,
+    Connection, PgConnection, PgPool,
     postgres::{PgConnectOptions, PgPoolOptions},
 };
 use tokio::{net::TcpListener, sync::Notify};
@@ -85,8 +85,7 @@ impl Credentials for Database {
     async fn executor_keys(
         &self,
         _: ProviderKind,
-        _: OrganizationId,
-        _: Option<&str>,
+        _: &TaskGrant,
     ) -> Result<Vec<(ProviderKeyId, SecretToken)>, CredentialsError> {
         Ok(vec![(
             ProviderKeyId(Uuid::now_v7()),
@@ -205,11 +204,18 @@ async fn world_with(
         None
     })?;
     let owner = PgPool::connect(&url).await.unwrap();
-    sqlx::raw_sql(ROLE_SQL).execute(&owner).await.unwrap();
-    sqlx::query(&format!("ALTER ROLE {ROLE} PASSWORD '{PASSWORD}'"))
-        .execute(&owner)
+    let mut setup = PgConnection::connect(&url).await.unwrap();
+    sqlx::query("SELECT pg_advisory_lock(hashtext($1))")
+        .bind(ROLE)
+        .execute(&mut setup)
         .await
         .unwrap();
+    sqlx::raw_sql(ROLE_SQL).execute(&mut setup).await.unwrap();
+    sqlx::query(&format!("ALTER ROLE {ROLE} PASSWORD '{PASSWORD}'"))
+        .execute(&mut setup)
+        .await
+        .unwrap();
+    setup.close().await.unwrap();
     let options = PgConnectOptions::from_str(&url)
         .unwrap()
         .username(ROLE)
@@ -265,6 +271,7 @@ async fn world_with(
         writable_repositories: Vec::new(),
         attachment_paths: Vec::new(),
         initiated_by: None,
+        provider_keys: Vec::new(),
         git_identity: GitIdentity::App,
         expires_at: Utc::now() + chrono::Duration::minutes(30),
         revoked_at: None,
