@@ -392,6 +392,7 @@ export namespace Schemas {
     input_tokens: number;
     model?: (string | null) | undefined;
     output_tokens: number;
+    repositories: Array<string>;
     title: string;
     updated_at: string;
   };
@@ -439,7 +440,7 @@ export namespace Schemas {
     name: string;
     notes?: (string | null) | undefined;
   };
-  export type CreateConversationRequest = { message: string };
+  export type CreateConversationRequest = { message: string; repositories?: Array<string> | undefined };
   export type DiffNoteSideDto = "new" | "old";
   export type CreateDiffNoteRequest = {
     body: string;
@@ -1182,7 +1183,11 @@ export namespace Schemas {
     name: string | null;
     notes: string | null;
   }>;
-  export type UpdateConversationRequest = Partial<{ archived: boolean | null; title: string | null }>;
+  export type UpdateConversationRequest = Partial<{
+    archived: boolean | null;
+    repositories: Array<string> | null;
+    title: string | null;
+  }>;
   export type UpdateIntegrationInstanceRequest = Partial<{
     base_url: string | null;
     database: string | null;

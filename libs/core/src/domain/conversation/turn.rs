@@ -45,6 +45,8 @@ impl Default for TurnLimits {
 pub struct TurnRequest {
     pub target: ModelTarget,
     pub history: Vec<ChatMessage>,
+    /// `owner/name` the member chose for the conversation; empty without a choice.
+    pub repositories: Vec<String>,
     pub mcp_token: SecretToken,
     pub traceparent: Option<String>,
     pub limits: TurnLimits,

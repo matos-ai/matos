@@ -6,7 +6,6 @@ import {
 	ClipboardList,
 	Ellipsis,
 	Folder,
-	GitBranch,
 	Layers,
 	Plug,
 	RotateCcw,
@@ -113,6 +112,7 @@ import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { DiffNoteDrafts } from '#/domain/tasks/ui/diff-notes'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
 import { FixCiButton } from '#/domain/tasks/ui/fix-ci-button'
+import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 import { RoutingLine } from '#/domain/tasks/ui/routing-line'
 import { StatusPill } from '#/domain/tasks/ui/status-icon'
 import { useStickToBottom } from '#/domain/tasks/ui/stick-to-bottom'
@@ -766,19 +766,10 @@ export function TaskPage({ pathId }: Props) {
 													label={`Projet ${task.card.project.name}`}
 												/>
 											) : null}
-											{repositories.map((name) => (
-												<ComposerChip
-													key={name}
-													icon={<GitBranch aria-hidden="true" />}
-													label={name}
-													mono
-													onRemove={() =>
-														changeRepositories(
-															repositories.filter((r) => r !== name),
-														)
-													}
-												/>
-											))}
+											<RepositoryChips
+												repositories={repositories}
+												onChange={changeRepositories}
+											/>
 										</ComposerChips>
 									) : null}
 								</>

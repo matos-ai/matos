@@ -16,10 +16,17 @@ import {
 	needsAnswer,
 } from '#/domain/chat/chat-state'
 import { useChatTurn } from '#/domain/chat/hooks/use-chat-turn'
-import { useConversation } from '#/domain/chat/hooks/use-conversations'
+import {
+	useConversation,
+	useUpdateConversation,
+} from '#/domain/chat/hooks/use-conversations'
 import { AssistantMessage, MessageList } from '#/domain/chat/ui/message-list'
 import { ProposalCard } from '#/domain/chat/ui/proposal-card'
-import { Composer } from '#/domain/tasks/ui/composer'
+import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { conversationOffer } from '#/domain/tasks/repository-offer'
+import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
+import { Composer, ComposerChips } from '#/domain/tasks/ui/composer'
+import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 import { formatTokens } from '#/lib/format'
 
 interface Props {
@@ -33,6 +40,8 @@ function renderCard(proposal: MessageView['cards'][number]) {
 export function ChatPage({ conversationId }: Props) {
 	const conversation = useConversation(conversationId)
 	const turn = useChatTurn(conversationId)
+	const installation = useGithubRepositoryChoices()
+	const update = useUpdateConversation()
 	const [value, setValue] = useState('')
 	const started = useRef<string | undefined>(undefined)
 	const { send, abort } = turn
@@ -56,7 +65,7 @@ export function ChatPage({ conversationId }: Props) {
 
 	function submit() {
 		const message = value.trim()
-		if (message === '' || streaming) return
+		if (message === '' || streaming || update.isPending) return
 		setValue('')
 		void send(message)
 	}
@@ -80,6 +89,15 @@ export function ChatPage({ conversationId }: Props) {
 			</Page>
 		)
 	}
+
+	const repositories =
+		(update.isPending ? update.variables.body.repositories : null) ??
+		data.conversation.repositories
+	const changeRepositories = (next: string[]) =>
+		update.mutate({
+			path: { id: conversationId },
+			body: { repositories: next },
+		})
 
 	const messages = messageViews(data.messages)
 	const { full, model, input_tokens, output_tokens } = data.conversation
@@ -141,6 +159,11 @@ export function ChatPage({ conversationId }: Props) {
 					{turn.state.error}
 				</InlineAlert>
 			) : null}
+			{update.isError ? (
+				<InlineAlert tone="danger" className="mt-4">
+					Le changement de dépôts a échoué. Réessaie.
+				</InlineAlert>
+			) : null}
 			{full ? (
 				<InlineAlert tone="info" className="mt-4">
 					{CONVERSATION_FULL_MESSAGE}{' '}
@@ -157,8 +180,26 @@ export function ChatPage({ conversationId }: Props) {
 				onValueChange={setValue}
 				onSubmit={submit}
 				submitLabel="Envoyer"
-				submitDisabled={streaming || full || value.trim() === ''}
-				attach={null}
+				submitDisabled={
+					streaming || full || update.isPending || value.trim() === ''
+				}
+				chips={
+					repositories.length > 0 ? (
+						<ComposerChips>
+							<RepositoryChips
+								repositories={repositories}
+								onChange={changeRepositories}
+							/>
+						</ComposerChips>
+					) : null
+				}
+				attach={
+					<AttachMenu
+						repositories={conversationOffer(installation, repositories)}
+						repos={repositories}
+						onRepos={changeRepositories}
+					/>
+				}
 				actions={
 					streaming ? (
 						<Button variant="outline" size="sm" onClick={abort}>

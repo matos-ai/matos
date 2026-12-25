@@ -227,6 +227,7 @@ fn request(target: matos_core::domain::provider::ModelTarget) -> TurnRequest {
             role: ChatRole::User,
             text: "Ajoute un README au dépôt test pour Acme".into(),
         }],
+        repositories: Vec::new(),
         mcp_token: SecretToken::new(EXCHANGED),
         traceparent: None,
         limits: TurnLimits::default(),

@@ -8,7 +8,7 @@ use matos_core::{
         authorization::Subject,
         conversation::{
             MessageContent, MessageRole, MessageStatus, ProposedCard, ToolRecord,
-            service::{TurnOutcome, UpdateConversation},
+            service::{NewConversation, TurnOutcome, UpdateConversation},
             turn::{ChatRole, TurnError},
         },
         provider::{ModelRef, ProviderKind},
@@ -63,6 +63,13 @@ fn usecase(pool: &PgPool) -> MatosUseCase {
     MatosUseCase::with_test_policies(pool.clone())
 }
 
+fn opening(message: &str) -> NewConversation {
+    NewConversation {
+        message: message.into(),
+        repositories: vec![],
+    }
+}
+
 fn outcome(text: &str, status: MessageStatus) -> TurnOutcome {
     TurnOutcome {
         content: MessageContent {
@@ -103,7 +110,7 @@ async fn a_conversation_round_trips_with_its_messages_and_usage() {
     let usecase = usecase(&pool);
 
     let created = usecase
-        .create_conversation(owner.clone(), "Ajoute un README au dépôt test".into())
+        .create_conversation(owner.clone(), opening("Ajoute un README au dépôt test"))
         .await
         .unwrap();
     let started = usecase
@@ -157,7 +164,7 @@ async fn only_the_owner_finds_a_conversation() {
     let other_organization = member(organization(&pool).await, "user-1");
     let usecase = usecase(&pool);
     let created = usecase
-        .create_conversation(owner.clone(), "Secret".into())
+        .create_conversation(owner.clone(), opening("Secret"))
         .await
         .unwrap();
 
@@ -196,7 +203,7 @@ async fn one_turn_at_a_time_and_the_slot_frees_when_it_finishes() {
     let owner = member(organization_id, "user-1");
     let usecase = usecase(&pool);
     let created = usecase
-        .create_conversation(owner.clone(), "Bonjour".into())
+        .create_conversation(owner.clone(), opening("Bonjour"))
         .await
         .unwrap();
 
@@ -240,7 +247,7 @@ async fn an_expired_lease_does_not_lock_the_conversation_for_good() {
     let owner = member(organization_id, "user-1");
     let usecase = usecase(&pool);
     let created = usecase
-        .create_conversation(owner.clone(), "Bonjour".into())
+        .create_conversation(owner.clone(), opening("Bonjour"))
         .await
         .unwrap();
     usecase
@@ -268,7 +275,7 @@ async fn a_full_conversation_refuses_a_new_turn() {
     let owner = member(organization_id, "user-1");
     let usecase = usecase(&pool);
     let created = usecase
-        .create_conversation(owner.clone(), "Bonjour".into())
+        .create_conversation(owner.clone(), opening("Bonjour"))
         .await
         .unwrap();
     sqlx::query(
@@ -293,7 +300,7 @@ async fn titles_can_be_changed_and_archived_conversations_leave_the_list() {
     let owner = member(organization_id, "user-1");
     let usecase = usecase(&pool);
     let created = usecase
-        .create_conversation(owner.clone(), "Bonjour".into())
+        .create_conversation(owner.clone(), opening("Bonjour"))
         .await
         .unwrap();
 
@@ -303,7 +310,7 @@ async fn titles_can_be_changed_and_archived_conversations_leave_the_list() {
             created.id,
             UpdateConversation {
                 title: Some("README Acme".into()),
-                archived: None,
+                ..UpdateConversation::default()
             },
         )
         .await
@@ -314,8 +321,8 @@ async fn titles_can_be_changed_and_archived_conversations_leave_the_list() {
             owner.clone(),
             created.id,
             UpdateConversation {
-                title: None,
                 archived: Some(true),
+                ..UpdateConversation::default()
             },
         )
         .await
@@ -345,7 +352,7 @@ async fn the_captain_is_denied_conversations_and_the_denial_is_audited() {
     captain.actor = Some("matos-agent-captain".into());
 
     let refused = usecase(&pool)
-        .create_conversation(captain, "Bonjour".into())
+        .create_conversation(captain, opening("Bonjour"))
         .await;
 
     assert!(matches!(refused, Err(CoreError::Forbidden { .. })));
@@ -366,7 +373,7 @@ async fn a_turn_whose_lease_was_taken_over_does_not_free_the_new_one() {
     let owner = member(organization_id, "user-1");
     let usecase = usecase(&pool);
     let created = usecase
-        .create_conversation(owner.clone(), "Bonjour".into())
+        .create_conversation(owner.clone(), opening("Bonjour"))
         .await
         .unwrap();
     let old = usecase
@@ -417,4 +424,55 @@ async fn a_turn_whose_lease_was_taken_over_does_not_free_the_new_one() {
         .start_conversation_turn(owner, created.id, Some("Encore".into()))
         .await
         .unwrap();
+}
+
+#[tokio::test]
+async fn the_repositories_of_a_conversation_are_kept_replaced_and_cleared() {
+    let Some(pool) = pool().await else { return };
+    let usecase = usecase(&pool);
+    let owner = member(organization(&pool).await, "user-1");
+    let created = usecase
+        .create_conversation(
+            owner.clone(),
+            NewConversation {
+                message: "Bonjour".into(),
+                repositories: vec!["acme/web".into(), "Acme/Web".into(), "acme/api".into()],
+            },
+        )
+        .await
+        .unwrap();
+    let stored = |id| {
+        let (usecase, owner) = (usecase.clone(), owner.clone());
+        async move {
+            let (conversation, _) = usecase.get_conversation(owner, id).await.unwrap();
+            conversation.repositories.as_slice().to_vec()
+        }
+    };
+    assert_eq!(stored(created.id).await, ["acme/web", "acme/api"]);
+
+    let change = |repositories: Option<Vec<String>>, title: Option<String>| UpdateConversation {
+        repositories,
+        title,
+        ..UpdateConversation::default()
+    };
+    usecase
+        .update_conversation(owner.clone(), created.id, change(None, Some("Fil".into())))
+        .await
+        .unwrap();
+    assert_eq!(stored(created.id).await, ["acme/web", "acme/api"]);
+    usecase
+        .update_conversation(owner.clone(), created.id, change(Some(vec![]), None))
+        .await
+        .unwrap();
+    assert!(stored(created.id).await.is_empty());
+
+    for refused in [
+        vec!["pas un depot".to_owned()],
+        (0..6).map(|n| format!("acme/r{n}")).collect(),
+    ] {
+        let result = usecase
+            .update_conversation(owner.clone(), created.id, change(Some(refused), None))
+            .await;
+        assert!(matches!(result, Err(CoreError::Invalid(_))));
+    }
 }

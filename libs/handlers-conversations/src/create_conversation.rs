@@ -1,5 +1,6 @@
 use axum::{Extension, Json, extract::State, http::StatusCode};
 use axum_extra::routing::TypedPath;
+use matos_core::domain::conversation::service::NewConversation;
 use matos_handlers::{ApiError, Caller};
 
 use crate::{
@@ -21,7 +22,7 @@ pub struct ConversationsPath;
         (status = 201, description = "The conversation exists with the member's first message; open the stream of the first turn with sendConversationMessage", body = CreatedConversationResponse),
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Agents may not open conversations", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "Empty or oversized message", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "Empty or oversized message, an invalid repository name, or more than 5 repositories", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
@@ -33,7 +34,13 @@ pub async fn handler<R, H, X>(
 ) -> Result<(StatusCode, Json<CreatedConversationResponse>), ApiError> {
     let conversation = state
         .usecase
-        .create_conversation(caller.subject(), request.message)
+        .create_conversation(
+            caller.subject(),
+            NewConversation {
+                message: request.message,
+                repositories: request.repositories,
+            },
+        )
         .await?;
     Ok((
         StatusCode::CREATED,

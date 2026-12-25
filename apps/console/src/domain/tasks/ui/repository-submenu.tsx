@@ -82,7 +82,7 @@ export function RepositorySubmenu({ offer, repos, onRepos }: Props) {
 					<span className="text-xs text-muted-foreground">{repos.length}</span>
 				) : null}
 			</DropdownMenuSubTrigger>
-			<DropdownMenuSubContent className="squircle w-[320px] max-w-[calc(100vw-2rem)] rounded-xl p-0">
+			<DropdownMenuSubContent className="squircle w-[320px] rounded-xl p-0 max-sm:-translate-x-53">
 				{offer.groups.length === 0 ? (
 					<Unavailable kind={offer.kind} />
 				) : (
