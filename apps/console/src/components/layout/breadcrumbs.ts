@@ -16,6 +16,7 @@ export interface EntityNames {
 const SECTION_LABELS: Readonly<Record<string, string>> = {
 	dashboard: 'Tableau de bord',
 	inbox: 'Boîte de réception',
+	transcripts: 'Transcripts',
 	tasks: 'Tâches',
 	projects: 'Projets',
 	worksites: 'Chantiers',

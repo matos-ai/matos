@@ -25,6 +25,9 @@ describe('breadcrumbs', () => {
 		expect(breadcrumbs('/tasks')).toEqual([{ label: 'Tâches' }])
 		expect(breadcrumbs('/audit/runs')).toEqual([{ label: 'Audit' }])
 		expect(breadcrumbs('/worksites')).toEqual([{ label: 'Chantiers' }])
+		expect(breadcrumbs('/transcripts/nouveau')).toEqual([
+			{ label: 'Transcripts' },
+		])
 		expect(breadcrumbs('/agents/organigramme')).toEqual([{ label: 'Agents' }])
 	})
 
