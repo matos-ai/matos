@@ -150,6 +150,29 @@ pub enum KeyAuth {
     Subscription,
 }
 
+pub const TOKEN_ONLY_MESSAGE: &str = "Anthropic n'est relié que par un jeton Claude Code, qui sert seulement les tâches liées à un dépôt : ajoute une clé API Anthropic, ou choisis un modèle d'un autre fournisseur.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyUse {
+    Direct,
+    Harness,
+}
+
+impl KeyUse {
+    pub fn accepts(self, auth: KeyAuth) -> bool {
+        match self {
+            Self::Harness => true,
+            Self::Direct => auth == KeyAuth::ApiKey,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NoTarget {
+    NotConfigured,
+    TokenOnly,
+}
+
 /// One secret of a provider in one scope. The secret never leaves the
 /// backend: the API only ever shows `preview`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -433,6 +456,12 @@ impl ModelAssignments {
 
     pub fn fallbacks_for(&self, role: AgentRole) -> &[ModelRef] {
         self.fallbacks.get(&role).map_or(&[], Vec::as_slice)
+    }
+
+    pub fn models_of(&self, role: AgentRole) -> impl Iterator<Item = &ModelRef> {
+        self.for_role(role)
+            .into_iter()
+            .chain(self.fallbacks_for(role))
     }
 
     pub fn check_fallbacks(&self) -> Result<(), CoreError> {

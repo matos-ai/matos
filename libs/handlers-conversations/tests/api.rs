@@ -909,6 +909,51 @@ async fn without_a_captain_model_the_turn_is_a_409_and_the_message_is_not_stored
 }
 
 #[tokio::test]
+async fn a_captain_served_by_a_claude_code_token_only_is_a_409_that_asks_for_a_key() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let subject = caller(&organization).subject();
+    usecase(&pool)
+        .put_provider(PutProvider {
+            subject,
+            kind: ProviderKind::Anthropic,
+            secret: SecretToken::new("sk-ant-oat01-token-0000"),
+            base_url: None,
+        })
+        .await
+        .unwrap();
+    let mut assignments = ModelAssignments::defaults("chat", "embed");
+    assignments.captain = Some(ModelRef {
+        provider: ProviderKind::Anthropic,
+        model: "claude-sonnet-5-6".into(),
+    });
+    sqlx::query(
+        "INSERT INTO model_assignments (organization_id, assignments, updated_by) VALUES ($1, $2, 'admin')",
+    )
+    .bind(organization.id.0)
+    .bind(serde_json::to_value(&assignments).unwrap())
+    .execute(&pool)
+    .await
+    .unwrap();
+    let server = serve(
+        &pool,
+        caller(&organization),
+        FakeRuntime::default(),
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    let response = server.turn(&id, json!({ "message": "Encore" })).await;
+
+    assert_eq!(response.status(), 409);
+    assert_eq!(
+        response.json::<Value>().await.unwrap()["code"],
+        "captain_needs_api_key"
+    );
+}
+
+#[tokio::test]
 async fn without_exchange_credentials_the_captain_is_unavailable() {
     let Some(pool) = pool().await else { return };
     let organization = organization(&pool).await;

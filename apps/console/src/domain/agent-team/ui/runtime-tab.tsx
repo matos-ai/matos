@@ -121,6 +121,11 @@ export function RuntimeTab({
 	onChange,
 }: Props): ReactNode {
 	const models = modelChoiceGroups(harnesses, providers.providers)
+	const chosen = providers.providers.filter(
+		({ id }) => id === form.providerKey || id === form.fallbackProviderKey,
+	)
+	const tokensOnly =
+		chosen.length > 0 && chosen.every(({ type }) => type === 'claude_code')
 	const fallback = {
 		model: form.fallbackModel,
 		providerKey: form.fallbackProviderKey,
@@ -255,6 +260,12 @@ export function RuntimeTab({
 						}}
 					/>
 				</FieldRow>
+				{tokensOnly ? (
+					<p className="m-0 border-t px-4 py-2.5 text-muted-foreground">
+						Un jeton Claude Code sert seulement les tâches liées à un dépôt.
+						Pour les autres, choisis un modèle de repli avec une clé API.
+					</p>
+				) : null}
 				<p className="m-0 border-t px-4 py-2.5 text-muted-foreground">
 					Avec un fournisseur personnel, seule la personne qui l'a ajouté peut
 					lancer l'agent.{' '}

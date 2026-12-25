@@ -2,8 +2,8 @@ use chrono::Utc;
 use matos_common::{CoreError, OrganizationId};
 
 use super::{
-    AgentRole, KeyScope, ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
-    RoutingStrategy, all_paused, candidates,
+    AgentRole, KeyScope, KeyUse, ModelAssignments, ModelRef, ModelTarget, NoTarget, ProviderAccess,
+    ProviderKey, ProviderKind, RoutingStrategy, all_paused, candidates,
     ports::{CatalogModel, ModelAssignmentRepository, ProviderKeyRepository},
 };
 use crate::domain::{
@@ -33,6 +33,13 @@ fn own_scope(subject: &Subject) -> Option<KeyScope> {
     })
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CallKeys {
+    pub accesses: Vec<ProviderAccess>,
+    pub all_paused: bool,
+    pub token_only: bool,
+}
+
 /// The keys of `kind` one call may use, in order: those of `member`, then the
 /// organization's.
 pub async fn keys_for_call<P: ProviderKeyRepository>(
@@ -40,26 +47,31 @@ pub async fn keys_for_call<P: ProviderKeyRepository>(
     organization_id: OrganizationId,
     member: Option<&KeyScope>,
     kind: ProviderKind,
-) -> Result<(Vec<ProviderAccess>, bool), CoreError> {
-    let (own, own_strategy) = match member {
+    key_use: KeyUse,
+) -> Result<CallKeys, CoreError> {
+    let (mut own, own_strategy) = match member {
         Some(scope) => (
             providers.list(organization_id, scope, Some(kind)).await?,
             providers.strategy(organization_id, scope, kind).await?,
         ),
         None => (Vec::new(), RoutingStrategy::Priority),
     };
-    let shared = providers
+    let mut shared = providers
         .list(organization_id, &KeyScope::Organization, Some(kind))
         .await?;
     let shared_strategy = providers
         .strategy(organization_id, &KeyScope::Organization, kind)
         .await?;
+    let usable = |key: &ProviderKey| key.enabled && key_use.accepts(key.auth());
+    let connected = own.iter().chain(&shared).any(|key| key.enabled);
+    own.retain(usable);
+    shared.retain(usable);
     let now = Utc::now();
-    let paused = all_paused(&own, &shared, now);
-    Ok((
-        candidates(own, own_strategy, shared, shared_strategy, now),
-        paused,
-    ))
+    Ok(CallKeys {
+        all_paused: all_paused(&own, &shared, now),
+        token_only: connected && own.is_empty() && shared.is_empty(),
+        accesses: candidates(own, own_strategy, shared, shared_strategy, now),
+    })
 }
 
 fn target_of(model: ModelRef, accesses: Vec<ProviderAccess>) -> Option<ModelTarget> {
@@ -136,6 +148,21 @@ where
         };
         let shared = kinds(self.all_accesses(organization_id, None).await?);
         let configured = kinds(self.all_accesses(organization_id, own.as_ref()).await?);
+        let mut token_only = Vec::new();
+        for kind in configured.iter().copied() {
+            let keys = keys_for_call(
+                &mut self.providers,
+                organization_id,
+                own.as_ref(),
+                kind,
+                KeyUse::Direct,
+            )
+            .await?;
+            if keys.token_only {
+                token_only.push(kind);
+            }
+        }
+        let before = self.assignments.get(organization_id).await?;
         for role in AgentRole::ALL {
             let Some(chosen) = assignments.for_role(role) else {
                 continue;
@@ -151,6 +178,20 @@ where
                 return Err(CoreError::Invalid(format!(
                     "{} has no key you can use (role {})",
                     provider.as_str(),
+                    role.as_str()
+                )));
+            }
+            let kept: Vec<&ModelRef> = before
+                .iter()
+                .flat_map(|before| before.models_of(role))
+                .collect();
+            if let Some(refused) = assignments
+                .models_of(role)
+                .find(|model| token_only.contains(&model.provider) && !kept.contains(model))
+            {
+                return Err(CoreError::Invalid(format!(
+                    "{} is only connected with a Claude Code token, which the {} role cannot use: add an API key",
+                    refused.provider.as_str(),
                     role.as_str()
                 )));
             }
@@ -182,23 +223,25 @@ where
         else {
             return Ok(None);
         };
-        let (accesses, _) = keys_for_call(
+        let keys = keys_for_call(
             &mut self.providers,
             organization_id,
             own.as_ref(),
             model.provider,
+            KeyUse::Direct,
         )
         .await?;
-        Ok(target_of(model, accesses))
+        Ok(target_of(model, keys.accesses))
     }
 
     /// The model that serves the Captain: the organization's choice, or the
-    /// writer's. `None` when the organization assigned no models at all or its
-    /// provider has no key (other than the worker's own endpoint).
+    /// writer's. No target when the organization assigned no models at all, or
+    /// when its provider has no key a direct call may use (other than the
+    /// worker's own endpoint).
     pub async fn captain_target(
         mut self,
         subject: Subject,
-    ) -> Result<Option<ModelTarget>, CoreError> {
+    ) -> Result<Result<ModelTarget, NoTarget>, CoreError> {
         let organization_id = subject.organization_id;
         let own = own_scope(&subject);
         self.require(
@@ -214,24 +257,28 @@ where
             .await?
             .and_then(|assignments| assignments.for_role(AgentRole::Captain).cloned())
         else {
-            return Ok(None);
+            return Ok(Err(NoTarget::NotConfigured));
         };
-        let (accesses, _) = keys_for_call(
+        let keys = keys_for_call(
             &mut self.providers,
             organization_id,
             own.as_ref(),
             model.provider,
+            KeyUse::Direct,
         )
         .await?;
-        Ok(match (model.provider, target_of(model.clone(), accesses)) {
-            (_, Some(target)) => Some(target),
-            (ProviderKind::OpenAiCompatible, None) => Some(ModelTarget {
-                model,
-                access: None,
-                fallbacks: Vec::new(),
-            }),
-            (_, None) => None,
-        })
+        Ok(
+            match (model.provider, target_of(model.clone(), keys.accesses)) {
+                (_, Some(target)) => Ok(target),
+                (ProviderKind::OpenAiCompatible, None) => Ok(ModelTarget {
+                    model,
+                    access: None,
+                    fallbacks: Vec::new(),
+                }),
+                (_, None) if keys.token_only => Err(NoTarget::TokenOnly),
+                (_, None) => Err(NoTarget::NotConfigured),
+            },
+        )
     }
 
     /// The model of the Routeur, which has no fallback. `None` when the
@@ -252,22 +299,25 @@ where
         else {
             return Ok(None);
         };
-        let (accesses, _) = keys_for_call(
+        let keys = keys_for_call(
             &mut self.providers,
             organization_id,
             own.as_ref(),
             model.provider,
+            KeyUse::Direct,
         )
         .await?;
-        Ok(match (model.provider, target_of(model.clone(), accesses)) {
-            (_, Some(target)) => Some(target),
-            (ProviderKind::OpenAiCompatible, None) => Some(ModelTarget {
-                model,
-                access: None,
-                fallbacks: Vec::new(),
-            }),
-            (_, None) => None,
-        })
+        Ok(
+            match (model.provider, target_of(model.clone(), keys.accesses)) {
+                (_, Some(target)) => Some(target),
+                (ProviderKind::OpenAiCompatible, None) => Some(ModelTarget {
+                    model,
+                    access: None,
+                    fallbacks: Vec::new(),
+                }),
+                (_, None) => None,
+            },
+        )
     }
 
     pub async fn reader_target(
@@ -286,14 +336,15 @@ where
         else {
             return Ok(None);
         };
-        let (accesses, _) = keys_for_call(
+        let keys = keys_for_call(
             &mut self.providers,
             organization_id,
             own.as_ref(),
             model.provider,
+            KeyUse::Direct,
         )
         .await?;
-        Ok(target_of(model, accesses))
+        Ok(target_of(model, keys.accesses))
     }
 
     async fn all_accesses(
@@ -773,7 +824,7 @@ mod tests {
 
         let key = |target: Option<ModelTarget>| target?.access?.key;
         let captain = memory.service().captain_target(subject()).await.unwrap();
-        assert_eq!(key(captain), Some(own));
+        assert_eq!(key(captain.ok()), Some(own));
         let router = memory.service().router_target(subject()).await.unwrap();
         assert_eq!(key(router), Some(own));
 
@@ -787,7 +838,7 @@ mod tests {
         };
         for refused in [other, agent] {
             let target = memory.service().captain_target(refused).await.unwrap();
-            assert_eq!(target, None);
+            assert_eq!(target, Err(NoTarget::NotConfigured));
         }
 
         let shared = memory.add_key(ProviderKind::Anthropic, "shared", 0);
@@ -886,7 +937,7 @@ mod tests {
             .captain_target(subject.clone())
             .await
             .unwrap();
-        assert_eq!(none, None);
+        assert_eq!(none, Err(NoTarget::NotConfigured));
 
         memory.add_key(ProviderKind::Anthropic, "sk-ant-api03-x", 0);
         let mut chosen = assignments();
@@ -951,5 +1002,100 @@ mod tests {
             .unwrap();
         assert_eq!(target.access, None);
         assert!(target.fallbacks.is_empty());
+    }
+    const TOKEN: &str = "sk-ant-oat01-abc";
+
+    fn assigned_to_claude(memory: &Memory) {
+        let mut chosen = assignments();
+        chosen.writer = reference(ProviderKind::Anthropic, "claude-haiku-5-5");
+        chosen.router = Some(reference(ProviderKind::Anthropic, "claude-haiku-5-5"));
+        *memory.assigned.lock().unwrap() = Some(chosen);
+    }
+
+    #[tokio::test]
+    async fn a_claude_code_token_never_serves_a_direct_call() {
+        let memory = Memory::default();
+        memory.add_key(ProviderKind::Anthropic, TOKEN, 0);
+        assigned_to_claude(&memory);
+
+        let captain = memory.service().captain_target(subject()).await.unwrap();
+        assert_eq!(captain, Err(NoTarget::TokenOnly));
+        let router = memory.service().router_target(subject()).await.unwrap();
+        assert_eq!(router, None);
+
+        let api = memory.add_key(ProviderKind::Anthropic, "sk-ant-api03-x", 9);
+        let target = memory
+            .service()
+            .captain_target(subject())
+            .await
+            .unwrap()
+            .unwrap();
+        assert_eq!(target.access.and_then(|access| access.key), Some(api));
+        assert!(target.fallbacks.is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_harness_takes_the_token_and_the_api_key() {
+        let mut memory = Memory::default();
+        let token = memory.add_key(ProviderKind::Anthropic, TOKEN, 0);
+        let api = memory.add_key(ProviderKind::Anthropic, "sk-ant-api03-x", 9);
+        let keys = keys_for_call(
+            &mut memory.keys,
+            OrganizationId::new(),
+            None,
+            ProviderKind::Anthropic,
+            KeyUse::Harness,
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            keys.accesses
+                .iter()
+                .map(|access| access.key)
+                .collect::<Vec<_>>(),
+            [Some(token), Some(api)]
+        );
+        assert!(!keys.token_only);
+    }
+
+    #[tokio::test]
+    async fn a_disabled_token_is_no_token_at_all() {
+        let memory = Memory::default();
+        memory.add_key(ProviderKind::Anthropic, TOKEN, 0);
+        memory.keys.keys.lock().unwrap()[0].enabled = false;
+        assigned_to_claude(&memory);
+        let captain = memory.service().captain_target(subject()).await.unwrap();
+        assert_eq!(captain, Err(NoTarget::NotConfigured));
+    }
+
+    #[tokio::test]
+    async fn a_new_choice_served_by_a_token_only_is_refused_and_a_kept_one_is_not() {
+        let memory = Memory::default();
+        memory.add_key(ProviderKind::Anthropic, TOKEN, 0);
+        memory.add_key(ProviderKind::OpenAiCompatible, "", 0);
+        let claude = reference(ProviderKind::Anthropic, "claude-haiku-5-5");
+        let local = assignments().embeddings;
+        let mut kept = assignments();
+        kept.extractor = claude.clone();
+        kept.judge = local.clone();
+        kept.writer = local.clone();
+        *memory.assigned.lock().unwrap() = Some(kept.clone());
+        memory
+            .service()
+            .assign(subject(), kept.clone())
+            .await
+            .unwrap();
+
+        let mut captain = kept.clone();
+        captain.captain = Some(claude.clone());
+        let mut fallback = kept;
+        fallback.fallbacks.insert(AgentRole::Writer, vec![claude]);
+        for changed in [captain, fallback] {
+            let refused = memory.service().assign(subject(), changed).await;
+            assert!(
+                matches!(&refused, Err(CoreError::Invalid(message)) if message.contains("Claude Code token")),
+                "{refused:?}"
+            );
+        }
     }
 }

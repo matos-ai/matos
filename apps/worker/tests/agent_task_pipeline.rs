@@ -1616,6 +1616,52 @@ async fn without_a_fallback_a_failing_provider_fails_the_run_and_no_other_key_is
 }
 
 #[tokio::test]
+async fn a_claude_code_token_refuses_a_run_without_a_repository_at_launch() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(Options::default(), &oauth).await else {
+        return;
+    };
+    let token = add_org_provider(&world, ProviderKind::Anthropic, "sk-ant-oat01-token").await;
+    let start = async |model: Option<&str>| {
+        let version = world
+            .usecase
+            .card_for_index(world.organization_id, world.card.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .version;
+        world
+            .usecase
+            .start_agent_run(
+                human(world.organization_id),
+                world.card.id,
+                matos_core::domain::agent_task::StartAgentRun {
+                    expected_version: version,
+                    allow_writes: false,
+                    model: model.map(str::to_owned),
+                },
+            )
+            .await
+    };
+
+    let asked = start(Some("claude-sonnet-5-5")).await;
+    choose(&world, "claude-sonnet-5-5", json!({ "providerKey": token })).await;
+    let declared = start(None).await;
+
+    for refused in [asked, declared] {
+        assert!(
+            matches!(
+                refused,
+                Err(AgentRunError::Refused(AgentRunRefusal::ProviderNotUsable(
+                    ChoiceRefusal::RepositoryOnly(_)
+                )))
+            ),
+            "{refused:?}"
+        );
+    }
+}
+
+#[tokio::test]
 async fn an_agent_on_someone_elses_personal_provider_is_refused_at_launch() {
     let oauth = OAuth::new(3600, true);
     let Some(world) = world(Options::default(), &oauth).await else {

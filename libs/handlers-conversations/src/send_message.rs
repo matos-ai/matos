@@ -27,6 +27,7 @@ use matos_core::{
         delegation::{delegate_to_mcp, ports::TokenExchanger},
         document::ports::DocumentReaderFactory,
         execution::ports::CodeHost,
+        provider::TOKEN_ONLY_MESSAGE,
     },
 };
 use matos_handlers::{ApiError, Caller};
@@ -141,6 +142,10 @@ fn refusal(error: TurnError) -> ApiError {
             code: "captain_not_configured",
             message: "no model serves the Captain: choose one in Settings > Models".into(),
         },
+        TurnError::TokenOnly => ApiError::ConflictCode {
+            code: "captain_needs_api_key",
+            message: TOKEN_ONLY_MESSAGE.into(),
+        },
         TurnError::Core(error) => error.into(),
     }
 }
@@ -162,7 +167,7 @@ fn refusal(error: TurnError) -> ApiError {
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Agents may not use conversations", body = matos_handlers::errors::ApiErrorResponse),
         (status = 404, description = "No such conversation for the caller", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 409, description = "turn_in_progress, conversation_full, captain_not_configured or captain_unavailable", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 409, description = "turn_in_progress, conversation_full, captain_not_configured, captain_needs_api_key (its provider is only connected with a Claude Code token) or captain_unavailable", body = matos_handlers::errors::ApiErrorResponse),
         (status = 422, description = "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
@@ -189,7 +194,7 @@ where
         .usecase
         .captain_target(subject.clone())
         .await?
-        .ok_or_else(|| refusal(TurnError::NotConfigured))?;
+        .map_err(|missing| refusal(missing.into()))?;
     let exchanger = state
         .exchanger
         .clone()

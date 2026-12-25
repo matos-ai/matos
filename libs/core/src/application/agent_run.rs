@@ -14,6 +14,7 @@ use crate::{
             AgentRunError, AgentRunRefusal, AgentTask, ExtraRepositories, RepositoryTarget,
             StartAgentRun, actor_of,
             delegated_access::{Delegator, delegated, delegated_connectors, may_work_on},
+            model_choice::ChoiceRefusal,
             ports::AgentTaskRepository,
             run_model::{ModelRequest, RunModel},
         },
@@ -45,7 +46,7 @@ use crate::{
         },
         member::ports::MemberRepository,
         provider::{
-            KeyScope, ModelRef, ProviderKind,
+            KeyScope, KeyUse, ModelRef, ProviderKey, ProviderKind,
             ports::{ModelAssignmentRepository, ProviderKeyRepository},
         },
         run::{
@@ -211,12 +212,12 @@ async fn usable_connectors<'a>(
 }
 
 /// The providers whose key, the member's or the organization's, is enabled.
-async fn connected_providers(
+async fn enabled_keys(
     keys: &mut PgProviderKeyRepository<'_, '_>,
     organization_id: OrganizationId,
     member: &str,
-) -> Result<Vec<ProviderKind>, CoreError> {
-    let own = keys
+) -> Result<Vec<ProviderKey>, CoreError> {
+    let mut enabled = keys
         .list(
             organization_id,
             &KeyScope::Member {
@@ -228,15 +229,28 @@ async fn connected_providers(
     let shared = keys
         .list(organization_id, &KeyScope::Organization, None)
         .await?;
-    let mut connected: Vec<ProviderKind> = own
+    enabled.extend(shared);
+    enabled.retain(|key| key.enabled);
+    Ok(enabled)
+}
+
+fn kinds_for(keys: &[ProviderKey], key_use: KeyUse) -> Vec<ProviderKind> {
+    let mut kinds: Vec<ProviderKind> = keys
         .iter()
-        .chain(&shared)
-        .filter(|key| key.enabled)
+        .filter(|key| key_use.accepts(key.auth()))
         .map(|key| key.kind)
         .collect();
-    connected.sort_by_key(|kind| kind.as_str());
-    connected.dedup();
-    Ok(connected)
+    kinds.sort_by_key(|kind| kind.as_str());
+    kinds.dedup();
+    kinds
+}
+
+fn repository_only(keys: &[ProviderKey], wanted: Option<ProviderKind>) -> Option<AgentRunRefusal> {
+    keys.iter()
+        .find(|key| {
+            wanted.is_none_or(|kind| key.kind == kind) && !KeyUse::Direct.accepts(key.auth())
+        })
+        .map(|key| ChoiceRefusal::RepositoryOnly(key.name()).into())
 }
 
 fn asked_model<'a>(for_run: Option<&'a str>, card: &'a Card) -> Option<&'a str> {
@@ -291,8 +305,8 @@ impl MatosUseCase {
         model: &str,
     ) -> Result<Result<RunModel, AgentRunRefusal>, CoreError> {
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
-        let connected =
-            connected_providers(&mut keys, subject.organization_id, &subject.id).await?;
+        let enabled = enabled_keys(&mut keys, subject.organization_id, &subject.id).await?;
+        let connected = kinds_for(&enabled, KeyUse::Harness);
         Ok(RunModel::try_from(ModelRequest {
             model,
             connected: &connected,
@@ -492,19 +506,34 @@ impl MatosUseCase {
             return Err(CoreError::Conflict("the card's agent changed".into()));
         }
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
-        let connected = connected_providers(&mut keys, organization_id, &subject.id).await?;
-        let model = match run_model_of(asked_model(command.model.as_deref(), &card), &connected) {
+        let enabled = enabled_keys(&mut keys, organization_id, &subject.id).await?;
+        let connected = kinds_for(&enabled, KeyUse::Direct);
+        let asked = asked_model(command.model.as_deref(), &card);
+        let model = match run_model_of(asked, &connected) {
             Ok(model) => model,
-            Err(refusal) => return Ok(Err(refusal)),
+            Err(refusal) => {
+                let wanted = asked.and_then(Harness::of_model).map(Harness::provider);
+                return Ok(Err(wanted
+                    .and_then(|kind| repository_only(&enabled, Some(kind)))
+                    .unwrap_or(refusal)));
+            }
         };
         if chooses_provider(&agent, model.as_ref()) {
-            if let Err(refusal) =
-                serve_choices(&mut keys, organization_id, &subject.id, &agent).await?
+            if let Err(refusal) = serve_choices(
+                &mut keys,
+                organization_id,
+                &subject.id,
+                &agent,
+                KeyUse::Direct,
+            )
+            .await?
             {
                 return Ok(Err(refusal.into()));
             }
         } else if connected.is_empty() {
-            return Ok(Err(AgentRunRefusal::NoProvider));
+            return Ok(Err(
+                repository_only(&enabled, None).unwrap_or(AgentRunRefusal::NoProvider)
+            ));
         }
         let usable = mcp_connector_repository
             .list(organization_id, Some(false))
@@ -827,7 +856,8 @@ impl MatosUseCase {
             return Ok(Err(AgentRunRefusal::AgentReadOnly));
         }
         let mut keys = PgProviderKeyRepository::new(tx, self.secrets.as_deref());
-        let connected = connected_providers(&mut keys, organization_id, &subject.id).await?;
+        let enabled = enabled_keys(&mut keys, organization_id, &subject.id).await?;
+        let connected = kinds_for(&enabled, KeyUse::Harness);
         let model = match run_model_of(asked_model(command.model.as_deref(), &card), &connected) {
             Ok(model) => model,
             Err(refusal) => return Ok(Err(refusal)),
@@ -873,8 +903,14 @@ impl MatosUseCase {
             )));
         }
         if chooses_provider(&agent, model.as_ref()) {
-            if let Err(refusal) =
-                serve_choices(&mut keys, organization_id, &subject.id, &agent).await?
+            if let Err(refusal) = serve_choices(
+                &mut keys,
+                organization_id,
+                &subject.id,
+                &agent,
+                KeyUse::Harness,
+            )
+            .await?
             {
                 return Ok(Err(refusal.into()));
             }
