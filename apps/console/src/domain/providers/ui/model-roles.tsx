@@ -3,10 +3,15 @@ import { Notice } from '#/components/layout/notice'
 import { SectionTitle } from '#/components/layout/section-title'
 import { Button } from '#/components/ui/button'
 import { Skeleton } from '#/components/ui/skeleton'
+import {
+	type ModelChoice,
+	type ModelChoiceGroup,
+	NO_CHOICE,
+} from '#/domain/agent-team/model-choice'
+import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { SettingsGroup } from '#/domain/organization/ui/settings-group'
 import {
 	type FallbackRole,
-	type ModelGroup,
 	ROLE_GROUPS,
 	type RoleKey,
 	type RoleSpec,
@@ -15,12 +20,12 @@ import { cn } from '#/lib/utils'
 
 export interface RoleRow {
 	spec: RoleSpec
-	value: string
+	choice: ModelChoice
 	/** Modèle effectivement servi, ou `null` quand l'étape reste sur son repli. */
 	model: string | null
 	provider: string | null
 	where: 'Local' | 'Cloud' | null
-	groups: ReadonlyArray<ModelGroup>
+	groups: ReadonlyArray<ModelChoiceGroup>
 	/** Prérempli d'après les prix du catalogue, pas encore enregistré. */
 	suggested?: boolean
 	unavailable?: boolean
@@ -28,9 +33,8 @@ export interface RoleRow {
 	personal?: boolean
 	/** Premier modèle de repli de l'étape, absent pour une étape sans repli possible. */
 	fallback?: {
-		value: string
-		model: string | null
-		groups: ReadonlyArray<ModelGroup>
+		choice: ModelChoice
+		groups: ReadonlyArray<ModelChoiceGroup>
 	}
 }
 
@@ -44,15 +48,12 @@ interface Props {
 	missing: ReadonlyArray<string>
 	saveError: string | null
 	notice: string | null
-	onChange: (key: RoleKey, value: string) => void
-	onFallback: (role: FallbackRole, value: string) => void
+	onChange: (key: RoleKey, choice: ModelChoice) => void
+	onFallback: (role: FallbackRole, choice: ModelChoice) => void
 	onSave: () => void
 	onReset: () => void
 	onRetry: () => void
 }
-
-const CONTROL =
-	'h-9 min-w-0 flex-1 rounded-md border bg-card px-3 font-mono text-[13px] text-foreground squircle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-60'
 
 export function ModelRoles({
 	rows,
@@ -157,55 +158,12 @@ export function ModelRoles({
 	)
 }
 
-interface SelectProps {
-	label: string
-	value: string
-	groups: ReadonlyArray<ModelGroup>
-	disabled: boolean
-	empty: string
-	required?: boolean
-	onChange: (value: string) => void
-}
-
-function ModelSelect({
-	label,
-	value,
-	groups,
-	disabled,
-	empty,
-	required = false,
-	onChange,
-}: SelectProps) {
-	return (
-		<select
-			aria-label={label}
-			value={value}
-			disabled={disabled}
-			onChange={(event) => onChange(event.target.value)}
-			className={CONTROL}
-		>
-			<option value="" disabled={required}>
-				{empty}
-			</option>
-			{groups.map((group) => (
-				<optgroup key={group.label} label={group.label}>
-					{group.options.map((option) => (
-						<option key={option.value} value={option.value}>
-							{option.model}
-						</option>
-					))}
-				</optgroup>
-			))}
-		</select>
-	)
-}
-
 interface RowProps {
 	row: RoleRow
 	canManage: boolean
 	saving: boolean
-	onChange: (key: RoleKey, value: string) => void
-	onFallback: (role: FallbackRole, value: string) => void
+	onChange: (key: RoleKey, choice: ModelChoice) => void
+	onFallback: (role: FallbackRole, choice: ModelChoice) => void
 }
 
 function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
@@ -225,28 +183,40 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 					{spec.description}
 				</span>
 			</span>
-			<span className="grid min-w-0 flex-[0_1_400px] gap-1 max-sm:flex-[1_1_100%]">
+			<span className="grid min-w-0 flex-[0_1_460px] gap-1 max-sm:flex-[1_1_100%]">
 				{canManage ? (
 					<span className="flex min-w-0 flex-wrap gap-2 sm:flex-nowrap">
-						<ModelSelect
-							label={`Modèle : ${spec.label}`}
-							value={row.value}
+						<ModelPicker
+							label={`${spec.label}, modèle`}
 							groups={row.groups}
+							value={row.choice}
+							placeholder={spec.unset ?? 'Choisir un modèle'}
 							disabled={saving}
-							empty={spec.unset ?? 'Choisir un modèle'}
-							required={spec.unset === undefined}
-							onChange={(value) => onChange(spec.key, value)}
+							onChange={(choice) => onChange(spec.key, choice)}
+							clear={
+								spec.unset === undefined
+									? undefined
+									: {
+											label: spec.unset,
+											onClear: () => onChange(spec.key, NO_CHOICE),
+										}
+							}
 						/>
 						{fallback ? (
-							<ModelSelect
-								label={`Modèle de repli : ${spec.label}`}
-								value={fallback.value}
+							<ModelPicker
+								label={`${spec.label}, modèle de repli`}
 								groups={fallback.groups}
+								value={fallback.choice}
+								placeholder="Aucun repli"
 								disabled={saving}
-								empty="Aucun repli"
-								onChange={(value) =>
-									onFallback(spec.key as FallbackRole, value)
+								onChange={(choice) =>
+									onFallback(spec.key as FallbackRole, choice)
 								}
+								clear={{
+									label: 'Retirer le modèle de repli',
+									onClear: () =>
+										onFallback(spec.key as FallbackRole, NO_CHOICE),
+								}}
 							/>
 						) : null}
 					</span>
@@ -255,7 +225,7 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 						{row.model ?? spec.unset ?? 'Non choisi'}
 					</span>
 				)}
-				{row.provider || (!canManage && fallback?.model) ? (
+				{row.provider || (!canManage && fallback?.choice.model) ? (
 					<span
 						className={cn(
 							'flex flex-wrap gap-x-1.5 text-[12px] text-muted-foreground',
@@ -277,9 +247,10 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 						{row.personal ? (
 							<span>· Personnel : sert seulement ce que tu lances</span>
 						) : null}
-						{!canManage && fallback?.model ? (
+						{!canManage && fallback?.choice.model ? (
 							<span>
-								· Repli : <span className="font-mono">{fallback.model}</span>
+								· Repli :{' '}
+								<span className="font-mono">{fallback.choice.model}</span>
 							</span>
 						) : null}
 					</span>

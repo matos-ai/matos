@@ -116,11 +116,19 @@ describe('ModelPicker', () => {
 		expect(onEffort).not.toHaveBeenCalled()
 	})
 
+	it('says when no provider has a model to offer', async () => {
+		await open({ groups: [] })
+		expect(
+			screen.getByText('Aucun fournisseur ne propose de modèle ici'),
+		).toBeTruthy()
+		expect(screen.queryByRole('group', { name: 'Fournisseurs' })).toBeNull()
+	})
+
 	it('removes an optional choice', async () => {
 		const onClear = vi.fn()
 		const { user } = await open({
 			value: { model: 'gpt-6-sol', providerKey: 'key-openai' },
-			onClear,
+			clear: { label: 'Retirer le modèle de repli', onClear },
 		})
 		await user.click(
 			screen.getByRole('button', { name: 'Retirer le modèle de repli' }),

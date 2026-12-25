@@ -82,6 +82,22 @@ function calls(fetchMock: ReturnType<typeof mockApi>, method: string) {
 		}))
 }
 
+const step = (label: string) => screen.findByRole('button', { name: label })
+
+const modelsOffered = () =>
+	within(screen.getByRole('listbox'))
+		.getAllByRole('option')
+		.map((option) => option.textContent)
+
+async function pick(
+	user: ReturnType<typeof userEvent.setup>,
+	label: RegExp,
+	model: string,
+) {
+	await user.click(await screen.findByRole('button', { name: label }))
+	await user.click(await screen.findByRole('option', { name: model }))
+}
+
 afterEach(() => {
 	vi.unstubAllGlobals()
 	clearAuth()
@@ -239,7 +255,7 @@ describe('OrganizationProvidersPage', () => {
 		expect(within(roles).getByText('bge-m3')).toBeTruthy()
 		expect(within(roles).getByText('Local')).toBeTruthy()
 		expect(within(roles).getAllByText('Comme le Rédacteur')).toHaveLength(2)
-		expect(within(roles).queryByRole('combobox')).toBeNull()
+		expect(within(roles).queryByRole('button')).toBeNull()
 		expect(within(roles).getByText(/Seuls les admins/)).toBeTruthy()
 	})
 
@@ -259,14 +275,15 @@ describe('OrganizationProvidersPage', () => {
 			.getByText('Rédacteur')
 			.closest('li') as HTMLElement
 		expect(
-			within(writer).getByRole('combobox', { name: 'Modèle : Rédacteur' }),
-		).toBeTruthy()
-		expect(
-			within(writer).getByRole('combobox', {
-				name: 'Modèle de repli : Rédacteur',
+			within(writer).getByRole('button', {
+				name: 'Rédacteur, modèle : Claude Sonnet 5.5, Anthropic',
 			}),
 		).toBeTruthy()
-		expect(steps.querySelector('svg')).toBeNull()
+		expect(
+			within(writer).getByRole('button', {
+				name: 'Rédacteur, modèle de repli : Aucun repli',
+			}),
+		).toBeTruthy()
 		expect(steps.textContent).not.toMatch(/agent/i)
 	})
 
@@ -278,11 +295,7 @@ describe('OrganizationProvidersPage', () => {
 			'GET /api/v1/models': CATALOG,
 			'PUT /api/v1/model-assignments': ASSIGNMENTS,
 		})
-		const writer = await screen.findByRole('combobox', {
-			name: 'Modèle : Rédacteur',
-		})
-		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
-		await user.selectOptions(writer, 'anthropic|claude-opus-5-5')
+		await pick(user, /^Rédacteur, modèle :/, 'Claude Opus 5.5')
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 		expect(await screen.findByText('Modèles enregistrés')).toBeTruthy()
 		expect(calls(fetchMock, 'PUT')).toEqual([
@@ -333,16 +346,10 @@ describe('OrganizationProvidersPage', () => {
 			'GET /api/v1/models': CATALOG,
 			'PUT /api/v1/model-assignments': ASSIGNMENTS,
 		})
-		const fallback = await screen.findByRole('combobox', {
-			name: 'Modèle de repli : Rédacteur',
-		})
-		await within(fallback).findByRole('option', { name: 'claude-opus-5-5' })
+		await pick(user, /^Rédacteur, modèle de repli :/, 'Claude Opus 5.5')
 		expect(
-			screen.queryByRole('combobox', {
-				name: 'Modèle de repli : Recherche',
-			}),
+			screen.queryByRole('button', { name: /^Recherche, modèle de repli/ }),
 		).toBeNull()
-		await user.selectOptions(fallback, 'anthropic|claude-opus-5-5')
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 		expect(await screen.findByText('Modèles enregistrés')).toBeTruthy()
 		expect(calls(fetchMock, 'PUT')[0]?.body.fallbacks).toEqual({
@@ -378,26 +385,26 @@ describe('OrganizationProvidersPage', () => {
 				models: [...CATALOG.models, embedder],
 			},
 		})
-		const extractor = await screen.findByRole('combobox', {
-			name: 'Modèle : Extracteur',
-		})
-		await within(extractor).findByRole('option', { name: 'claude-opus-5-5' })
-		await user.selectOptions(extractor, 'anthropic|claude-opus-5-5')
-		const step = extractor.closest('li') as HTMLElement
+		await pick(user, /^Extracteur, modèle :/, 'Claude Opus 5.5')
+		const extractor = await step('Extracteur, modèle : Claude Opus 5.5, Perso')
 		expect(
-			within(step).getByText(/Personnel : sert seulement ce que tu lances/),
+			within(extractor.closest('li') as HTMLElement).getByText(
+				/Personnel : sert seulement ce que tu lances/,
+			),
 		).toBeTruthy()
+		await user.click(await step('Recherche, modèle : Choisir un modèle'))
+		expect(screen.queryByRole('option')).toBeNull()
 		expect(
-			within(
-				screen.getByRole('combobox', { name: 'Modèle : Recherche' }),
-			).queryByRole('option', { name: 'text-embedding-4' }),
-		).toBeNull()
+			screen.getByText('Aucun fournisseur ne propose de modèle ici'),
+		).toBeTruthy()
+		await user.keyboard('{Escape}')
 		expect(
 			screen.getByText(/^Choisis un modèle pour : .*Recherche/),
 		).toBeTruthy()
 	})
 
 	it('hides the models of providers without a key, except the saved choice', async () => {
+		const user = userEvent.setup()
 		const openai = CATALOG.models.slice(0, 1).map((model) => ({
 			...model,
 			id: 'gpt-6-mini',
@@ -419,44 +426,31 @@ describe('OrganizationProvidersPage', () => {
 				models: [...CATALOG.models, ...openai],
 			},
 		})
-		const writer = (await screen.findByRole('combobox', {
-			name: 'Modèle : Rédacteur',
-		})) as HTMLSelectElement
-		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
-		expect(writer.value).toBe('openai|gpt-6-sol')
+		await user.click(await step('Rédacteur, modèle : GPT-6 Sol, Indisponible'))
+		expect(modelsOffered()).toEqual(['GPT-6 Sol'])
+		await user.click(screen.getByRole('button', { name: 'Anthropic' }))
+		expect(modelsOffered()).toEqual([
+			'Claude Haiku 5.5',
+			'Claude Sonnet 5.5',
+			'Claude Opus 5.5',
+		])
+		await user.keyboard('{Escape}')
+		await user.click(await step('Rédacteur, modèle de repli : Aucun repli'))
+		expect(screen.queryByRole('button', { name: 'OpenAI' })).toBeNull()
+		await user.keyboard('{Escape}')
+		await user.click(await step('Exécutant, modèle : Devstral 2, Indisponible'))
+		expect(modelsOffered()).toEqual(['Devstral 2'])
+		await user.click(
+			screen.getByRole('button', { name: 'Modèle par défaut du harnais' }),
+		)
 		expect(
-			within(writer).getByRole('option', { name: 'gpt-6-sol (indisponible)' }),
+			await step('Exécutant, modèle : Modèle par défaut du harnais'),
 		).toBeTruthy()
 		expect(
-			within(writer).queryByRole('option', { name: 'gpt-6-mini' }),
-		).toBeNull()
-		expect(
-			within(
-				screen.getByRole('combobox', { name: 'Modèle de repli : Rédacteur' }),
-			).queryByRole('option', { name: 'gpt-6-mini' }),
-		).toBeNull()
-		const executor = screen.getByRole('combobox', {
-			name: 'Modèle : Exécutant',
-		})
-		expect(
-			within(executor)
-				.getAllByRole('option')
-				.map((option) => option.textContent),
-		).toEqual([
-			'Modèle par défaut du harnais',
-			'devstral-2 (indisponible)',
-			'claude-opus-5',
-			'claude-sonnet-5-5',
-			'claude-haiku-5-5',
-		])
-		const embeddings = screen.getByRole('combobox', {
-			name: 'Modèle : Recherche',
-		})
-		expect(
-			within(embeddings).getByRole('option', { name: 'bge-m3' }),
+			await step('Recherche, modèle : Bge M3, Compatible OpenAI'),
 		).toBeTruthy()
 		expect(screen.getAllByText('Aucune clé pour ce fournisseur')).toHaveLength(
-			2,
+			1,
 		)
 	})
 
@@ -471,15 +465,13 @@ describe('OrganizationProvidersPage', () => {
 				body: { code: 'invalid', message: 'bad', status: 422 },
 			},
 		})
-		const writer = (await screen.findByRole('combobox', {
-			name: 'Modèle : Rédacteur',
-		})) as HTMLSelectElement
-		await within(writer).findByRole('option', { name: 'claude-opus-5-5' })
-		await user.selectOptions(writer, 'anthropic|claude-opus-5-5')
+		await pick(user, /^Rédacteur, modèle :/, 'Claude Opus 5.5')
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 		expect(await screen.findByText(/Choix refusé/)).toBeTruthy()
 		await user.click(screen.getByRole('button', { name: 'Annuler' }))
-		expect(writer.value).toBe('anthropic|claude-sonnet-5-5')
+		expect(
+			await step('Rédacteur, modèle : Claude Sonnet 5.5, Anthropic'),
+		).toBeTruthy()
 		expect(screen.queryByRole('button', { name: 'Enregistrer' })).toBeNull()
 	})
 

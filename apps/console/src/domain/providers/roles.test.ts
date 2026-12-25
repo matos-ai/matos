@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '#/api/api.client'
+import { kindSource } from '#/domain/agent-team/model-choice'
+import type { ProviderKind } from '#/domain/providers/model'
 import {
 	assignmentsOf,
 	catalogGroups,
+	choiceOf,
 	decodeRef,
 	describeAssignmentsError,
 	draftOf,
@@ -17,6 +20,7 @@ import {
 	ROLE_GROUPS,
 	ROLE_SPECS,
 	type RoleSpec,
+	refValue,
 	sameFallbacks,
 	suggestedDraft,
 	withCurrent,
@@ -53,7 +57,7 @@ function model(
 
 const spec = (key: RoleSpec['key']) =>
 	ROLE_SPECS.find((s) => s.key === key) as RoleSpec
-const name = (kind: string) => kind.toUpperCase()
+const source = (kind: ProviderKind, name?: string) => kindSource(kind, [], name)
 const all = () => true
 
 describe('model roles', () => {
@@ -126,37 +130,32 @@ describe('model roles', () => {
 			model('gpt-ocr', 'openai', { ocr: true }),
 			model('claude-sonnet-5-5', 'anthropic', { chat: true }),
 		]
-		expect(catalogGroups(spec('writer'), models, name, all)).toEqual([
+		expect(catalogGroups(spec('writer'), models, source, all)).toEqual([
 			{
-				label: 'MISTRAL',
-				options: [
-					{
-						value: 'mistral|mistral-small-latest',
-						model: 'mistral-small-latest',
-					},
-				],
+				...source('mistral'),
+				providerKey: 'mistral',
+				models: ['mistral-small-latest'],
 			},
 			{
-				label: 'ANTHROPIC',
-				options: [
-					{ value: 'anthropic|claude-sonnet-5-5', model: 'claude-sonnet-5-5' },
-				],
+				...source('anthropic'),
+				providerKey: 'anthropic',
+				models: ['claude-sonnet-5-5'],
 			},
 		])
 		expect(
-			catalogGroups(spec('reader'), models, name, all).flatMap((g) =>
-				g.options.map((o) => o.model),
+			catalogGroups(spec('reader'), models, source, all).flatMap(
+				(group) => group.models,
 			),
 		).toEqual(['mistral-ocr-latest'])
-		expect(catalogGroups(spec('executor'), models, name, all)).toEqual([])
+		expect(catalogGroups(spec('executor'), models, source, all)).toEqual([])
 		expect(
 			catalogGroups(
 				spec('writer'),
 				models,
-				name,
+				source,
 				(kind) => kind === 'anthropic',
-			).map((group) => group.label),
-		).toEqual(['ANTHROPIC'])
+			).map((group) => group.providerKey),
+		).toEqual(['anthropic'])
 	})
 
 	it('offers the models of each harness with a key to the executor', () => {
@@ -167,28 +166,34 @@ describe('model roles', () => {
 			default_model: 'gpt-5.5',
 			models: ['gpt-5.5'],
 		}
-		expect(harnessGroups([codex], all)).toEqual([
-			{ label: 'Codex', options: [{ value: 'gpt-5.5', model: 'gpt-5.5' }] },
+		expect(harnessGroups([codex], source, all)).toEqual([
+			{
+				...source('openai', 'Codex'),
+				providerKey: 'codex',
+				models: ['gpt-5.5'],
+			},
 		])
-		expect(harnessGroups([codex], () => false)).toEqual([])
+		expect(harnessGroups([codex], source, () => false)).toEqual([])
 	})
 
 	it('keeps the current choice when the catalog does not list it', () => {
-		expect(withCurrent([], 'mistral|old')).toEqual([
-			{
-				label: 'Choix actuel',
-				options: [{ value: 'mistral|old', model: 'old' }],
-			},
+		const mistral = { ...source('mistral'), providerKey: 'mistral' }
+		const groups = [{ ...mistral, models: ['a'] }]
+		const old = choiceOf('mistral|old')
+		expect(withCurrent([], old, source('mistral'))).toEqual([
+			{ ...mistral, models: ['old'] },
 		])
-		const groups = [
-			{ label: 'M', options: [{ value: 'mistral|a', model: 'a' }] },
-		]
-		expect(withCurrent(groups, 'mistral|a')).toBe(groups)
-		expect(withCurrent(groups, '')).toBe(groups)
-		expect(withCurrent(groups, 'openai|gpt', true)[0]).toEqual({
-			label: 'Indisponible : aucune clé',
-			options: [{ value: 'openai|gpt', model: 'gpt (indisponible)' }],
-		})
+		expect(withCurrent(groups, old, source('mistral'))).toEqual([
+			{ ...mistral, models: ['old', 'a'] },
+		])
+		expect(withCurrent(groups, choiceOf('mistral|a'), undefined)).toBe(groups)
+		expect(withCurrent(groups, choiceOf(''), undefined)).toBe(groups)
+		expect(withCurrent(groups, choiceOf('openai|gpt'), undefined)).toBe(groups)
+	})
+
+	it('turns a choice into the value it came from', () => {
+		expect(refValue(choiceOf('mistral|a|b'))).toBe('mistral|a|b')
+		expect(refValue(choiceOf(''))).toBe('')
 	})
 
 	it('explains a refused save', () => {

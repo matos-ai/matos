@@ -1,6 +1,9 @@
 import type { Schemas } from '#/api/api.client'
-import type { ModelChoiceGroup } from '#/domain/agent-team/model-choice'
-import { providerLabel, providersOf } from '#/domain/providers/model'
+import {
+	type ModelChoiceGroup,
+	providerSource,
+} from '#/domain/agent-team/model-choice'
+import { providersOf } from '#/domain/providers/model'
 
 export const HARNESS_LIST: Schemas.HarnessListResponse = {
 	harnesses: [
@@ -80,9 +83,8 @@ export function choiceGroup(
 	)
 	if (!provider) throw new Error(`no provider for ${kind}`)
 	return {
+		...providerSource(provider),
 		providerKey: provider.id,
-		label: providerLabel(provider),
-		provider,
 		models,
 	}
 }

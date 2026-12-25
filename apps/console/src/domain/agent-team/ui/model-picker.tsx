@@ -19,7 +19,6 @@ import {
 	type ModelChoiceGroup,
 	modelLabel,
 } from '#/domain/agent-team/model-choice'
-import { providerType, SCOPE_NAMES } from '#/domain/providers/model'
 import { ProviderLogo } from '#/domain/providers/ui/provider-logo'
 import { cn } from '#/lib/utils'
 
@@ -38,7 +37,7 @@ interface Props {
 	disabled?: boolean
 	effort?: Effort
 	onChange: (choice: ModelChoice) => void
-	onClear?: () => void
+	clear?: { label: string; onClear: () => void }
 }
 
 const FOCUS =
@@ -53,7 +52,7 @@ export function ModelPicker({
 	disabled = false,
 	effort,
 	onChange,
-	onClear,
+	clear,
 }: Props) {
 	const [open, setOpen] = useState(false)
 	const searchRef = useRef<HTMLInputElement>(null)
@@ -62,7 +61,7 @@ export function ModelPicker({
 	)
 	const summary = [
 		value.model ? modelLabel(value.model) : placeholder,
-		current?.provider.name,
+		current?.name,
 		effort && effort.value !== EFFORT_AUTO ? effort.value : undefined,
 	].filter((part) => part !== undefined)
 
@@ -74,20 +73,20 @@ export function ModelPicker({
 					id={id}
 					disabled={disabled}
 					aria-label={`${label} : ${summary.join(', ')}`}
-					className="flex min-h-[30px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+					className="@container flex min-h-[30px] w-full max-w-[460px] min-w-0 items-center gap-2 rounded-md border border-border bg-card px-2.5 text-left text-[13px] text-foreground hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
 				>
-					{current ? <ProviderLogo type={current.provider.type} /> : null}
+					{current ? <ProviderLogo type={current.type} /> : null}
 					<span
 						className={cn('truncate', !value.model && 'text-muted-foreground')}
 					>
 						{summary[0]}
 					</span>
-					<span className="min-w-0 flex-1 truncate text-muted-foreground">
+					<span className="hidden min-w-0 shrink-[99] truncate text-muted-foreground @min-[200px]:block">
 						{summary.slice(1).join(' · ')}
 					</span>
 					<ChevronDown
 						aria-hidden="true"
-						className="size-4 shrink-0 text-muted-foreground"
+						className="ml-auto size-4 shrink-0 text-muted-foreground"
 					/>
 				</button>
 			</PopoverPrimitive.Trigger>
@@ -115,11 +114,14 @@ export function ModelPicker({
 							onChange(choice)
 							if (!effort) setOpen(false)
 						}}
-						onClear={
-							onClear && value.model
-								? () => {
-										onClear()
-										setOpen(false)
+						clear={
+							clear && value.model
+								? {
+										label: clear.label,
+										onClear: () => {
+											clear.onClear()
+											setOpen(false)
+										},
 									}
 								: undefined
 						}
@@ -137,7 +139,7 @@ interface ModelColumnsProps {
 	groups: ReadonlyArray<ModelChoiceGroup>
 	value: ModelChoice
 	onChange: (choice: ModelChoice) => void
-	onClear: (() => void) | undefined
+	clear: Props['clear']
 }
 
 function matchingSections(
@@ -168,7 +170,7 @@ function ModelColumns({
 	groups,
 	value,
 	onChange,
-	onClear,
+	clear,
 }: ModelColumnsProps) {
 	const uid = useId()
 	const [shown, setShown] = useState(
@@ -216,17 +218,18 @@ function ModelColumns({
 		<>
 			<fieldset
 				aria-label="Fournisseurs"
+				hidden={groups.length === 0}
 				className="m-0 flex min-w-0 shrink-0 gap-1 overflow-auto border-0 border-b bg-rail p-1 sm:max-h-[272px] sm:flex-col sm:border-r sm:border-b-0"
 			>
-				{groups.map(({ providerKey, label: name, provider }) => {
+				{groups.map(({ providerKey, label: tooltip, name, type }) => {
 					const pressed = !searching && providerKey === shown
 					return (
 						<button
 							key={providerKey}
 							type="button"
 							aria-pressed={pressed}
-							aria-label={name}
-							title={name}
+							aria-label={tooltip}
+							title={tooltip}
 							onClick={() => {
 								setShown(providerKey)
 								setQuery('')
@@ -239,12 +242,12 @@ function ModelColumns({
 									'bg-secondary text-foreground after:absolute after:inset-x-2 after:bottom-0 after:h-0.5 after:rounded-full after:bg-primary sm:after:inset-x-auto sm:after:inset-y-2 sm:after:right-0 sm:after:h-auto sm:after:w-0.5',
 							)}
 						>
-							<ProviderLogo type={provider.type} className="size-3.5" />
+							<ProviderLogo type={type} className="size-3.5" />
 							<span
 								aria-hidden="true"
 								className="absolute right-0 bottom-0 rounded-[4px] bg-popover px-0.5 text-[9px] leading-[11px] font-semibold text-foreground"
 							>
-								{initialsOf(provider.name)}
+								{initialsOf(name)}
 							</span>
 						</button>
 					)
@@ -295,10 +298,9 @@ function ModelColumns({
 								className="m-0 truncate px-2 py-1 text-[11.5px] text-muted-foreground"
 							>
 								<span className="font-medium text-foreground">
-									{group.provider.name}
-								</span>{' '}
-								· {providerType(group.provider.type).name} ·{' '}
-								{SCOPE_NAMES[group.provider.scope]}
+									{group.name}
+								</span>
+								{group.detail ? ` · ${group.detail}` : null}
 							</p>
 							{models.map((model) => {
 								const choice = { model, providerKey: group.providerKey }
@@ -324,10 +326,7 @@ function ModelColumns({
 											index === active && 'bg-foreground/10',
 										)}
 									>
-										<ProviderLogo
-											type={group.provider.type}
-											className="size-3.5"
-										/>
+										<ProviderLogo type={group.type} className="size-3.5" />
 										<span className="min-w-0 flex-1 truncate">
 											{modelLabel(model)}
 										</span>
@@ -341,20 +340,22 @@ function ModelColumns({
 					))}
 					{flat.length === 0 ? (
 						<p className="m-0 px-2 py-3 text-muted-foreground">
-							Aucun modèle ne correspond
+							{groups.length > 0
+								? 'Aucun modèle ne correspond'
+								: 'Aucun fournisseur ne propose de modèle ici'}
 						</p>
 					) : null}
 				</div>
-				{onClear ? (
+				{clear ? (
 					<button
 						type="button"
-						onClick={onClear}
+						onClick={clear.onClear}
 						className={cn(
 							'border-t px-3 py-1.5 text-left text-muted-foreground hover:bg-secondary hover:text-foreground',
 							FOCUS,
 						)}
 					>
-						Retirer le modèle de repli
+						{clear.label}
 					</button>
 				) : null}
 			</div>
