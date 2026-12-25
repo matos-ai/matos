@@ -5,12 +5,14 @@ use matos_macros::transactional;
 use super::MatosUseCase;
 use crate::{
     domain::{
+        attachment::Attachment,
         authorization::{AccessRequest, Action, ResourceKind, Subject, require},
         budget::ports::BudgetRepository,
         conversation::{
             Conversation, Message,
             service::{
-                ConversationService, NewConversation, StartedTurn, TurnOutcome, UpdateConversation,
+                ConversationService, NewConversation, NewMessage, StartedTurn, TurnOutcome,
+                UpdateConversation,
             },
             turn::TurnError,
         },
@@ -21,18 +23,19 @@ use crate::{
 };
 
 impl MatosUseCase {
-    #[transactional(conversation, conversation_message, authz)]
+    #[transactional(conversation, conversation_message, attachment, authz)]
     pub async fn create_conversation(
         &self,
         subject: Subject,
         command: NewConversation,
     ) -> Result<Conversation, CoreError> {
+        let mut attachment_repository = attachment_repository;
         ConversationService::new(
             conversation_repository,
             conversation_message_repository,
             authz,
         )
-        .create(subject, command)
+        .create(subject, command, &mut attachment_repository)
         .await
     }
 
@@ -50,18 +53,19 @@ impl MatosUseCase {
         .await
     }
 
-    #[transactional(conversation, conversation_message, authz)]
+    #[transactional(conversation, conversation_message, attachment, authz)]
     pub async fn get_conversation(
         &self,
         subject: Subject,
         id: ConversationId,
-    ) -> Result<(Conversation, Vec<Message>), CoreError> {
+    ) -> Result<(Conversation, Vec<Message>, Vec<Attachment>), CoreError> {
+        let mut attachment_repository = attachment_repository;
         ConversationService::new(
             conversation_repository,
             conversation_message_repository,
             authz,
         )
-        .get(subject, id)
+        .get(subject, id, &mut attachment_repository)
         .await
     }
 
@@ -102,26 +106,27 @@ impl MatosUseCase {
         &self,
         subject: Subject,
         id: ConversationId,
-        message: Option<String>,
+        message: Option<NewMessage>,
     ) -> Result<StartedTurn, TurnError> {
         self.start_turn_stored(subject, id, message)
             .await
             .map_err(TurnError::from)?
     }
 
-    #[transactional(conversation, conversation_message, authz)]
+    #[transactional(conversation, conversation_message, attachment, authz)]
     async fn start_turn_stored(
         &self,
         subject: Subject,
         id: ConversationId,
-        message: Option<String>,
+        message: Option<NewMessage>,
     ) -> Result<Result<StartedTurn, TurnError>, CoreError> {
+        let mut attachment_repository = attachment_repository;
         match ConversationService::new(
             conversation_repository,
             conversation_message_repository,
             authz,
         )
-        .start_turn(subject, id, message)
+        .start_turn(subject, id, message, &mut attachment_repository)
         .await
         {
             Ok(started) => Ok(Ok(started)),

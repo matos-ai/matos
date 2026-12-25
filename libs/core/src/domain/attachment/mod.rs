@@ -3,7 +3,7 @@ pub mod service;
 
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
-use matos_common::{CardCommentId, CardId, CoreError, OrganizationId};
+use matos_common::{CardCommentId, CardId, ConversationMessageId, CoreError, OrganizationId};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -87,6 +87,7 @@ pub struct Attachment {
     pub organization_id: OrganizationId,
     pub card_id: Option<CardId>,
     pub comment_id: Option<CardCommentId>,
+    pub message_id: Option<ConversationMessageId>,
     pub name: String,
     pub media_type: MediaType,
     pub size_bytes: u64,
@@ -94,6 +95,13 @@ pub struct Attachment {
     pub storage_key: String,
     pub created_by_subject: String,
     pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Home {
+    Card(CardId),
+    Comment(CardId, CardCommentId),
+    Message(ConversationMessageId),
 }
 
 #[derive(Debug, Clone)]
@@ -147,7 +155,46 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+impl Home {
+    pub fn card_id(self) -> Option<CardId> {
+        match self {
+            Self::Card(card_id) | Self::Comment(card_id, _) => Some(card_id),
+            Self::Message(_) => None,
+        }
+    }
+
+    pub fn comment_id(self) -> Option<CardCommentId> {
+        match self {
+            Self::Comment(_, comment_id) => Some(comment_id),
+            Self::Card(_) | Self::Message(_) => None,
+        }
+    }
+
+    pub fn message_id(self) -> Option<ConversationMessageId> {
+        match self {
+            Self::Message(message_id) => Some(message_id),
+            Self::Card(_) | Self::Comment(..) => None,
+        }
+    }
+}
+
 impl Attachment {
+    pub fn is_free(&self) -> bool {
+        self.card_id.is_none() && self.message_id.is_none()
+    }
+
+    pub fn one_line_name(&self) -> String {
+        self.name
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(NAME_MAX_CHARS)
+            .collect()
+    }
+
+    pub fn size_kib(&self) -> u64 {
+        self.size_bytes.div_ceil(1024)
+    }
+
     pub fn free(
         organization_id: OrganizationId,
         author: &str,
@@ -167,6 +214,7 @@ impl Attachment {
             organization_id,
             card_id: None,
             comment_id: None,
+            message_id: None,
             name: clean_name(&upload.name),
             media_type,
             size_bytes,

@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Schemas } from '#/api/api.client'
 import { useAttachmentLimit } from '#/domain/organization/hooks/use-attachment-limit'
 import {
+	type FileKind,
+	isPdf,
 	isTooLarge,
 	MAX_ATTACHMENTS,
 	uploadErrorMessage,
@@ -10,6 +13,12 @@ import {
 	uploadAttachment,
 } from '#/domain/tasks/hooks/use-attachment-api'
 import { ApiRequestError } from '#/lib/api-error'
+
+/** Ce qu'il faut d'un fichier envoyé pour l'afficher sous un message. */
+export type MessageFile = Pick<
+	Schemas.AttachmentResponse,
+	'id' | 'name' | 'media_type'
+>
 
 export interface AttachmentDraft {
 	key: string
@@ -23,12 +32,13 @@ export interface AttachmentDraft {
 }
 
 const NOTICE = `${MAX_ATTACHMENTS} pièces jointes au plus par message.`
+const PDF_NOTICE = 'Une conversation accepte les PDF seulement.'
 
 function previewOf(file: File): string | null {
 	return file.type.startsWith('image/') ? URL.createObjectURL(file) : null
 }
 
-export function useAttachmentDrafts() {
+export function useAttachmentDrafts(kind: FileKind = 'any') {
 	const [drafts, setDrafts] = useState<AttachmentDraft[]>([])
 	const [notice, setNotice] = useState<string | null>(null)
 	const live = useRef(new Map<string, AttachmentDraft>())
@@ -48,8 +58,15 @@ export function useAttachmentDrafts() {
 	const add = useCallback(
 		(files: ReadonlyArray<File>) => {
 			const room = MAX_ATTACHMENTS - live.current.size
-			setNotice(files.length > room ? NOTICE : null)
-			const accepted = files.slice(0, Math.max(room, 0))
+			const readable = kind === 'pdf' ? files.filter(isPdf) : files
+			setNotice(
+				readable.length < files.length
+					? PDF_NOTICE
+					: files.length > room
+						? NOTICE
+						: null,
+			)
+			const accepted = readable.slice(0, Math.max(room, 0))
 			const created: AttachmentDraft[] = accepted.map((file) => ({
 				key: `draft-${++sequence.current}`,
 				name: file.name,
@@ -77,7 +94,7 @@ export function useAttachmentDrafts() {
 					})
 			})
 		},
-		[patch],
+		[patch, kind],
 	)
 
 	const remove = useCallback((key: string) => {
@@ -120,11 +137,16 @@ export function useAttachmentDrafts() {
 			: draft,
 	)
 
+	const ready: MessageFile[] = drafts.flatMap((draft) =>
+		draft.status === 'ready' && draft.id
+			? [{ id: draft.id, name: draft.name, media_type: draft.mediaType }]
+			: [],
+	)
+
 	return {
 		drafts: shown,
-		ids: drafts.flatMap((draft) =>
-			draft.status === 'ready' && draft.id ? [draft.id] : [],
-		),
+		ids: ready.map((file) => file.id),
+		ready,
 		pending: drafts.some((draft) => draft.status === 'uploading'),
 		notice,
 		add,

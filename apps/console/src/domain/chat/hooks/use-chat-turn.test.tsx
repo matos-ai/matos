@@ -61,7 +61,7 @@ describe('useChatTurn', () => {
 		const { result } = setup()
 
 		await act(async () => {
-			await result.current.send('Ajoute un README')
+			await result.current.send({ text: 'Ajoute un README', files: [] })
 		})
 
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
@@ -77,6 +77,25 @@ describe('useChatTurn', () => {
 		expect(result.current.state.status).toBe('idle')
 		expect(result.current.state.error).toBeUndefined()
 		expect(invalidate).toHaveBeenCalled()
+	})
+
+	it('sends the ids of the files with the message and shows them meanwhile', async () => {
+		fetchMock.mockImplementation(() => new Promise(() => undefined))
+		const { result } = setup()
+		const files = [
+			{ id: 'f1', name: 'devis.pdf', media_type: 'application/pdf' },
+		]
+
+		act(() => {
+			void result.current.send({ text: 'Résume', files })
+		})
+
+		const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+		expect(JSON.parse(String(init.body))).toEqual({
+			message: 'Résume',
+			attachment_ids: ['f1'],
+		})
+		expect(result.current.state.pendingMessage?.files).toEqual(files)
 	})
 
 	it('sends an empty body to answer the last message', async () => {
@@ -101,11 +120,11 @@ describe('useChatTurn', () => {
 
 		let pending: Promise<void> | undefined
 		act(() => {
-			pending = result.current.send('Salut')
+			pending = result.current.send({ text: 'Salut', files: [] })
 		})
 		await waitFor(() => expect(feed).toBeDefined())
 		expect(result.current.state.status).toBe('streaming')
-		expect(result.current.state.pendingMessage).toBe('Salut')
+		expect(result.current.state.pendingMessage?.text).toBe('Salut')
 
 		await act(async () => {
 			feed?.push(sseEvent('delta', { text: 'Bon' }))
@@ -135,7 +154,7 @@ describe('useChatTurn', () => {
 		const { result } = setup()
 		let pending: Promise<void> | undefined
 		act(() => {
-			pending = result.current.send('Salut')
+			pending = result.current.send({ text: 'Salut', files: [] })
 		})
 		await waitFor(() => expect(signal).toBeDefined())
 		await act(async () => {
@@ -160,7 +179,7 @@ describe('useChatTurn', () => {
 		})
 		const { result, unmount } = setup()
 		act(() => {
-			void result.current.send('Salut')
+			void result.current.send({ text: 'Salut', files: [] })
 		})
 		await waitFor(() => expect(signal).toBeDefined())
 
@@ -179,7 +198,7 @@ describe('useChatTurn', () => {
 		const { result } = setup()
 
 		await act(async () => {
-			await result.current.send('Salut')
+			await result.current.send({ text: 'Salut', files: [] })
 		})
 
 		expect(result.current.state.status).toBe('idle')
@@ -199,7 +218,7 @@ describe('useChatTurn', () => {
 		const { result } = setup()
 
 		await act(async () => {
-			await result.current.send('Salut')
+			await result.current.send({ text: 'Salut', files: [] })
 		})
 
 		expect(result.current.state.error).toBe(
@@ -215,7 +234,7 @@ describe('useChatTurn', () => {
 		const { result } = setup()
 
 		await act(async () => {
-			await result.current.send('Salut')
+			await result.current.send({ text: 'Salut', files: [] })
 		})
 
 		expect(result.current.state.error).toBe(

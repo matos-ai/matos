@@ -153,7 +153,9 @@ describe('ConversationsPage', () => {
 			await screen.findByLabelText('Message au Capitaine'),
 			'Ajoute un README',
 		)
-		await user.click(screen.getByRole('button', { name: 'Ajouter des dépôts' }))
+		await user.click(
+			screen.getByRole('button', { name: 'Ajouter un PDF ou des dépôts' }),
+		)
 		expect(screen.queryByRole('menuitem', { name: /Projet/ })).toBeNull()
 		await user.click(await screen.findByRole('menuitem', { name: /Dépôts/ }))
 		fireEvent.click(

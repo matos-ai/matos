@@ -7,13 +7,13 @@ import {
 	EMPTY_DRAFT,
 } from '#/domain/chat/chat-state'
 import { isConversationQuery } from '#/domain/chat/hooks/conversation-queries'
-import { streamTurn } from '#/domain/chat/stream-turn'
+import { type SentMessage, streamTurn } from '#/domain/chat/stream-turn'
 
 export type TurnStatus = 'idle' | 'streaming'
 
 export interface TurnState {
 	status: TurnStatus
-	pendingMessage?: string
+	pendingMessage?: SentMessage
 	draft: Draft
 	error?: string
 }
@@ -36,7 +36,7 @@ export function useChatTurn(conversationId: string) {
 	)
 
 	const send = useCallback(
-		async (message?: string) => {
+		async (message?: SentMessage) => {
 			controller.current?.abort()
 			const own = new AbortController()
 			controller.current = own

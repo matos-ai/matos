@@ -3,7 +3,16 @@ import { formatMebibytes } from '#/lib/format'
 
 export const MAX_ATTACHMENTS = 5
 
-export const ACCEPT = 'application/pdf,image/png,image/jpeg,image/webp'
+export const PDF = 'application/pdf'
+
+export const ACCEPT = `${PDF},image/png,image/jpeg,image/webp`
+
+/** Les fichiers qu'une zone de saisie accepte : tout, ou les PDF seulement. */
+export type FileKind = 'any' | 'pdf'
+
+export function isPdf(file: File): boolean {
+	return file.type === PDF || file.name.toLowerCase().endsWith('.pdf')
+}
 
 const MIB = 1024 * 1024
 

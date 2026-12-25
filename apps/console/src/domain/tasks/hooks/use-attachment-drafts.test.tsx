@@ -45,6 +45,21 @@ describe('useAttachmentDrafts', () => {
 		expect(result.current.drafts[0]?.preview).toBe('blob:preview-1')
 	})
 
+	it('keeps the PDFs only when it is asked to, and says so', async () => {
+		mockApi({ 'POST /api/v1/attachments': stored('att-1', 'devis.pdf') })
+		const { result } = renderHook(() => useAttachmentDrafts('pdf'), { wrapper })
+		act(() =>
+			result.current.add([file('a.png'), file('devis.pdf', 'application/pdf')]),
+		)
+		expect(result.current.drafts.map((draft) => draft.name)).toEqual([
+			'devis.pdf',
+		])
+		expect(result.current.notice).toBe(
+			'Une conversation accepte les PDF seulement.',
+		)
+		await waitFor(() => expect(result.current.ids).toEqual(['att-1']))
+	})
+
 	it('deletes a stored file when it is removed', async () => {
 		const fetchMock = mockApi({
 			'POST /api/v1/attachments': stored('att-1', 'a.png'),

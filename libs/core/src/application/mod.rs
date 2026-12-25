@@ -75,6 +75,7 @@ pub use budget::{BudgetSweep, OverrideGranted, STALE_RESERVATION_AFTER};
 pub use client::RunCardLinks;
 pub use delegation::DelegateSubtask;
 pub use document::PreparedDocumentReading;
+pub use document_tool::{READ_DOCUMENT_TOOL, read_document_spec};
 pub use execute_pipeline::{ExecuteConfig, ExecutePipeline, ExecutionContext, Executor};
 pub use execution::StartedExecution;
 pub use intervene_pipeline::{InterventionConfig, InterventionPipeline};

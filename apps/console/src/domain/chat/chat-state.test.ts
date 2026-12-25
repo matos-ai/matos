@@ -82,6 +82,7 @@ describe('messageViews', () => {
 		text: 'Bonjour',
 		tool_calls: [],
 		cards: [],
+		attachments: [],
 		status: 'complete',
 		created_at: '2026-10-19T10:00:00Z',
 	}

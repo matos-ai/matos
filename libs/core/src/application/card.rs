@@ -4,7 +4,7 @@ use matos_macros::transactional;
 use super::MatosUseCase;
 use crate::{
     domain::{
-        attachment::{Attachment, AttachmentId, service::claim as claim_attachments},
+        attachment::{Attachment, AttachmentId, Home, service::claim as claim_attachments},
         authorization::Subject,
         card::{
             Card, CardComment, Column,
@@ -101,8 +101,7 @@ impl MatosUseCase {
             &mut attachment_repository,
             &subject,
             &attachment_ids,
-            id,
-            Some(comment.id),
+            Home::Comment(id, comment.id),
         )
         .await?;
         Ok((comment, attached))
@@ -239,8 +238,7 @@ impl MatosUseCase {
             &mut attachment_repository,
             &subject,
             &command.attachment_ids,
-            card.id,
-            None,
+            Home::Card(card.id),
         )
         .await?;
         let card = if command.client.is_none() && command.project.is_none() {

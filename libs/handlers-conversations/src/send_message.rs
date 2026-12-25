@@ -25,6 +25,7 @@ use matos_core::{
             },
         },
         delegation::{delegate_to_mcp, ports::TokenExchanger},
+        document::ports::DocumentReaderFactory,
         execution::ports::CodeHost,
     },
 };
@@ -162,13 +163,13 @@ fn refusal(error: TurnError) -> ApiError {
         (status = 403, description = "Agents may not use conversations", body = matos_handlers::errors::ApiErrorResponse),
         (status = 404, description = "No such conversation for the caller", body = matos_handlers::errors::ApiErrorResponse),
         (status = 409, description = "turn_in_progress, conversation_full, captain_not_configured or captain_unavailable", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "Empty or oversized message, archived conversation, or nothing to answer", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
-pub async fn handler<R, H, X>(
+pub async fn handler<R, H, X, D>(
     MessagesPath { id }: MessagesPath,
-    State(state): State<ConversationsState<R, H, X>>,
+    State(state): State<ConversationsState<R, H, X, D>>,
     Extension(caller): Extension<Caller>,
     Json(request): Json<SendMessageRequest>,
 ) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, ApiError>
@@ -176,8 +177,10 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
+    D: DocumentReaderFactory + 'static,
 {
     let subject = caller.subject();
+    let message = request.into_message()?;
     state
         .usecase
         .check_conversation_writable(subject.clone(), id)
@@ -196,7 +199,7 @@ where
         })?;
     let started = state
         .usecase
-        .start_conversation_turn(subject.clone(), id, request.message)
+        .start_conversation_turn(subject.clone(), id, message)
         .await
         .map_err(refusal)?;
     let delegated = match delegate_to_mcp(
@@ -229,6 +232,7 @@ where
         target,
         history: started.history,
         repositories: started.conversation.repositories.as_slice().to_vec(),
+        documents: started.documents,
         mcp_token: delegated.token,
         traceparent: None,
         limits: TurnLimits::default(),
@@ -257,8 +261,8 @@ struct Finished {
     closing: Closing,
 }
 
-async fn run_turn<R, H, X>(
-    state: ConversationsState<R, H, X>,
+async fn run_turn<R, H, X, D>(
+    state: ConversationsState<R, H, X, D>,
     subject: Subject,
     id: ConversationId,
     leased_at: DateTime<Utc>,
@@ -268,6 +272,7 @@ async fn run_turn<R, H, X>(
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
+    D: DocumentReaderFactory + 'static,
 {
     let history_bytes: usize = turn.history.iter().map(|message| message.text.len()).sum();
     let estimate = estimate(
@@ -318,8 +323,8 @@ async fn run_turn<R, H, X>(
     close_turn(state, subject, id, leased_at, outcome, finished, sender).await
 }
 
-async fn run_worker<R, H, X>(
-    state: &ConversationsState<R, H, X>,
+async fn run_worker<R, H, X, D>(
+    state: &ConversationsState<R, H, X, D>,
     subject: &Subject,
     id: ConversationId,
     turn: &TurnRequest,
@@ -329,6 +334,7 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
+    D: DocumentReaderFactory + 'static,
 {
     let worker = tokio::spawn(execute(
         state.clone(),
@@ -349,8 +355,8 @@ where
     }
 }
 
-async fn close_turn<R, H, X>(
-    state: ConversationsState<R, H, X>,
+async fn close_turn<R, H, X, D>(
+    state: ConversationsState<R, H, X, D>,
     subject: Subject,
     id: ConversationId,
     leased_at: DateTime<Utc>,
@@ -391,8 +397,8 @@ async fn close_turn<R, H, X>(
     }
 }
 
-async fn execute<R, H, X>(
-    state: ConversationsState<R, H, X>,
+async fn execute<R, H, X, D>(
+    state: ConversationsState<R, H, X, D>,
     subject: Subject,
     turn: TurnRequest,
     sender: mpsc::Sender<Event>,
@@ -401,6 +407,7 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
+    D: DocumentReaderFactory + 'static,
 {
     let sink = ChannelSink {
         sender,
@@ -413,8 +420,11 @@ where
         code_host: state.code_host.clone(),
         subject: Subject {
             actor: Some(CAPTAIN_AGENT.to_owned()),
-            ..subject
+            ..subject.clone()
         },
+        member: subject,
+        documents: turn.documents.clone(),
+        readers: state.readers.clone(),
     };
     let mut turn_state = TurnState::default();
     let result = tokio::time::timeout(

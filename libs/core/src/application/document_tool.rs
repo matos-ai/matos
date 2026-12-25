@@ -7,13 +7,14 @@ use super::{
     intervene_pipeline::fenced,
 };
 use crate::domain::{
-    attachment::{Attachment, NAME_MAX_CHARS},
+    attachment::Attachment,
+    authorization::Subject,
     conversation::turn::ToolSpec,
     document::{DocumentReading, MAX_PDF_BYTES, ReadError, ports::DocumentReaderFactory},
     integration::intervention::ToolAnswer,
 };
 
-pub(super) const READ_DOCUMENT_TOOL: &str = "read_document";
+pub const READ_DOCUMENT_TOOL: &str = "read_document";
 
 const PART_MAX_CHARS: usize = 20_000;
 const REASON_MAX_CHARS: usize = 300;
@@ -61,9 +62,9 @@ impl DocumentShelf {
                 format!(
                     "{}. {} ({}, {} Ko, ajouté le {})",
                     index + 1,
-                    one_line(&file.name),
+                    file.one_line_name(),
                     file.media_type.as_str(),
-                    file.size_bytes.div_ceil(1024),
+                    file.size_kib(),
                     file.created_at.format("%Y-%m-%d %H:%M")
                 )
             })
@@ -75,10 +76,10 @@ impl DocumentShelf {
     }
 }
 
-pub(super) fn read_document_spec() -> ToolSpec {
+pub fn read_document_spec() -> ToolSpec {
     ToolSpec {
         name: READ_DOCUMENT_TOOL.to_owned(),
-        description: "Reads a document attached to the task and returns its text. Call it only when the task or the discussion needs what the document says. A long document comes in parts.".to_owned(),
+        description: "Reads an attached document and returns its text. Call it only when the task or the discussion needs what the document says. A long document comes in parts.".to_owned(),
         parameters: json!({
             "type": "object",
             "properties": {
@@ -100,66 +101,110 @@ pub(super) fn read_document_spec() -> ToolSpec {
 
 impl<D: DocumentReaderFactory> Documents<'_, D> {
     pub async fn read(&self, arguments: &Value) -> ToolAnswer {
-        let Ok(ReadArguments { document, part }) = ReadArguments::deserialize(arguments) else {
-            return failed(
-                "Give the number of the document, as an integer.".into(),
-                "arguments invalides",
-            );
-        };
-        let (Some(file), Some(reader)) = (
-            document
-                .checked_sub(1)
-                .and_then(|index| self.shelf.files.get(index)),
-            &self.shelf.reader,
-        ) else {
-            return failed(
-                format!(
-                    "There is no document {document}: the list goes from 1 to {}.",
-                    self.shelf.files.len()
-                ),
-                "document inconnu",
-            );
-        };
-        let name = one_line(&file.name);
-        match self
-            .usecase
-            .read_attached_document(self.organization_id, file, reader, self.readers)
-            .await
-        {
-            Ok(reading) => answer(&name, &reading, part.unwrap_or(1)),
-            Err(ReadError::Core(error)) => {
-                tracing::error!(attachment = %file.id, %error, "an attached document could not be read");
-                failed(
-                    "internal error, the document was not read".into(),
-                    &format!("{name} : erreur interne"),
-                )
+        let answer = match (requested(&self.shelf.files, arguments), &self.shelf.reader) {
+            (Err(refusal), _) => refusal,
+            (Ok((file, _)), None) => unread(&file.one_line_name(), &ReadError::NotConfigured),
+            (Ok((file, part)), Some(reader)) => {
+                let read = self
+                    .usecase
+                    .read_attached_document(self.organization_id, file, reader, self.readers)
+                    .await;
+                told(file, read, part)
             }
-            Err(error) => {
-                let reason = truncate_chars(&error.to_string(), REASON_MAX_CHARS);
-                failed(
-                    format!(
-                        "The document was not read: {reason}. Do not guess its content: say in your answer that you could not read it and why."
-                    ),
-                    &format!("{name} : {reason}"),
-                )
-            }
+        };
+        ToolAnswer {
+            summary: format!("{READ_DOCUMENT_TOOL}: {}", answer.summary),
+            ..answer
         }
     }
 }
 
-fn one_line(name: &str) -> String {
-    let name: String = name
-        .chars()
-        .map(|c| if c.is_control() { ' ' } else { c })
-        .collect();
-    truncate_chars(&name, NAME_MAX_CHARS)
+impl MatosUseCase {
+    pub async fn read_conversation_document<D: DocumentReaderFactory>(
+        &self,
+        member: Subject,
+        documents: &[Attachment],
+        arguments: &Value,
+        readers: &D,
+    ) -> ToolAnswer {
+        let (file, part) = match requested(documents, arguments) {
+            Ok(requested) => requested,
+            Err(refusal) => return refusal,
+        };
+        let organization_id = member.organization_id;
+        let read = match self.prepare_document_reading(member).await {
+            Ok(reader) => {
+                self.read_attached_document(organization_id, file, &reader, readers)
+                    .await
+            }
+            Err(error) => Err(error),
+        };
+        told(file, read, part)
+    }
 }
 
-fn failed(text: String, summary: &str) -> ToolAnswer {
+fn requested<'a>(
+    files: &'a [Attachment],
+    arguments: &Value,
+) -> Result<(&'a Attachment, usize), ToolAnswer> {
+    let Ok(ReadArguments { document, part }) = ReadArguments::deserialize(arguments) else {
+        return Err(failed(
+            "Give the number of the document, as an integer.".into(),
+            "arguments invalides".into(),
+        ));
+    };
+    let Some(file) = document.checked_sub(1).and_then(|index| files.get(index)) else {
+        return Err(failed(
+            format!(
+                "There is no document {document}: the list goes from 1 to {}.",
+                files.len()
+            ),
+            "document inconnu".into(),
+        ));
+    };
+    Ok((file, part.unwrap_or(1)))
+}
+
+fn told(file: &Attachment, read: Result<DocumentReading, ReadError>, part: usize) -> ToolAnswer {
+    let name = file.one_line_name();
+    match read {
+        Ok(reading) => answer(&name, &reading, part),
+        Err(error) => {
+            if let ReadError::Core(error) = &error {
+                tracing::error!(attachment = %file.id, %error, "an attached document could not be read");
+            }
+            unread(&name, &error)
+        }
+    }
+}
+
+fn unread(name: &str, error: &ReadError) -> ToolAnswer {
+    match error {
+        ReadError::Core(_) => failed(
+            "internal error, the document was not read".into(),
+            format!("{name} : erreur interne"),
+        ),
+        ReadError::NotConfigured => failed(
+            "The document was not read: this organization has no document reader. Do not guess its content: tell the member to choose the « Lecteur » role in Paramètres › Modèles.".into(),
+            format!("{name} : aucun Lecteur choisi"),
+        ),
+        ReadError::Provider(reason) => {
+            let reason = truncate_chars(reason, REASON_MAX_CHARS);
+            failed(
+                format!(
+                    "The document was not read: {reason}. Do not guess its content: say in your answer that you could not read it and why."
+                ),
+                format!("{name} : {reason}"),
+            )
+        }
+    }
+}
+
+fn failed(text: String, summary: String) -> ToolAnswer {
     ToolAnswer {
         succeeded: false,
         text,
-        summary: format!("{READ_DOCUMENT_TOOL}: {summary}"),
+        summary,
     }
 }
 
@@ -167,7 +212,7 @@ fn answer(name: &str, reading: &DocumentReading, part: usize) -> ToolAnswer {
     if reading.text.trim().is_empty() {
         return failed(
             format!("The document {name} holds no readable text. Say so in your answer."),
-            &format!("{name} : aucun texte"),
+            format!("{name} : aucun texte"),
         );
     }
     let length = reading.text.chars().count();
@@ -175,7 +220,7 @@ fn answer(name: &str, reading: &DocumentReading, part: usize) -> ToolAnswer {
     let Some(skipped) = part.checked_sub(1).filter(|index| *index < parts) else {
         return failed(
             format!("The document {name} has {parts} part(s), there is no part {part}."),
-            &format!("{name} : partie inconnue"),
+            format!("{name} : partie inconnue"),
         );
     };
     let text: String = reading
@@ -200,7 +245,7 @@ fn answer(name: &str, reading: &DocumentReading, part: usize) -> ToolAnswer {
             fenced("document", &text)
         ),
         summary: format!(
-            "{READ_DOCUMENT_TOOL}: {name}, {} page(s), partie {part}/{parts}, lu par {}",
+            "{name}, {} page(s), partie {part}/{parts}, lu par {}",
             reading.pages, reading.model.model
         ),
     }

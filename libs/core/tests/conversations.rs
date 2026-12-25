@@ -67,6 +67,7 @@ fn opening(message: &str) -> NewConversation {
     NewConversation {
         message: message.into(),
         repositories: vec![],
+        attachment_ids: vec![],
     }
 }
 
@@ -129,7 +130,7 @@ async fn a_conversation_round_trips_with_its_messages_and_usage() {
         .await
         .unwrap();
 
-    let (conversation, messages) = usecase
+    let (conversation, messages, _) = usecase
         .get_conversation(owner.clone(), created.id)
         .await
         .unwrap();
@@ -215,7 +216,7 @@ async fn one_turn_at_a_time_and_the_slot_frees_when_it_finishes() {
         .start_conversation_turn(owner.clone(), created.id, Some("Encore".into()))
         .await;
     assert!(matches!(second, Err(TurnError::InProgress)));
-    let (_, messages) = usecase
+    let (_, messages, _) = usecase
         .get_conversation(owner.clone(), created.id)
         .await
         .unwrap();
@@ -437,6 +438,7 @@ async fn the_repositories_of_a_conversation_are_kept_replaced_and_cleared() {
             NewConversation {
                 message: "Bonjour".into(),
                 repositories: vec!["acme/web".into(), "Acme/Web".into(), "acme/api".into()],
+                attachment_ids: vec![],
             },
         )
         .await
@@ -444,7 +446,7 @@ async fn the_repositories_of_a_conversation_are_kept_replaced_and_cleared() {
     let stored = |id| {
         let (usecase, owner) = (usecase.clone(), owner.clone());
         async move {
-            let (conversation, _) = usecase.get_conversation(owner, id).await.unwrap();
+            let (conversation, ..) = usecase.get_conversation(owner, id).await.unwrap();
             conversation.repositories.as_slice().to_vec()
         }
     };

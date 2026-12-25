@@ -90,7 +90,7 @@ pub fn router<
     A: Analytics + 'static,
     C: ModelCatalog + 'static,
     T: TranscriberFactory + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: DocumentReaderFactory + Clone + 'static,
     R: CaptainRuntime + 'static,
     X: TokenExchanger + 'static,
     Q: TaskRouter + 'static,
@@ -145,7 +145,7 @@ pub fn router<
         .merge(matos_handlers_transcriptions::router(
             state.usecase.clone(),
             adapters.intake.transcribers,
-            adapters.intake.document_readers,
+            adapters.intake.document_readers.clone(),
         ))
         .merge(matos_handlers_conversations::router(
             ConversationsState::new(
@@ -154,6 +154,7 @@ pub fn router<
                 github.apps.clone(),
                 adapters.captain.exchanger,
                 matos_runtime_rig::price_book(),
+                adapters.intake.document_readers,
             ),
         ))
         .merge(matos_handlers_integrations::router(

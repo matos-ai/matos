@@ -1,13 +1,15 @@
 import type { ReactNode } from 'react'
 import { Badge } from '#/components/ui/badge'
 import type { MessageView } from '#/domain/chat/chat-state'
+import type { SentMessage } from '#/domain/chat/stream-turn'
 import { ToolCalls } from '#/domain/chat/ui/tool-calls'
+import { MessageAttachments } from '#/domain/tasks/ui/attachment-chips'
 import { cn } from '#/lib/utils'
 
 interface Props {
 	messages: ReadonlyArray<MessageView>
 	renderCard: (proposal: MessageView['cards'][number]) => ReactNode
-	pendingUserText?: string
+	pending?: SentMessage
 	live?: ReactNode
 }
 
@@ -16,6 +18,17 @@ function Body({ text }: { text: string }) {
 		<p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
 			{text}
 		</p>
+	)
+}
+
+function UserMessage({ text, files }: SentMessage) {
+	return (
+		<div className="flex max-w-[85%] flex-col items-end gap-1">
+			<MessageAttachments attachments={files} end />
+			<div className="max-w-full rounded-lg bg-muted px-3 py-2">
+				<Body text={text} />
+			</div>
+		</div>
 	)
 }
 
@@ -47,12 +60,7 @@ export function AssistantMessage({
 	)
 }
 
-export function MessageList({
-	messages,
-	renderCard,
-	pendingUserText,
-	live,
-}: Props) {
+export function MessageList({ messages, renderCard, pending, live }: Props) {
 	return (
 		<ol
 			aria-label="Messages"
@@ -66,19 +74,15 @@ export function MessageList({
 					className={cn(message.role === 'user' && 'flex justify-end')}
 				>
 					{message.role === 'user' ? (
-						<div className="max-w-[85%] rounded-lg bg-muted px-3 py-2">
-							<Body text={message.text} />
-						</div>
+						<UserMessage text={message.text} files={message.files} />
 					) : (
 						<AssistantMessage message={message} renderCard={renderCard} />
 					)}
 				</li>
 			))}
-			{pendingUserText ? (
+			{pending ? (
 				<li data-role="user" className="flex justify-end">
-					<div className="max-w-[85%] rounded-lg bg-muted px-3 py-2">
-						<Body text={pendingUserText} />
-					</div>
+					<UserMessage text={pending.text} files={pending.files} />
 				</li>
 			) : null}
 			{live ? (

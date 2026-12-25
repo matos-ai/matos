@@ -12,7 +12,7 @@ import {
 	DropdownMenuSubTrigger,
 	DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
-import { ACCEPT } from '#/domain/tasks/attachments'
+import { ACCEPT, type FileKind, PDF } from '#/domain/tasks/attachments'
 import type { RepositoryOffer } from '#/domain/tasks/repository-offer'
 import { NoResult, Search } from '#/domain/tasks/ui/menu-search'
 import { RepositorySubmenu } from '#/domain/tasks/ui/repository-submenu'
@@ -31,6 +31,7 @@ interface Props {
 	repos: ReadonlyArray<string>
 	onRepos: (repos: string[]) => void
 	onFiles?: (files: File[]) => void
+	fileKind?: FileKind
 }
 
 const matches = (choice: Choice, query: string) =>
@@ -45,6 +46,7 @@ export function AttachMenu({
 	repos,
 	onRepos,
 	onFiles,
+	fileKind = 'any',
 }: Props) {
 	const picker = useRef<HTMLInputElement>(null)
 	const [projectQuery, setProjectQuery] = useState('')
@@ -61,7 +63,7 @@ export function AttachMenu({
 					hidden
 					tabIndex={-1}
 					aria-label="Choisir des fichiers"
-					accept={ACCEPT}
+					accept={fileKind === 'pdf' ? PDF : ACCEPT}
 					onChange={(event) => {
 						const files = Array.from(event.target.files ?? [])
 						event.target.value = ''
@@ -74,7 +76,7 @@ export function AttachMenu({
 					aria-label={
 						projects
 							? 'Ajouter un fichier, un projet ou des dépôts'
-							: 'Ajouter des dépôts'
+							: 'Ajouter un PDF ou des dépôts'
 					}
 					className="squircle grid size-[34px] cursor-pointer place-items-center rounded-md text-foreground/80 transition-colors hover:bg-tile hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 				>
@@ -88,7 +90,7 @@ export function AttachMenu({
 					{onFiles ? (
 						<DropdownMenuItem onSelect={() => picker.current?.click()}>
 							<Paperclip aria-hidden="true" />
-							Ajouter des fichiers
+							{fileKind === 'pdf' ? 'Ajouter des PDF' : 'Ajouter des fichiers'}
 						</DropdownMenuItem>
 					) : null}
 					{projects ? (

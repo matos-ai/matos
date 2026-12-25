@@ -1,8 +1,13 @@
 use chrono::{DateTime, Utc};
-use matos_common::ConversationId;
-use matos_core::domain::conversation::{
-    Conversation, Message, MessageRole, MessageStatus, ProposedCard, ToolRecord,
+use matos_common::{ConversationId, CoreError};
+use matos_core::domain::{
+    attachment::{Attachment, AttachmentId},
+    conversation::{
+        Conversation, Message, MessageRole, MessageStatus, ProposedCard, ToolRecord,
+        service::NewMessage,
+    },
 };
+use matos_handlers_attachments::AttachmentResponse;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
@@ -50,6 +55,9 @@ pub struct MessageResponse {
     /// The cards the Captain proposed in this message; their current state
     /// comes from the card endpoints.
     pub cards: Vec<ProposedCardResponse>,
+    /// The PDF files the member sent with this message; the Captain reads one
+    /// only when the discussion calls for it.
+    pub attachments: Vec<AttachmentResponse>,
     pub status: MessageStatusDto,
     pub created_at: DateTime<Utc>,
 }
@@ -96,6 +104,9 @@ pub struct CreateConversationRequest {
     /// conversation, whatever the grants of the agent that takes it.
     #[serde(default)]
     pub repositories: Vec<String>,
+    /// Free uploads of the caller to attach to the message: at most 5 PDF files.
+    #[serde(default)]
+    pub attachment_ids: Vec<Uuid>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -112,6 +123,22 @@ pub struct SendMessageRequest {
     /// The member's message. Absent, the last message that has no answer yet
     /// is answered: that is how the first turn of a new conversation starts.
     pub message: Option<String>,
+    /// Free uploads of the caller to attach to the message: at most 5 PDF files.
+    #[serde(default)]
+    pub attachment_ids: Vec<Uuid>,
+}
+
+impl SendMessageRequest {
+    pub(crate) fn into_message(self) -> Result<Option<NewMessage>, CoreError> {
+        match self.message {
+            Some(text) => Ok(Some(NewMessage {
+                text,
+                attachment_ids: self.attachment_ids.into_iter().map(AttachmentId).collect(),
+            })),
+            None if self.attachment_ids.is_empty() => Ok(None),
+            None => Err(CoreError::Invalid("files need a message".into())),
+        }
+    }
 }
 
 impl From<MessageRole> for MessageRoleDto {
@@ -155,9 +182,14 @@ impl From<ProposedCard> for ProposedCardResponse {
     }
 }
 
-impl From<Message> for MessageResponse {
-    fn from(message: Message) -> Self {
+impl MessageResponse {
+    pub(crate) fn new(message: Message, files: &[Attachment]) -> Self {
         Self {
+            attachments: files
+                .iter()
+                .filter(|file| file.message_id == Some(message.id))
+                .map(Into::into)
+                .collect(),
             id: message.id.0,
             seq: message.seq,
             role: message.role.into(),

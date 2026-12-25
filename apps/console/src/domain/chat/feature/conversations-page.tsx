@@ -14,9 +14,12 @@ import {
 } from '#/domain/chat/hooks/use-conversations'
 import { ConversationRow } from '#/domain/chat/ui/conversation-row'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { conversationOffer } from '#/domain/tasks/repository-offer'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
+import { DraftChips } from '#/domain/tasks/ui/attachment-chips'
 import { Composer, ComposerChips } from '#/domain/tasks/ui/composer'
+import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 
 export function ConversationsPage() {
@@ -25,6 +28,7 @@ export function ConversationsPage() {
 	const create = useCreateConversation()
 	const archive = useUpdateConversation()
 	const installation = useGithubRepositoryChoices()
+	const files = useAttachmentDrafts('pdf')
 	const [value, setValue] = useState('')
 	const [repositories, setRepositories] = useState<string[]>([])
 	const items = (conversations.data?.conversations ?? []).filter(
@@ -33,18 +37,20 @@ export function ConversationsPage() {
 
 	function submit() {
 		const message = value.trim()
-		if (message === '' || create.isPending) return
+		if (message === '' || create.isPending || files.pending) return
 		create.mutate(
 			{
 				body: {
 					message,
 					...(repositories.length > 0 ? { repositories } : {}),
+					...(files.ids.length > 0 ? { attachment_ids: files.ids } : {}),
 				},
 			},
 			{
 				onSuccess: ({ id }) => {
 					setValue('')
 					setRepositories([])
+					files.reset()
 					void navigate({
 						to: '/chat/$conversationId',
 						params: { conversationId: id },
@@ -68,22 +74,34 @@ export function ConversationsPage() {
 				onValueChange={setValue}
 				onSubmit={submit}
 				submitLabel="Nouvelle conversation"
-				submitDisabled={value.trim() === '' || create.isPending}
-				chips={
-					repositories.length > 0 ? (
-						<ComposerChips>
-							<RepositoryChips
-								repositories={repositories}
-								onChange={setRepositories}
-							/>
-						</ComposerChips>
-					) : null
+				submitDisabled={
+					value.trim() === '' || create.isPending || files.pending
 				}
+				chips={
+					<>
+						<DraftChips
+							drafts={files.drafts}
+							notice={files.notice}
+							onRemove={files.remove}
+						/>
+						{repositories.length > 0 ? (
+							<ComposerChips>
+								<RepositoryChips
+									repositories={repositories}
+									onChange={setRepositories}
+								/>
+							</ComposerChips>
+						) : null}
+					</>
+				}
+				{...fileGestures(files.add)}
 				attach={
 					<AttachMenu
 						repositories={conversationOffer(installation, repositories)}
 						repos={repositories}
 						onRepos={setRepositories}
+						onFiles={files.add}
+						fileKind="pdf"
 					/>
 				}
 				footer={
