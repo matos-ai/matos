@@ -7,6 +7,7 @@ import {
 	submitBody,
 	validateDraft,
 } from '#/domain/transcripts/model'
+import { plainLines, turnLines } from '#/domain/transcripts/transcript-lines'
 
 const project = {
 	id: 'p1',
@@ -27,7 +28,11 @@ describe('submitBody', () => {
 	it('sends only the title and body when nothing else is set', () => {
 		expect(
 			submitBody(
-				{ ...EMPTY_DRAFT, title: ' Point ', body: 'Alice : salut' },
+				{
+					...EMPTY_DRAFT,
+					title: ' Point ',
+					lines: plainLines('Alice : salut'),
+				},
 				[],
 			),
 		).toEqual({ title: 'Point', body: 'Alice : salut' })
@@ -38,18 +43,26 @@ describe('submitBody', () => {
 			submitBody(
 				{
 					title: 'Point',
-					body: 'x',
+					lines: turnLines([{ speaker: 's0', text: 'salut' }]),
 					meetingDate: '2026-12-01',
-					participants: 'Alice, Bob, alice',
+					participants: [
+						{
+							id: 'voice-s0',
+							voice: 's0',
+							label: 'Intervenant 1',
+							name: 'Alice',
+							role: 'CPO',
+						},
+					],
 					projectId: 'p1',
 				},
 				[project],
 			),
 		).toEqual({
 			title: 'Point',
-			body: 'x',
+			body: 'Alice : salut',
 			meeting_date: '2026-12-01',
-			participants: ['Alice', 'Bob'],
+			participants: [{ name: 'Alice', role: 'CPO' }],
 			project_id: 'p1',
 			client_id: 'c1',
 		})
@@ -62,9 +75,9 @@ describe('validateDraft', () => {
 		expect(validateDraft({ ...EMPTY_DRAFT, title: 'a' })).toBe(
 			'Le transcript est obligatoire.',
 		)
-		expect(validateDraft({ ...EMPTY_DRAFT, title: 'a', body: 'b' })).toBe(
-			undefined,
-		)
+		expect(
+			validateDraft({ ...EMPTY_DRAFT, title: 'a', lines: plainLines('b') }),
+		).toBe(undefined)
 	})
 })
 

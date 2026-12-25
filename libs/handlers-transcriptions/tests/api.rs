@@ -19,7 +19,7 @@ use matos_core::{
             service::PutProvider,
         },
         transcription::{
-            AudioClip, AudioMime, MAX_AUDIO_BYTES, TranscriptionText,
+            AudioClip, AudioMime, MAX_AUDIO_BYTES, SpeakerTurn, TranscriptionText,
             ports::{Transcriber, TranscriberFactory},
         },
     },
@@ -27,7 +27,7 @@ use matos_core::{
 };
 use matos_handlers::Caller;
 use reqwest::multipart::{Form, Part};
-use serde_json::Value;
+use serde_json::{Value, json};
 use sqlx::PgPool;
 use tokio::net::TcpListener;
 use uuid::Uuid;
@@ -45,6 +45,7 @@ struct Call {
 #[derive(Clone, Default)]
 struct FakeFactory {
     reply: Arc<Mutex<Option<Result<String, String>>>>,
+    turns: Vec<SpeakerTurn>,
     calls: Arc<Mutex<Vec<Call>>>,
     gate: Option<Arc<tokio::sync::Semaphore>>,
 }
@@ -101,7 +102,10 @@ impl Transcriber for FakeTranscriber {
             gate.acquire().await.unwrap().forget();
         }
         match self.factory.reply.lock().unwrap().clone() {
-            Some(Ok(text)) => Ok(TranscriptionText(text)),
+            Some(Ok(text)) => Ok(TranscriptionText {
+                text,
+                turns: self.factory.turns.clone(),
+            }),
             Some(Err(message)) => Err(CoreError::Internal(message)),
             None => Err(CoreError::Internal("no reply".into())),
         }
@@ -382,13 +386,27 @@ async fn a_member_gets_the_text_and_the_model_and_the_provider_sees_the_org_key(
     let Some(pool) = pool().await else { return };
     let organization = organization(&pool).await;
     configure_transcriber(&pool, &organization).await;
-    let factory = FakeFactory::answering("Bonjour à tous");
+    let turn = |speaker: &str, text: &str| SpeakerTurn {
+        speaker: speaker.into(),
+        text: text.into(),
+    };
+    let factory = FakeFactory {
+        turns: vec![turn("speaker_0", "Bonjour"), turn("speaker_1", "à tous")],
+        ..FakeFactory::answering("Bonjour à tous")
+    };
     let url = serve(&pool, caller(&organization, None), factory.clone()).await;
 
     let (status, body) = post(&url, file("réunion.m4a", "audio/mp4", vec![7; 2048])).await;
 
     assert_eq!(status, 200, "{body}");
     assert_eq!(body["text"], "Bonjour à tous");
+    assert_eq!(
+        body["turns"],
+        json!([
+            {"speaker": "speaker_0", "text": "Bonjour"},
+            {"speaker": "speaker_1", "text": "à tous"},
+        ])
+    );
     assert_eq!(body["model"], "voxtral-mini-latest");
     let calls = factory.calls();
     assert_eq!(calls.len(), 1);

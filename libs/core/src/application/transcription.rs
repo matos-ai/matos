@@ -7,7 +7,7 @@ use crate::{
         authorization::Subject,
         provider::{ModelRef, ModelTarget, ProviderAccess, ProviderKind, service::ProviderService},
         transcription::{
-            AudioClip, TranscribeError, Transcription,
+            AudioClip, TranscribeError, Transcription, TranscriptionText,
             ports::{Transcriber, TranscriberFactory},
         },
     },
@@ -52,7 +52,7 @@ impl MatosUseCase {
             model = model.model.as_str(),
             "transcribing audio"
         );
-        let text = factory
+        let TranscriptionText { text, turns } = factory
             .bind(&access)
             .transcribe(&model, audio)
             .await
@@ -62,10 +62,7 @@ impl MatosUseCase {
                 }
                 other => TranscribeError::Core(other),
             })?;
-        Ok(Transcription {
-            text: text.0,
-            model,
-        })
+        Ok(Transcription { text, turns, model })
     }
 
     #[transactional(model_assignment, authz)]

@@ -14,6 +14,11 @@ export interface Pending {
 	fileName: string
 }
 
+export interface Waiting {
+	fileName: string
+	action: string
+}
+
 interface DropHandlers {
 	onDragEnter: (event: DragEvent<HTMLElement>) => void
 	onDragOver: (event: DragEvent<HTMLElement>) => void
@@ -27,8 +32,10 @@ interface Props {
 	isDragging: boolean
 	disabled: boolean
 	pending: Pending | null
+	waiting: Waiting | null
 	dropHandlers: DropHandlers
 	onFileSelected: (file: File) => void
+	onStart: () => void
 	onRemove: () => void
 	onCancel: () => void
 }
@@ -39,8 +46,10 @@ export function TranscriptDropzone({
 	isDragging,
 	disabled,
 	pending,
+	waiting,
 	dropHandlers,
 	onFileSelected,
+	onStart,
 	onRemove,
 	onCancel,
 }: Props) {
@@ -100,6 +109,37 @@ export function TranscriptDropzone({
 					</Button>
 				</output>
 			) : null}
+			{waiting && !pending ? (
+				<div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-card px-3 py-1.5 text-xs">
+					<span className="flex min-w-0 items-center gap-2">
+						<FileText
+							aria-hidden="true"
+							className="size-3.5 shrink-0 text-muted-foreground"
+						/>
+						<span className="truncate font-medium">{waiting.fileName}</span>
+					</span>
+					<span className="flex items-center gap-1.5">
+						<Button
+							type="button"
+							size="sm"
+							variant="ghost"
+							disabled={disabled}
+							onClick={onRemove}
+						>
+							<X aria-hidden="true" className="size-3.5" />
+							Retirer
+						</Button>
+						<Button
+							type="button"
+							size="sm"
+							disabled={disabled}
+							onClick={onStart}
+						>
+							{waiting.action}
+						</Button>
+					</span>
+				</div>
+			) : null}
 			{error ? (
 				<p role="alert" className="m-0 text-xs text-signal-danger">
 					{error}
@@ -112,9 +152,13 @@ export function TranscriptDropzone({
 							aria-hidden="true"
 							className="size-3.5 shrink-0 text-muted-foreground"
 						/>
-						<span className="truncate font-medium">{imported.name}</span>
-						<span className="shrink-0 text-muted-foreground">
-							{imported.note}
+						<span className="flex min-w-0 flex-wrap gap-x-2">
+							<span className="max-w-full truncate font-medium">
+								{imported.name}
+							</span>
+							<span className="min-w-0 text-muted-foreground">
+								{imported.note}
+							</span>
 						</span>
 					</span>
 					<Button

@@ -1,3 +1,8 @@
+import {
+	plainLines,
+	type TranscriptLine,
+} from '#/domain/transcripts/transcript-lines'
+
 export const ACCEPTED_EXTENSIONS = ['.txt', '.md', '.vtt', '.srt'] as const
 export const AUDIO_EXTENSIONS = [
 	'.mp3',
@@ -16,11 +21,6 @@ export const ACCEPTED_FILE_EXTENSIONS = [
 export const MAX_FILE_BYTES = 5 * 1024 * 1024
 export const MAX_AUDIO_BYTES = 25 * 1024 * 1024
 export const MAX_PDF_BYTES = 25 * 1024 * 1024
-
-export interface ImportedTranscript {
-	text: string
-	participants: string[]
-}
 
 interface Cue {
 	speaker: string | null
@@ -74,7 +74,7 @@ export function validateTranscriptFile(file: {
 export function importTranscript(
 	fileName: string,
 	content: string,
-): ImportedTranscript {
+): TranscriptLine[] {
 	const text = content.replace(/^﻿/, '')
 	switch (fileExtension(fileName)) {
 		case '.vtt':
@@ -82,7 +82,7 @@ export function importTranscript(
 		case '.srt':
 			return fromCues(cuesOf(text, 'srt'))
 		default:
-			return { text, participants: [] }
+			return plainLines(text)
 	}
 }
 
@@ -130,7 +130,7 @@ function cuesOf(text: string, format: 'vtt' | 'srt'): Cue[] {
 	return cues.filter((cue) => cue.text !== '')
 }
 
-function fromCues(cues: Cue[]): ImportedTranscript {
+function fromCues(cues: Cue[]): TranscriptLine[] {
 	const merged: Cue[] = []
 	for (const cue of cues) {
 		const last = merged[merged.length - 1]
@@ -140,11 +140,5 @@ function fromCues(cues: Cue[]): ImportedTranscript {
 			merged.push({ ...cue })
 		}
 	}
-	const participants = [
-		...new Set(merged.flatMap((cue) => (cue.speaker ? [cue.speaker] : []))),
-	]
-	const text = merged
-		.map((cue) => (cue.speaker ? `${cue.speaker} : ${cue.text}` : cue.text))
-		.join('\n')
-	return { text, participants }
+	return merged.map((cue) => ({ voice: cue.speaker, text: cue.text }))
 }

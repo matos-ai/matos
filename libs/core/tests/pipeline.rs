@@ -38,7 +38,7 @@ use matos_core::{
             CardVector, Embedding, SimilarCard,
             ports::{Embedder, VectorStore},
         },
-        transcript::MeetingMetadata,
+        transcript::{MeetingMetadata, Participant},
     },
     infrastructure::{crypto::SecretCipher, postgres},
 };
@@ -737,7 +737,10 @@ async fn the_extractor_gets_a_header_only_when_the_meeting_has_metadata() {
     };
     let metadata = MeetingMetadata::new(
         chrono::NaiveDate::from_ymd_opt(2026, 10, 19),
-        Some(vec!["Claire".into(), "Malik".into()]),
+        vec![
+            Participant::new("Claire", None).unwrap(),
+            Participant::new("Malik", None).unwrap(),
+        ],
         Some("acme/web".into()),
     )
     .unwrap();
