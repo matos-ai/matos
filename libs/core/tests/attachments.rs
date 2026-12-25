@@ -85,6 +85,7 @@ impl World {
                     assignee_agent: None,
                     parent: None,
                     repositories: vec![],
+                    model: None,
                     attachment_ids: vec![],
                 },
             )

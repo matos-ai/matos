@@ -135,6 +135,7 @@ impl World {
                     assignee_agent: Some(agent.id),
                     parent: None,
                     repositories: repositories.iter().map(|r| (*r).to_owned()).collect(),
+                    model: None,
                     attachment_ids: vec![],
                 },
             )

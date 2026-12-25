@@ -150,6 +150,9 @@ pub struct CardResponse {
     pub estimate: Option<EstimateDto>,
     /// The agent of the team registry the card is assigned to.
     pub assignee_agent_id: Option<AgentId>,
+    /// The model chosen for the card, in place of the agent's; null when its
+    /// runs take the agent's.
+    pub model: Option<String>,
     /// The card this one is a subtask of.
     pub parent_id: Option<CardId>,
     pub version: i32,
@@ -227,6 +230,11 @@ impl From<Card> for CardResponse {
             repositories: card.attributes.repositories.as_slice().to_vec(),
             estimate: card.attributes.estimate.map(Into::into),
             assignee_agent_id: card.attributes.assignee_agent_id,
+            model: card
+                .attributes
+                .model
+                .as_ref()
+                .map(|model| model.as_str().to_owned()),
             parent_id: card.attributes.parent_id,
             version: card.version,
             created_at: card.created_at,

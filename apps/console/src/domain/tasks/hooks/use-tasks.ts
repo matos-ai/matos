@@ -68,8 +68,10 @@ export function applyCardPatch(
 		next.acceptance_criteria = body.acceptance_criteria
 	}
 	if (body.assignee_agent_id !== undefined) {
+		if (body.assignee_agent_id !== card.assignee_agent_id) next.model = null
 		next.assignee_agent_id = body.assignee_agent_id
 	}
+	if (body.model !== undefined) next.model = body.model
 	if (body.assignee_subject !== undefined) {
 		next.assignee_subject = body.assignee_subject
 	}

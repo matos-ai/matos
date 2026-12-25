@@ -267,6 +267,7 @@ impl MatosUseCase {
                     assignee_agent: Some(routine.agent_id),
                     parent: None,
                     repositories,
+                    model: None,
                     attachment_ids: Vec::new(),
                 },
             )

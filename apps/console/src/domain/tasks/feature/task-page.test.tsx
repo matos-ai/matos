@@ -9,12 +9,14 @@ import {
 	AGENT_LEAD,
 	AGENT_SUB,
 	AGENTS_ROUTE,
+	agent,
 	card,
 	jsonBody,
 } from '#/domain/tasks/test-fixtures'
 import { type RunSubscriptionHandlers, realtimeStore } from '#/lib/realtime'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
+import { HARNESS_ROUTES } from '#/test-utils/harnesses'
 import { changeField, pickOption } from '#/test-utils/select'
 
 const realtime = vi.hoisted(() => ({
@@ -93,6 +95,70 @@ const open = (pathId: string) =>
 	)
 
 describe('TaskPage', () => {
+	describe('model of the task', () => {
+		const GENERALIST = 'a0000000-0000-4000-8000-0000000000ff'
+		const route = (extra: Partial<Schemas.CardResponse>) => {
+			const shown = { ...root, ...extra }
+			return mockApi({
+				...BASE,
+				...HARNESS_ROUTES,
+				'GET /api/v1/team/agents': {
+					items: [
+						agent(AGENT_LEAD, 'Veille légale (lead)'),
+						agent(GENERALIST, 'Généraliste', {
+							generalist: true,
+							model: 'claude-sonnet-5-5',
+						}),
+					],
+				},
+				[`GET /api/v1/cards/${ROOT}`]: { card: shown, comments: [], runs: [] },
+				'GET /api/v1/cards': list([shown]),
+				[`PATCH /api/v1/cards/${ROOT}`]: shown,
+			})
+		}
+		const pick = async (model: string | RegExp) => {
+			const user = userEvent.setup()
+			await user.click(await screen.findByRole('button', { name: /^Agent : / }))
+			await user.click(
+				await screen.findByRole('menuitem', { name: /Généraliste/ }),
+			)
+			fireEvent.click(await screen.findByRole('menuitemradio', { name: model }))
+		}
+		const patched = (fetchMock: ReturnType<typeof mockApi>) =>
+			waitFor(() => {
+				const body = jsonBody(fetchMock, 'PATCH', `/api/v1/cards/${ROOT}`)
+				expect(body).toBeDefined()
+				return body
+			})
+
+		it('hands the task to the Généraliste with the chosen model', async () => {
+			const fetchMock = route({})
+			await open(ROOT)
+			await pick('gpt-6-sol')
+			expect(await patched(fetchMock)).toEqual({
+				assignee_agent_id: GENERALIST,
+				model: 'gpt-6-sol',
+				expected_version: 7,
+			})
+		})
+
+		it('shows the model of the task and goes back to the own one with Auto', async () => {
+			const fetchMock = route({
+				assignee_agent_id: GENERALIST,
+				model: 'gpt-6-sol',
+			})
+			await open(ROOT)
+			expect((await screen.findAllByText('gpt-6-sol')).length).toBeGreaterThan(
+				0,
+			)
+			await pick(/^Auto/)
+			expect(await patched(fetchMock)).toEqual({
+				model: null,
+				expected_version: 7,
+			})
+		})
+	})
+
 	describe('repositories', () => {
 		const GITHUB = {
 			'GET /api/v1/integrations/github': {

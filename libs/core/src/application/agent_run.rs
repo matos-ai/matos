@@ -25,6 +25,7 @@ use crate::{
         budget::{BudgetStatus, month_of, ports::BudgetRepository, spent_budget},
         card::{
             Author, Card, CardComment, Column,
+            attributes::TaskModel,
             ports::{CardCommentRepository, CardRepository},
             service::CardService,
         },
@@ -236,6 +237,10 @@ async fn connected_providers(
     connected.sort_by_key(|kind| kind.as_str());
     connected.dedup();
     Ok(connected)
+}
+
+fn asked_model<'a>(for_run: Option<&'a str>, card: &'a Card) -> Option<&'a str> {
+    for_run.or(card.attributes.model.as_ref().map(TaskModel::as_str))
 }
 
 fn run_model_of(
@@ -488,7 +493,7 @@ impl MatosUseCase {
         }
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         let connected = connected_providers(&mut keys, organization_id, &subject.id).await?;
-        let model = match run_model_of(command.model.as_deref(), &connected) {
+        let model = match run_model_of(asked_model(command.model.as_deref(), &card), &connected) {
             Ok(model) => model,
             Err(refusal) => return Ok(Err(refusal)),
         };
@@ -823,7 +828,7 @@ impl MatosUseCase {
         }
         let mut keys = PgProviderKeyRepository::new(tx, self.secrets.as_deref());
         let connected = connected_providers(&mut keys, organization_id, &subject.id).await?;
-        let model = match run_model_of(command.model.as_deref(), &connected) {
+        let model = match run_model_of(asked_model(command.model.as_deref(), &card), &connected) {
             Ok(model) => model,
             Err(refusal) => return Ok(Err(refusal)),
         };

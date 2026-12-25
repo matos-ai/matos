@@ -4,7 +4,9 @@ use matos_events::card::{CardAuthor, CardUpdated};
 
 use super::{
     Author, Card, CardTitle, DESCRIPTION_MAX_CHARS,
-    attributes::{AcceptanceCriteria, Criterion, Estimate, Labels, Priority, Repositories},
+    attributes::{
+        AcceptanceCriteria, Criterion, Estimate, Labels, Priority, Repositories, TaskModel,
+    },
     bounded_text,
     link::resolve_links,
     ports::CardRepository,
@@ -36,6 +38,7 @@ pub struct EditCard {
     pub client: Change<ClientId>,
     pub project: Change<ProjectId>,
     pub assignee_agent: Change<AgentId>,
+    pub model: Change<String>,
     pub parent: Change<CardId>,
 }
 
@@ -55,6 +58,7 @@ impl EditCard {
             client: Change::Keep,
             project: Change::Keep,
             assignee_agent: Change::Keep,
+            model: Change::Keep,
             parent: Change::Keep,
         }
     }
@@ -72,6 +76,7 @@ impl EditCard {
             && self.client == Change::Keep
             && self.project == Change::Keep
             && self.assignee_agent == Change::Keep
+            && self.model == Change::Keep
             && self.parent == Change::Keep
     }
 }
@@ -145,9 +150,13 @@ where
             ));
         }
 
-        if subject.actor.is_some() && command.repositories != Change::Keep {
+        if subject.actor.is_some()
+            && (command.repositories != Change::Keep || command.model != Change::Keep)
+        {
             return Err(CoreError::Forbidden {
-                reason: Some("only a member chooses the repositories of a card".into()),
+                reason: Some(
+                    "only a member chooses the repositories and the model of a card".into(),
+                ),
             });
         }
 
@@ -248,11 +257,16 @@ where
         }
         match command.assignee_agent {
             Change::Keep => {}
-            Change::Clear => card.attributes.assignee_agent_id = None,
+            Change::Clear => card.attributes.assign_agent(None),
             Change::Set(agent) => {
                 check_agent(&mut self.crew, card.organization_id, agent).await?;
-                card.attributes.assignee_agent_id = Some(agent);
+                card.attributes.assign_agent(Some(agent));
             }
+        }
+        match command.model {
+            Change::Keep => {}
+            Change::Clear => card.attributes.model = None,
+            Change::Set(model) => card.attributes.model = Some(TaskModel::try_from(model)?),
         }
         match command.parent {
             Change::Keep => {}

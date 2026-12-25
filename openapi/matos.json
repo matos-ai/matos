@@ -2652,7 +2652,7 @@
             }
           },
           "422": {
-            "description": "An invalid value (criteria, labels, title), an assignee who is not a member, an unknown or archived client or project, one of another organization, a client that is not the project's, an unknown or archived agent, or a parent that would make a loop, is not in the organization or nests over three levels",
+            "description": "model_not_available (no harness with a connected provider serves `model`), an invalid value (criteria, labels, title), an assignee who is not a member, an unknown or archived client or project, one of another organization, a client that is not the project's, an unknown or archived agent, or a parent that would make a loop, is not in the organization or nests over three levels",
             "content": {
               "application/json": {
                 "schema": {
@@ -15083,6 +15083,13 @@
               "type": "string"
             }
           },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model chosen for the card, in place of the agent's; null when its\nruns take the agent's."
+          },
           "parent_id": {
             "oneOf": [
               {
@@ -15828,7 +15835,7 @@
               "string",
               "null"
             ],
-            "description": "The model of the agent's first run only, in place of the agent's; its\nharness follows from it. Without `assignee_agent_id`, the card goes\nto the Généraliste. Refused with `model_not_available`, and nothing\nis created, unless a harness whose provider the caller or the\norganization connected serves it."
+            "description": "The model of every run of the agent on the card, in place of the\nagent's; its harness follows from it. Without `assignee_agent_id`, the\ncard goes to the Généraliste. Refused with `model_not_available`, and\nnothing is created, unless a harness whose provider the caller or the\norganization connected serves it."
           },
           "parent_id": {
             "oneOf": [
@@ -19187,6 +19194,13 @@
             "items": {
               "type": "string"
             }
+          },
+          "model": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "The model of every run of the agent on the card from the next one on,\nin place of the agent's; null goes back to the agent's. Assigning\nanother agent clears it unless it is given as well."
           },
           "parent_id": {
             "oneOf": [

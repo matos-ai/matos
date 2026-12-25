@@ -51,10 +51,10 @@ pub struct CreateCardRequest {
     pub extra_repositories: Vec<String>,
     #[serde(default)]
     pub attachment_ids: Vec<Uuid>,
-    /// The model of the agent's first run only, in place of the agent's; its
-    /// harness follows from it. Without `assignee_agent_id`, the card goes
-    /// to the Généraliste. Refused with `model_not_available`, and nothing
-    /// is created, unless a harness whose provider the caller or the
+    /// The model of every run of the agent on the card, in place of the
+    /// agent's; its harness follows from it. Without `assignee_agent_id`, the
+    /// card goes to the Généraliste. Refused with `model_not_available`, and
+    /// nothing is created, unless a harness whose provider the caller or the
     /// organization connected serves it.
     #[serde(default)]
     pub model: Option<String>,
@@ -140,6 +140,7 @@ pub async fn handler<R: TaskRouter + 'static>(
                     .cloned()
                     .map(String::from)
                     .collect(),
+                model: model.clone(),
                 attachment_ids: request
                     .attachment_ids
                     .iter()
