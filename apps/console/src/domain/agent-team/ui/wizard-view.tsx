@@ -23,6 +23,7 @@ import {
 	type WizardStep,
 } from '#/domain/agent-team/wizard'
 import type { RepositoriesState } from '#/domain/integrations/hooks/use-github'
+import type { InputsOf } from '#/domain/providers/model-inputs'
 import { cn } from '#/lib/utils'
 
 export interface WizardSkill {
@@ -39,6 +40,7 @@ interface Props {
 	templates: ReadonlyArray<AgentTemplate>
 	templatesStatus: 'pending' | 'error' | 'success'
 	models: ReadonlyArray<ModelChoiceGroup>
+	inputsOf?: InputsOf
 	modelsLoading: boolean
 	skills: ReadonlyArray<WizardSkill>
 	skillsLoading: boolean
@@ -230,6 +232,7 @@ function ConfigForm({
 	connectorsLoading,
 	repositories,
 	models,
+	inputsOf,
 	modelsLoading,
 	skills,
 	skillsLoading,
@@ -242,6 +245,7 @@ function ConfigForm({
 	| 'connectorsLoading'
 	| 'repositories'
 	| 'models'
+	| 'inputsOf'
 	| 'modelsLoading'
 	| 'skills'
 	| 'skillsLoading'
@@ -288,6 +292,7 @@ function ConfigForm({
 					<ModelPicker
 						label="Modèle"
 						groups={models}
+						inputsOf={inputsOf}
 						value={state}
 						placeholder={modelsLoading ? 'Chargement…' : 'Choisir un modèle'}
 						disabled={modelsLoading}

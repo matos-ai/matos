@@ -90,6 +90,8 @@ impl ModelCatalog for FakeCatalog {
             embeddings,
             transcription: id.contains("whisper"),
             ocr: false,
+            image_input: false,
+            pdf_input: false,
             context_window: Some(200_000),
             input_price_per_mtok_micros: None,
             output_price_per_mtok_micros: None,

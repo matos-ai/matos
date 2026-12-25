@@ -10,12 +10,14 @@ import {
 } from '#/domain/agent-team/model-choice'
 import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
 import { SettingsGroup } from '#/domain/organization/ui/settings-group'
+import type { InputsOf } from '#/domain/providers/model-inputs'
 import {
 	type FallbackRole,
 	ROLE_GROUPS,
 	type RoleKey,
 	type RoleSpec,
 } from '#/domain/providers/roles'
+import { InputTag } from '#/domain/providers/ui/input-tag'
 import { cn } from '#/lib/utils'
 
 export interface RoleRow {
@@ -40,6 +42,7 @@ export interface RoleRow {
 
 interface Props {
 	rows: ReadonlyArray<RoleRow>
+	inputsOf: InputsOf
 	canManage: boolean
 	loading: boolean
 	error: boolean
@@ -57,6 +60,7 @@ interface Props {
 
 export function ModelRoles({
 	rows,
+	inputsOf,
 	canManage,
 	loading,
 	error,
@@ -107,6 +111,7 @@ export function ModelRoles({
 													<StepRow
 														key={key}
 														row={row}
+														inputsOf={inputsOf}
 														canManage={canManage}
 														saving={saving}
 														onChange={onChange}
@@ -160,19 +165,30 @@ export function ModelRoles({
 
 interface RowProps {
 	row: RoleRow
+	inputsOf: InputsOf
 	canManage: boolean
 	saving: boolean
 	onChange: (key: RoleKey, choice: ModelChoice) => void
 	onFallback: (role: FallbackRole, choice: ModelChoice) => void
 }
 
-function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
+function StepRow({
+	row,
+	inputsOf,
+	canManage,
+	saving,
+	onChange,
+	onFallback,
+}: RowProps) {
 	const { spec, fallback } = row
 	return (
 		<li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-[18px] py-3">
 			<span className="min-w-0 flex-[1_1_240px]">
 				<span className="flex items-center gap-2 text-[14.5px]">
 					{spec.label}
+					{spec.input ? (
+						<InputTag input={spec.input} prefix="Demande :" />
+					) : null}
 					{row.suggested ? (
 						<span className="rounded-sm bg-tile px-1.5 py-px text-[11.5px] font-medium text-foreground/80">
 							Suggéré
@@ -189,6 +205,7 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 						<ModelPicker
 							label={`${spec.label}, modèle`}
 							groups={row.groups}
+							inputsOf={inputsOf}
 							value={row.choice}
 							placeholder={spec.unset ?? 'Choisir un modèle'}
 							disabled={saving}
@@ -206,6 +223,7 @@ function StepRow({ row, canManage, saving, onChange, onFallback }: RowProps) {
 							<ModelPicker
 								label={`${spec.label}, modèle de repli`}
 								groups={fallback.groups}
+								inputsOf={inputsOf}
 								value={fallback.choice}
 								placeholder="Aucun repli"
 								disabled={saving}

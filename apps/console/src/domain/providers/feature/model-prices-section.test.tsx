@@ -13,6 +13,8 @@ const capabilities = {
 	embeddings: false,
 	ocr: false,
 	transcription: false,
+	image_input: false,
+	pdf_input: false,
 }
 
 const CATALOG: Schemas.ModelCatalogResponse = {

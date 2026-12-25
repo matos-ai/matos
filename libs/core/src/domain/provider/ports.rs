@@ -89,6 +89,8 @@ pub struct CatalogModel {
     pub embeddings: bool,
     pub transcription: bool,
     pub ocr: bool,
+    pub image_input: bool,
+    pub pdf_input: bool,
     pub context_window: Option<u64>,
     pub input_price_per_mtok_micros: Option<u64>,
     pub output_price_per_mtok_micros: Option<u64>,

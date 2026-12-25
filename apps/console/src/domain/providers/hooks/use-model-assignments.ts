@@ -11,11 +11,12 @@ export function useModelAssignments() {
 	})
 }
 
-export function useModelCatalog(enabled: boolean) {
+export function useModelCatalog(enabled: boolean, staleTime = 0) {
 	const accessToken = useAccessToken()
 	return useQuery({
 		...tanstackApi.get('/api/v1/models').queryOptions,
 		enabled: Boolean(accessToken) && enabled,
+		staleTime,
 		retry: false,
 	})
 }

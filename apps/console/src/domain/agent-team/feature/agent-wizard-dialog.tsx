@@ -31,6 +31,7 @@ import {
 } from '#/domain/agent-team/wizard'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { useModelInputs } from '#/domain/providers/hooks/use-model-inputs'
 import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 import { useSkills } from '#/domain/skills/hooks/use-skills'
 
@@ -49,6 +50,7 @@ export function AgentWizardDialog({ templateSlug, filter }: Props) {
 	const connectorsQuery = useMcpConnectors(false)
 	const repositories = useGithubRepositoryChoices()
 	const harnessesQuery = useHarnesses()
+	const inputsOf = useModelInputs()
 	const { providers, loading: providersLoading } = useProviderList()
 	const create = useCreateTeamAgent()
 	const configure = useUpdateTeamAgent()
@@ -153,6 +155,7 @@ export function AgentWizardDialog({ templateSlug, filter }: Props) {
 									: 'success'
 						}
 						models={modelChoiceGroups(harnesses, providers)}
+						inputsOf={inputsOf}
 						modelsLoading={harnessesQuery.isPending || providersLoading}
 						skills={skillItems.map((s) => ({ slug: s.slug, name: s.name }))}
 						skillsLoading={skills.isPending}

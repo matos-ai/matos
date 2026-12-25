@@ -15,6 +15,7 @@ import { type OptionItem, Options } from '#/domain/agent-team/ui/options'
 import { DetailSection } from '#/domain/agent-team/ui/panel'
 import { Toggle } from '#/domain/agent-team/ui/toggle'
 import type { ProviderList } from '#/domain/providers/hooks/use-provider-list'
+import type { InputsOf } from '#/domain/providers/model-inputs'
 import { cn } from '#/lib/utils'
 
 const DESCRIPTION_MAX = 5000
@@ -31,6 +32,7 @@ interface Props {
 	providers: ProviderList
 	missingProvider?: boolean
 	reportsOptions: ReadonlyArray<OptionItem>
+	inputsOf?: InputsOf
 	onChange: (patch: Partial<AgentForm>) => void
 }
 
@@ -115,6 +117,7 @@ export function RuntimeTab({
 	providers,
 	missingProvider = false,
 	reportsOptions,
+	inputsOf,
 	onChange,
 }: Props): ReactNode {
 	const models = modelChoiceGroups(harnesses, providers.providers)
@@ -208,6 +211,7 @@ export function RuntimeTab({
 					<ModelPicker
 						label="Modèle"
 						groups={models}
+						inputsOf={inputsOf}
 						value={form}
 						placeholder="Choisir un modèle"
 						effort={{
@@ -230,6 +234,7 @@ export function RuntimeTab({
 					<ModelPicker
 						label="Modèle de repli"
 						groups={fallbackModels}
+						inputsOf={inputsOf}
 						value={fallback}
 						placeholder="Aucun"
 						disabled={!form.providerKey}

@@ -275,6 +275,8 @@ impl ModelCatalog for FakeCatalog {
             embeddings: true,
             transcription: false,
             ocr: false,
+            image_input: false,
+            pdf_input: false,
             context_window: None,
             input_price_per_mtok_micros: None,
             output_price_per_mtok_micros: None,

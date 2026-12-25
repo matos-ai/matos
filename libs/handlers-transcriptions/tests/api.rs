@@ -194,6 +194,8 @@ impl ModelCatalog for FakeCatalog {
             embeddings,
             transcription,
             ocr: id.contains("ocr"),
+            image_input: false,
+            pdf_input: false,
             context_window: None,
             input_price_per_mtok_micros: None,
             output_price_per_mtok_micros: None,

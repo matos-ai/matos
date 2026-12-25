@@ -787,7 +787,8 @@ async fn the_anthropic_catalog_lists_chat_models_with_known_prices() {
         json!({
             "data": [
                 {"type": "model", "id": "claude-sonnet-5-5", "display_name": "Claude Sonnet 5.5", "max_input_tokens": 1000000},
-                {"type": "model", "id": "claude-haiku-5-5", "display_name": "Claude Haiku 5.5"},
+                {"type": "model", "id": "claude-haiku-5-5", "display_name": "Claude Haiku 5.5",
+                 "capabilities": {"image_input": {"supported": true}, "pdf_input": {"supported": true}}},
             ],
             "has_more": true,
             "last_id": "claude-haiku-5-5",
@@ -814,6 +815,8 @@ async fn the_anthropic_catalog_lists_chat_models_with_known_prices() {
     assert_eq!(haiku.provider, ProviderKind::Anthropic);
     assert_eq!(haiku.display_name, "Claude Haiku 5.5");
     assert!(haiku.chat && !haiku.embeddings);
+    assert!(haiku.image_input && haiku.pdf_input);
+    assert!(!models[1].image_input && !models[1].pdf_input);
     assert_eq!(haiku.input_price_per_mtok_micros, Some(100_000));
     assert_eq!(haiku.output_price_per_mtok_micros, Some(500_000));
     assert_eq!(haiku.context_window, None);
@@ -858,7 +861,7 @@ async fn the_mistral_catalog_tells_chat_from_embedding_models() {
         "object": "list",
         "data": [
             {"id": "mistral-large-latest", "name": "mistral-large-latest", "max_context_length": 131072,
-             "capabilities": {"completion_chat": true, "function_calling": true}},
+             "capabilities": {"completion_chat": true, "function_calling": true, "vision": true}},
             {"id": "mistral-embed", "name": "mistral-embed", "max_context_length": 8192,
              "capabilities": {"completion_chat": false}},
             {"id": "mistral-large-latest", "capabilities": {"completion_chat": true}},
@@ -884,6 +887,8 @@ async fn the_mistral_catalog_tells_chat_from_embedding_models() {
     );
     assert!(models[0].embeddings && !models[0].chat);
     assert!(models[1].chat && !models[1].embeddings);
+    assert!(models[1].image_input && !models[1].pdf_input);
+    assert!(!models[0].image_input);
     assert_eq!(models[1].context_window, Some(131_072));
     assert_eq!(models[1].input_price_per_mtok_micros, None);
     assert!(!models[2].chat && !models[2].embeddings);

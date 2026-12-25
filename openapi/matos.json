@@ -14841,7 +14841,9 @@
           "chat",
           "embeddings",
           "transcription",
-          "ocr"
+          "ocr",
+          "image_input",
+          "pdf_input"
         ],
         "properties": {
           "chat": {
@@ -14850,9 +14852,17 @@
           "embeddings": {
             "type": "boolean"
           },
+          "image_input": {
+            "type": "boolean",
+            "description": "Whether the provider announces that the model reads images; false when\nit does not say."
+          },
           "ocr": {
             "type": "boolean",
             "description": "Whether the model can read a PDF (Mistral OCR)."
+          },
+          "pdf_input": {
+            "type": "boolean",
+            "description": "Whether the provider announces that the model reads PDF files; false\nwhen it does not say."
           },
           "transcription": {
             "type": "boolean",

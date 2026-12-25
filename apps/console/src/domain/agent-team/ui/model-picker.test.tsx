@@ -45,6 +45,36 @@ describe('ModelPicker', () => {
 		expect(screen.queryByRole('listbox')).toBeNull()
 	})
 
+	it('tags what a model reads besides text, and nothing when it is unknown', async () => {
+		await open({
+			inputsOf: (kind, model) =>
+				kind === 'anthropic' && model === 'claude-opus-5-5'
+					? ['image', 'pdf']
+					: [],
+		})
+		const tagged = screen.getByRole('option', {
+			name: 'Claude Opus 5.5, lit aussi : Image, PDF',
+		})
+		expect(within(tagged).getByText('Image')).toBeTruthy()
+		expect(within(tagged).getByText('PDF')).toBeTruthy()
+		expect(
+			screen.getByRole('option', { name: 'Claude Sonnet 5.5' }).textContent,
+		).toBe('Claude Sonnet 5.5')
+		await expectNoAxeViolations(document.body)
+	})
+
+	it('shows a provider that cannot serve here with the reason, and never picks it', async () => {
+		const { user, onChange } = await open({
+			groups: [{ ...TEAM, blocked: 'Aucun modèle audio' }],
+		})
+		expect(screen.getByText('Aucun modèle audio')).toBeTruthy()
+		await user.click(screen.getByRole('option', { name: 'Claude Opus 5.5' }))
+		await user.click(screen.getByRole('combobox'))
+		await user.keyboard('{ArrowDown}{Enter}')
+		expect(onChange).not.toHaveBeenCalled()
+		await expectNoAxeViolations(document.body)
+	})
+
 	it('opens on the current choice', async () => {
 		await open({ value: { model: 'gpt-6-sol', providerKey: 'key-openai' } })
 		expect(

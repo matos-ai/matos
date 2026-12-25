@@ -13,6 +13,8 @@ const capabilities = {
 	embeddings: false,
 	ocr: false,
 	transcription: false,
+	image_input: false,
+	pdf_input: false,
 }
 
 const CATALOG: Schemas.ModelCatalogResponse = {
@@ -99,6 +101,87 @@ const puts = (fetchMock: ReturnType<typeof mockApi>) =>
 afterEach(() => {
 	vi.unstubAllGlobals()
 	clearAuth()
+})
+
+describe('steps that read a file', () => {
+	const file = (
+		id: string,
+		extra: Partial<Schemas.CapabilitiesResponse>,
+	): Schemas.ModelResponse => ({
+		id,
+		provider: 'mistral',
+		display_name: id,
+		capabilities: { ...capabilities, chat: false, ...extra },
+	})
+	const openStep = async (label: string, withMistral: boolean) => {
+		const user = userEvent.setup()
+		await open({
+			'GET /api/v1/providers': {
+				providers: [
+					...ORG.providers,
+					...(withMistral
+						? [
+								{
+									kind: 'mistral' as const,
+									strategy: 'priority' as const,
+									keys: [keyResponse('mistral')],
+								},
+							]
+						: []),
+				],
+			},
+			'GET /api/v1/models': {
+				errors: [],
+				models: [
+					...CATALOG.models.map((model) => ({
+						...model,
+						capabilities: {
+							...capabilities,
+							image_input: true,
+							pdf_input: true,
+						},
+					})),
+					...(withMistral
+						? [
+								file('voxtral-mini-latest', { transcription: true }),
+								file('mistral-ocr-latest', { ocr: true, pdf_input: true }),
+							]
+						: []),
+				],
+			},
+			'GET /api/v1/model-assignments': { assignments: null },
+		})
+		const step = (await screen.findByText(label)).closest('li') as HTMLElement
+		await user.click(within(step).getByRole('button'))
+		return step
+	}
+
+	it('says why Claude cannot transcribe instead of showing an empty list', async () => {
+		const step = await openStep('Transcripteur', false)
+		expect(within(step).getByText(/Demande :/).textContent).toBe(
+			'Demande : Audio',
+		)
+		expect(
+			await screen.findByText(
+				"Anthropic ne propose ici aucun modèle qui transcrit l'audio.",
+			),
+		).toBeTruthy()
+		expect(
+			(
+				await screen.findByRole('option', {
+					name: 'Claude Haiku 5.5, lit aussi : Image, PDF',
+				})
+			).hasAttribute('disabled'),
+		).toBe(true)
+	})
+
+	it('offers the tagged model of a provider that serves the step', async () => {
+		await openStep('Lecteur', true)
+		const option = await screen.findByRole('option', {
+			name: 'Mistral Ocr Latest, lit aussi : PDF',
+		})
+		expect(option.hasAttribute('disabled')).toBe(false)
+	})
 })
 
 describe('suggested role models', () => {

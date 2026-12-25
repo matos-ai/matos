@@ -330,6 +330,12 @@ pub struct CapabilitiesResponse {
     pub transcription: bool,
     /// Whether the model can read a PDF (Mistral OCR).
     pub ocr: bool,
+    /// Whether the provider announces that the model reads images; false when
+    /// it does not say.
+    pub image_input: bool,
+    /// Whether the provider announces that the model reads PDF files; false
+    /// when it does not say.
+    pub pdf_input: bool,
 }
 
 /// Per million tokens, in millionths of the provider's currency unit.
@@ -363,6 +369,8 @@ impl From<CatalogModel> for ModelResponse {
                 embeddings: model.embeddings,
                 transcription: model.transcription,
                 ocr: model.ocr,
+                image_input: model.image_input,
+                pdf_input: model.pdf_input,
             },
             context_window: model.context_window,
             price: priced.then_some(PriceResponse {
@@ -879,6 +887,8 @@ mod tests {
             embeddings: false,
             transcription: false,
             ocr: false,
+            image_input: false,
+            pdf_input: false,
             context_window: None,
             input_price_per_mtok_micros: None,
             output_price_per_mtok_micros: None,

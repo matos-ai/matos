@@ -16,8 +16,10 @@ import {
 import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 import { useOrgProviders } from '#/domain/providers/hooks/use-providers'
 import { kindName, type ProviderKind } from '#/domain/providers/model'
+import { modelInputs } from '#/domain/providers/model-inputs'
 import {
 	assignmentsOf,
+	blockedGroups,
 	catalogGroups,
 	choiceOf,
 	decodeRef,
@@ -140,7 +142,12 @@ export function ModelRolesSection({ canManage }: Props) {
 				: ref?.provider === 'openai_compatible'
 					? 'Local'
 					: 'Cloud',
-			groups: withCurrent(offered, choice, currentSource(kind, harness?.name)),
+			groups: [
+				...withCurrent(offered, choice, currentSource(kind, harness?.name)),
+				...blockedGroups(spec, models, source, offered).filter(
+					(group) => group.providerKey !== choice.providerKey,
+				),
+			],
 			fallback: fallbackChoice && {
 				choice: fallbackChoice,
 				groups: withCurrent(
@@ -175,6 +182,7 @@ export function ModelRolesSection({ canManage }: Props) {
 	return (
 		<ModelRoles
 			rows={rows}
+			inputsOf={modelInputs(models)}
 			canManage={canManage}
 			loading={query.isPending}
 			error={query.isError}
