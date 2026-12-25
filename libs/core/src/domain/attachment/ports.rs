@@ -5,6 +5,7 @@ use chrono::{DateTime, Utc};
 use matos_common::{CardCommentId, CardId, CoreError, OrganizationId};
 
 use super::{Attachment, AttachmentId};
+use crate::domain::document::DocumentReading;
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
 pub trait AttachmentRepository: Send {
@@ -39,6 +40,18 @@ pub trait AttachmentRepository: Send {
         organization_id: OrganizationId,
         id: AttachmentId,
     ) -> impl Future<Output = Result<bool, CoreError>> + Send;
+
+    fn reading(
+        &mut self,
+        organization_id: OrganizationId,
+        id: AttachmentId,
+    ) -> impl Future<Output = Result<Option<DocumentReading>, CoreError>> + Send;
+
+    fn keep_reading(
+        &mut self,
+        id: AttachmentId,
+        reading: &DocumentReading,
+    ) -> impl Future<Output = Result<(), CoreError>> + Send;
 
     fn free_before(
         &mut self,

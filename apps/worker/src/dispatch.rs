@@ -6,6 +6,7 @@ use matos_core::{
         agent::ports::AgentRuntime,
         agent_task::ports::TaskRuntime,
         delegation::ports::TokenExchanger,
+        document::ports::DocumentReaderFactory,
         execution::ports::{CodeHost, TaskRunner},
         integration::{intervention::IntegratorRuntime, ports::IntegrationConnector},
         mcp::ports::{McpGateway, McpOAuth},
@@ -98,12 +99,13 @@ where
     }
 }
 
-impl<R, O, G, H> RunPipelines for AgentTaskPipeline<R, O, G, H>
+impl<R, O, G, H, D> RunPipelines for AgentTaskPipeline<R, O, G, H, D>
 where
     R: TaskRuntime + 'static,
     O: McpOAuth + 'static,
     G: McpGateway + 'static,
     H: CodeHost + 'static,
+    D: DocumentReaderFactory + 'static,
 {
     fn usecase(&self) -> &MatosUseCase {
         AgentTaskPipeline::usecase(self)

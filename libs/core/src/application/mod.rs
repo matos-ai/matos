@@ -17,6 +17,7 @@ mod delegate_tool;
 mod delegation;
 mod diff_note;
 mod document;
+mod document_tool;
 mod execute_pipeline;
 mod execute_stream;
 mod execution;

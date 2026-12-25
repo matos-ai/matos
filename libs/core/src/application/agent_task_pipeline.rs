@@ -12,6 +12,7 @@ use super::{
     MatosUseCase,
     agent_run::{AgentTaskSource, TaskStage},
     delegate_tool::{DELEGATE_TOOL, delegate_spec, team_prompt},
+    document_tool::{DocumentShelf, Documents, READ_DOCUMENT_TOOL, read_document_spec},
     execute_pipeline::{CANCEL_POLL_EVERY, defang_mentions},
     execute_stream::truncate_chars,
     intervene_pipeline::{
@@ -29,12 +30,13 @@ use crate::domain::{
     },
     approval::{Approval, ApprovedCall, service::EnvelopedCall},
     artifact::{Artifact, ReportOrigin},
-    attachment::Attachment,
+    attachment::{Attachment, MediaType},
     authorization::{Decision, Subject},
     budget::prices::PriceBook,
     card::{Card, CardComment},
     conversation::{ToolRecord, turn::ToolSpec},
     crew::{Autonomy, CrewAgent},
+    document::ports::DocumentReaderFactory,
     event::ports::EventEmitter,
     execution::ports::CodeHost,
     integration::intervention::{
@@ -159,12 +161,13 @@ impl MatosUseCase {
     }
 }
 
-pub struct AgentTaskPipeline<R, O, G, H> {
+pub struct AgentTaskPipeline<R, O, G, H, D> {
     usecase: MatosUseCase,
     runtime: R,
     oauth: O,
     gateway: G,
     host: Option<H>,
+    readers: D,
     config: AgentTaskConfig,
 }
 
@@ -192,6 +195,7 @@ struct Prepared {
     alternates: Vec<ModelTarget>,
     files: Vec<Attachment>,
     attachments: Vec<ModelAttachment>,
+    shelf: DocumentShelf,
 }
 
 enum TaskEnd {
@@ -248,13 +252,16 @@ struct Outcome<'a> {
     agent_slug: Option<&'a str>,
 }
 
-impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<R, O, G, H> {
+impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory>
+    AgentTaskPipeline<R, O, G, H, D>
+{
     pub fn new(
         usecase: MatosUseCase,
         runtime: R,
         oauth: O,
         gateway: G,
         host: Option<H>,
+        readers: D,
         config: AgentTaskConfig,
     ) -> Self {
         Self {
@@ -263,6 +270,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             oauth,
             gateway,
             host,
+            readers,
             config,
         }
     }
@@ -425,19 +433,22 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             alternates,
             files,
             attachments,
+            shelf,
         } = prepared;
         let trail = KeyTrail::default();
         step.usage.model = target.model.model.clone();
         step.agent = Some(source.agent.slug.as_str().to_owned());
-        let request = IntegratorRequest {
-            prompt: with_attachments(
-                build_prompt(
-                    &source.card,
-                    &source.comments,
-                    source.approved_call.as_ref(),
-                ),
-                &files,
+        let mut prompt = with_attachments(
+            build_prompt(
+                &source.card,
+                &source.comments,
+                source.approved_call.as_ref(),
             ),
+            &files,
+        );
+        shelf.announce(&mut prompt);
+        let request = IntegratorRequest {
+            prompt,
             attachments,
             target: target.clone(),
             limits: agent_task_limits(),
@@ -454,6 +465,12 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             run,
             source: &source,
             exposed,
+            documents: Documents {
+                usecase: &self.usecase,
+                readers: &self.readers,
+                organization_id: run.organization_id,
+                shelf,
+            },
             progress: Mutex::new(Progress {
                 step,
                 records: Vec::new(),
@@ -677,6 +694,19 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             .usecase
             .card_files(run.organization_id, context.card_id)
             .await?;
+        let reader = self
+            .usecase
+            .reader_for_run(run.organization_id, &run.initiated_by)
+            .await?;
+        let (files, shelf) = match reader {
+            Some(reader) => {
+                let (documents, files) = files
+                    .into_iter()
+                    .partition(|file| file.media_type == MediaType::Pdf);
+                (files, DocumentShelf::new(documents, reader))
+            }
+            None => (files, DocumentShelf::default()),
+        };
         let attachments = self
             .usecase
             .files_for_model(run.organization_id, &files)
@@ -690,6 +720,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost> AgentTaskPipeline<
             alternates,
             files,
             attachments,
+            shelf,
         })
     }
 
@@ -1054,7 +1085,7 @@ struct Progress {
     records: Vec<ToolRecord>,
 }
 
-struct McpTools<'a, O, G, H> {
+struct McpTools<'a, O, G, H, D> {
     usecase: &'a MatosUseCase,
     oauth: &'a O,
     gateway: &'a G,
@@ -1062,6 +1093,7 @@ struct McpTools<'a, O, G, H> {
     run: &'a Run,
     source: &'a AgentTaskSource,
     exposed: Vec<ExposedTool>,
+    documents: Documents<'a, D>,
     progress: Mutex<Progress>,
 }
 
@@ -1073,7 +1105,7 @@ fn failed(text: impl Into<String>, summary: impl Into<String>) -> ToolAnswer {
     }
 }
 
-impl<O: McpOAuth, G: McpGateway, H: CodeHost> McpTools<'_, O, G, H> {
+impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory> McpTools<'_, O, G, H, D> {
     fn task(&self) -> &AgentTask {
         &self.source.task
     }
@@ -1093,6 +1125,9 @@ impl<O: McpOAuth, G: McpGateway, H: CodeHost> McpTools<'_, O, G, H> {
                 .usecase
                 .delegate_from_run(self.host, self.run, self.source, arguments)
                 .await;
+        }
+        if name == READ_DOCUMENT_TOOL && !self.documents.shelf.is_empty() {
+            return self.documents.read(arguments).await;
         }
         let Some(tool) = self.exposed.iter().find(|tool| tool.name == name) else {
             return failed(
@@ -1297,7 +1332,9 @@ impl<O: McpOAuth, G: McpGateway, H: CodeHost> McpTools<'_, O, G, H> {
     }
 }
 
-impl<O: McpOAuth, G: McpGateway, H: CodeHost> IntegratorTools for McpTools<'_, O, G, H> {
+impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory> IntegratorTools
+    for McpTools<'_, O, G, H, D>
+{
     fn specs(&self) -> Vec<ToolSpec> {
         let mut specs: Vec<ToolSpec> = self
             .exposed
@@ -1310,6 +1347,9 @@ impl<O: McpOAuth, G: McpGateway, H: CodeHost> IntegratorTools for McpTools<'_, O
             .collect();
         if self.source.agent.can_delegate() {
             specs.push(delegate_spec());
+        }
+        if !self.documents.shelf.is_empty() {
+            specs.push(read_document_spec());
         }
         specs
     }
