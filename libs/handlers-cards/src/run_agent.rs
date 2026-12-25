@@ -40,7 +40,8 @@ pub struct RunAgentRequest {
     #[serde(default)]
     pub allow_writes: bool,
     /// `owner/name`: runs the agent in the executor on this repository, one
-    /// of the agent's `repository_grants`, instead of with its connectors.
+    /// of the agent's `repository_grants` or of the task's `repositories`,
+    /// instead of with its connectors.
     #[serde(default)]
     pub repository: Option<String>,
     /// The branch to check out; the repository's default branch when absent.
@@ -48,8 +49,8 @@ pub struct RunAgentRequest {
     #[serde(default)]
     pub base_branch: Option<String>,
     /// `owner/name` of other repositories the run modifies as well, each one
-    /// of the agent's `repository_grants`: at most 4, distinct, and not
-    /// `repository`. Each gets the same branch and its own draft pull
+    /// of the agent's `repository_grants` or of the task's `repositories`: at
+    /// most 4, distinct, and not `repository`. Each gets the same branch and its own draft pull
     /// request. Ignored without `repository`.
     #[serde(default)]
     pub extra_repositories: Vec<String>,

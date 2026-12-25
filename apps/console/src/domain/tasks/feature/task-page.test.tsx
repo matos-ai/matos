@@ -93,6 +93,76 @@ const open = (pathId: string) =>
 	)
 
 describe('TaskPage', () => {
+	describe('repositories', () => {
+		const GITHUB = {
+			'GET /api/v1/integrations/github': {
+				app: null,
+				installation: { account_login: 'acme' },
+			},
+			'GET /api/v1/integrations/github/repositories': {
+				repositories: ['web', 'api'].map((name) => ({
+					full_name: `acme/${name}`,
+					html_url: '',
+					name,
+					owner: 'acme',
+					private: false,
+				})),
+			},
+		}
+		const openMenu = async () => {
+			const user = userEvent.setup()
+			await user.click(
+				await screen.findByRole('button', {
+					name: 'Ajouter un fichier, un projet ou des dépôts',
+				}),
+			)
+			await user.click(await screen.findByRole('menuitem', { name: /Dépôts/ }))
+		}
+
+		it('opens any repository of the installation for this task', async () => {
+			const fetchMock = mockApi({
+				...BASE,
+				...GITHUB,
+				[`PATCH /api/v1/cards/${ROOT}`]: root,
+			})
+			await open(ROOT)
+			await openMenu()
+			fireEvent.click(
+				await screen.findByRole('menuitemcheckbox', { name: 'acme/web' }),
+			)
+			await waitFor(() =>
+				expect(jsonBody(fetchMock, 'PATCH', `/api/v1/cards/${ROOT}`)).toEqual({
+					repositories: ['acme/web'],
+					expected_version: 7,
+				}),
+			)
+		})
+
+		it('keeps a subtask made by an agent on what it was handed', async () => {
+			mockApi({
+				...BASE,
+				...GITHUB,
+				[`GET /api/v1/cards/${ROOT}`]: {
+					card: {
+						...root,
+						created_by_agent: 'agent:lead',
+						repositories: ['acme/api'],
+					},
+					comments: [],
+					runs: [],
+				},
+			})
+			await open(ROOT)
+			await openMenu()
+			expect(
+				await screen.findByText(/^Sous-tâche créée par un agent/),
+			).toBeTruthy()
+			expect(
+				screen.getAllByRole('menuitemcheckbox').map((item) => item.textContent),
+			).toEqual(['acme/api'])
+		})
+	})
+
 	it('shows the plan waiting on the task and applies it', async () => {
 		const plan = {
 			id: 'ap-7',

@@ -145,6 +145,12 @@ where
             ));
         }
 
+        if subject.actor.is_some() && command.repositories != Change::Keep {
+            return Err(CoreError::Forbidden {
+                reason: Some("only a member chooses the repositories of a card".into()),
+            });
+        }
+
         let before = card.clone();
         self.apply(&mut card, command).await?;
         if card == before {
@@ -374,9 +380,19 @@ mod tests {
         members: MockMemberRepository,
         command: EditCard,
     ) -> (Result<Card, CoreError>, Vec<String>) {
+        let subject = human(card.organization_id);
+        run_as(subject, card, writes, members, command).await
+    }
+
+    async fn run_as(
+        subject: Subject,
+        card: Card,
+        writes: bool,
+        members: MockMemberRepository,
+        command: EditCard,
+    ) -> (Result<Card, CoreError>, Vec<String>) {
         let emitter = RecordingEmitter::default();
         let authorizer = allow();
-        let organization_id = card.organization_id;
         let id = card.id;
         let result = CardEditService::new(
             cards_holding(card, writes),
@@ -387,10 +403,33 @@ mod tests {
             &emitter,
             &authorizer,
         )
-        .edit(human(organization_id), id, command)
+        .edit(subject, id, command)
         .await;
         let events = emitter.0.lock().unwrap().clone();
         (result, events)
+    }
+
+    #[tokio::test]
+    async fn an_agent_never_chooses_the_repositories_even_when_the_policy_lets_it_edit() {
+        let card = stored(OrganizationId::new());
+        let agent = Subject {
+            actor: Some("agent:lead".into()),
+            ..human(card.organization_id)
+        };
+        for repositories in [Change::Set(vec!["acme/web".into()]), Change::Clear] {
+            let mut command = EditCard::new(3);
+            command.repositories = repositories;
+            let (result, events) = run_as(
+                agent.clone(),
+                card.clone(),
+                false,
+                MockMemberRepository::new(),
+                command,
+            )
+            .await;
+            assert!(matches!(result, Err(CoreError::Forbidden { .. })));
+            assert!(events.is_empty());
+        }
     }
 
     #[tokio::test]

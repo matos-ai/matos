@@ -68,10 +68,17 @@ describe('TaskDetails', () => {
 	})
 
 	it('derives the guardrails from the grants and the pending decisions', async () => {
-		await show({ pendingDecisions: 2 })
+		await show({ pendingDecisions: 2, task: toTask(card(ID)) })
 		expect(screen.getByText('Accès limité à 2 dépôts autorisés')).toBeTruthy()
 		expect(screen.getByText('Aucun connecteur autorisé')).toBeTruthy()
 		expect(screen.getByText('2 décisions attendent ton accord')).toBeTruthy()
+	})
+
+	it('says the repositories chosen for the task replace the grants', async () => {
+		await show()
+		expect(
+			screen.getByText('Accès limité à 1 dépôt choisi pour cette tâche'),
+		).toBeTruthy()
 	})
 
 	it('says nothing runs without an agent', async () => {

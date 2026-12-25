@@ -672,6 +672,32 @@ async fn activate_identity(pool: &PgPool, secrets: &SecretCipher, agent: &CrewAg
 }
 
 impl Fixture {
+    async fn create(&self, body: Value) -> Value {
+        let response = reqwest::Client::new()
+            .post(format!("{}/api/v1/cards", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 201);
+        response.json().await.unwrap()
+    }
+
+    async fn repositories_of(&self, created: &Value) -> Option<(String, Vec<String>)> {
+        let run_id: Uuid = created["agent_run"]["run_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{created}"))
+            .parse()
+            .unwrap();
+        let (repository, extras): (Option<String>, Vec<String>) =
+            sqlx::query_as("SELECT repository, extra_repositories FROM runs WHERE id = $1")
+                .bind(run_id)
+                .fetch_one(&self.pool)
+                .await
+                .unwrap();
+        repository.map(|repository| (repository, extras))
+    }
+
     async fn delegating_agent(&self, slug: &str, repositories: &[&str], may: bool) -> CrewAgent {
         let agent = self.agent(slug, repositories).await;
         self.usecase
@@ -703,6 +729,16 @@ impl Fixture {
             .unwrap()
     }
 
+    async fn subtask(&self, agent: &CrewAgent, repositories: &[&str], parent: &Card) -> Card {
+        let card = self.task(agent, repositories, Some(parent)).await;
+        sqlx::query("UPDATE cards SET created_by_actor = 'agent:lead' WHERE id = $1")
+            .bind(card.id.0)
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        card
+    }
+
     async fn finish(&self, card: &Card) {
         sqlx::query(r#"UPDATE cards SET "column" = 'done' WHERE id = $1"#)
             .bind(card.id.0)
@@ -722,7 +758,7 @@ async fn a_subtask_works_on_the_repository_its_delegating_parent_holds_and_lists
     let lead = fixture.delegating_agent("lead", &["acme/web"], true).await;
     let worker = fixture.agent("worker", &[]).await;
     let parent = fixture.task(&lead, &["acme/web"], None).await;
-    let subtask = fixture.task(&worker, &["acme/web"], Some(&parent)).await;
+    let subtask = fixture.subtask(&worker, &["acme/web"], &parent).await;
 
     let response = fixture
         .run(&subtask, json!({"repository": "acme/web"}))
@@ -741,7 +777,7 @@ async fn a_subtask_gets_nothing_the_parent_task_does_not_list_or_the_parent_does
     let lead = fixture.delegating_agent("lead", &["acme/web"], true).await;
     let worker = fixture.agent("worker", &[]).await;
     let parent = fixture.task(&lead, &["acme/web"], None).await;
-    let subtask = fixture.task(&worker, &["acme/web"], Some(&parent)).await;
+    let subtask = fixture.subtask(&worker, &["acme/web"], &parent).await;
 
     for repository in ["acme/api", "acme/other"] {
         let (status, code, _) = failure(
@@ -765,7 +801,7 @@ async fn a_parent_that_may_not_delegate_hands_nothing_to_its_subtask() {
     let lead = fixture.delegating_agent("lead", &["acme/web"], false).await;
     let worker = fixture.agent("worker", &[]).await;
     let parent = fixture.task(&lead, &["acme/web"], None).await;
-    let subtask = fixture.task(&worker, &["acme/web"], Some(&parent)).await;
+    let subtask = fixture.subtask(&worker, &["acme/web"], &parent).await;
 
     let (status, code, _) = failure(
         fixture
@@ -787,7 +823,7 @@ async fn the_access_ends_when_the_parent_task_does() {
     let lead = fixture.delegating_agent("lead", &["acme/web"], true).await;
     let worker = fixture.agent("worker", &[]).await;
     let parent = fixture.task(&lead, &["acme/web"], None).await;
-    let subtask = fixture.task(&worker, &["acme/web"], Some(&parent)).await;
+    let subtask = fixture.subtask(&worker, &["acme/web"], &parent).await;
     fixture.finish(&parent).await;
 
     let (status, code, _) = failure(
@@ -812,7 +848,7 @@ async fn a_subtask_only_gets_the_repositories_its_delegating_agent_chose_for_it(
         .await;
     let worker = fixture.agent("worker", &[]).await;
     let parent = fixture.task(&lead, &["acme/web", "acme/api"], None).await;
-    let subtask = fixture.task(&worker, &["acme/web"], Some(&parent)).await;
+    let subtask = fixture.subtask(&worker, &["acme/web"], &parent).await;
 
     let (status, code, _) = failure(
         fixture
@@ -851,4 +887,146 @@ async fn a_repository_run_on_a_model_no_connected_provider_serves_is_a_422_befor
     assert!(message.contains("gemini-3.1-pro"), "{message}");
     assert_eq!(fixture.runs(card.id).await, 0);
     assert_eq!(fixture.github_calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn the_repositories_a_member_picks_replace_the_grants_for_that_task_only() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    fixture.executor(true).await;
+    let agent = fixture.agent("auditrice", &["acme/api"]).await;
+
+    let picked = fixture
+        .create(json!({
+            "title": "Audite web",
+            "assignee_agent_id": agent.id.0,
+            "repository": "acme/web",
+        }))
+        .await;
+    let plain = fixture
+        .create(json!({"title": "Audite", "assignee_agent_id": agent.id.0}))
+        .await;
+
+    assert_eq!(
+        fixture.repositories_of(&picked).await,
+        Some(("acme/web".into(), vec![]))
+    );
+    assert_eq!(
+        fixture.repositories_of(&plain).await,
+        Some(("acme/api".into(), vec![]))
+    );
+    let kept = fixture
+        .usecase
+        .get_crew_agent(fixture.subject(false), agent.id)
+        .await
+        .unwrap();
+    assert_eq!(kept.repository_grants, agent.repository_grants);
+}
+
+#[tokio::test]
+async fn a_picked_repository_the_installation_does_not_reach_starts_nothing() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    fixture.executor(true).await;
+    let agent = fixture.agent("auditrice", &[]).await;
+
+    let created = fixture
+        .create(json!({
+            "title": "Audite",
+            "assignee_agent_id": agent.id.0,
+            "repository": "acme/secret",
+        }))
+        .await;
+
+    assert!(created["agent_run"]["run_id"].is_null(), "{created}");
+    let card_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
+    assert_eq!(fixture.runs(CardId(card_id)).await, 0);
+}
+
+#[tokio::test]
+async fn without_a_choice_an_agent_works_on_every_repository_it_is_granted() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    fixture.executor(true).await;
+    let agent = fixture.agent("ferris", &["acme/web", "acme/api"]).await;
+
+    let created = fixture
+        .create(json!({"title": "Auditer", "assignee_agent_id": agent.id.0}))
+        .await;
+
+    assert_eq!(
+        fixture.repositories_of(&created).await,
+        Some(("acme/web".into(), vec!["acme/api".into()]))
+    );
+}
+
+#[tokio::test]
+async fn without_a_choice_an_agent_granted_more_than_one_run_takes_gets_none() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    fixture.executor(true).await;
+    let agent = fixture
+        .agent(
+            "ferris",
+            &["acme/a", "acme/b", "acme/c", "acme/d", "acme/e", "acme/f"],
+        )
+        .await;
+
+    let created = fixture
+        .create(json!({"title": "Auditer", "assignee_agent_id": agent.id.0}))
+        .await;
+
+    assert_ne!(created["agent_run"]["skipped"], "too_many_repositories");
+    assert_ne!(created["agent_run"]["skipped"], "failed");
+}
+
+#[tokio::test]
+async fn a_reply_after_the_choice_is_cleared_goes_back_to_the_granted_repositories() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.connect_github().await;
+    fixture.executor(true).await;
+    let agent = fixture.agent("auditrice", &["acme/api"]).await;
+    let created = fixture
+        .create(json!({
+            "title": "Audite web",
+            "assignee_agent_id": agent.id.0,
+            "repository": "acme/web",
+        }))
+        .await;
+    let card_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
+    sqlx::query("UPDATE runs SET status = 'succeeded' WHERE card_id = $1")
+        .bind(card_id)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+    sqlx::query(r#"UPDATE cards SET "column" = 'todo', repositories = '{}' WHERE id = $1"#)
+        .bind(card_id)
+        .execute(&fixture.pool)
+        .await
+        .unwrap();
+
+    let reply: Value = reqwest::Client::new()
+        .post(format!("{}/api/v1/cards/{card_id}/comments", fixture.base))
+        .json(&json!({"body": "Reprends"}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    assert_eq!(
+        fixture.repositories_of(&reply).await,
+        Some(("acme/api".into(), vec![]))
+    );
 }

@@ -35,18 +35,24 @@ impl From<&CrewAgent> for RoutingCandidate {
 }
 
 /// The specialized agents the caller could pick by hand for this task: not
-/// archived, not paused, and granted every repository the task names.
+/// archived and not paused. Those granted every repository the task names
+/// come alone when there is one; the member's choice opens them to the others.
 pub fn candidates(agents: &[CrewAgent], repositories: &[RepositoryRef]) -> Vec<RoutingCandidate> {
-    agents
+    let usable: Vec<&CrewAgent> = agents
         .iter()
         .filter(|agent| !agent.archived && !agent.paused && !agent.generalist)
+        .collect();
+    let granted: Vec<&CrewAgent> = usable
+        .iter()
+        .copied()
         .filter(|agent| {
             repositories
                 .iter()
                 .all(|repository| agent.repository_grants.allows(repository))
         })
-        .map(RoutingCandidate::from)
-        .collect()
+        .collect();
+    let listed = if granted.is_empty() { usable } else { granted };
+    listed.into_iter().map(RoutingCandidate::from).collect()
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -345,6 +351,15 @@ mod tests {
         assert!(
             RoutedAgent::try_from((&listed[..], &answer(&usable.id.0.to_string(), "r"))).is_ok()
         );
+    }
+
+    #[test]
+    fn a_repository_nobody_is_granted_leaves_every_usable_specialist() {
+        let mut paused = crew("pause", &[]);
+        paused.paused = true;
+        let agents = [crew("rust", &["acme/parser"]), crew("docs", &[]), paused];
+        let listed = candidates(&agents, &["acme/web".parse().unwrap()]);
+        assert_eq!(listed.len(), 2);
     }
 
     #[test]

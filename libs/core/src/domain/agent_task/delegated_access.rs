@@ -1,4 +1,4 @@
-use super::AGENT_ACTOR_PREFIX;
+use super::{AGENT_ACTOR_PREFIX, is_agent_actor};
 use crate::domain::{
     card::{Card, Column},
     crew::{ConnectorGrants, CrewAgent},
@@ -34,6 +34,15 @@ fn same_repository(left: &RepositoryRef, right: &RepositoryRef) -> bool {
         && left.name().eq_ignore_ascii_case(right.name())
 }
 
+pub fn chosen_by_member(repository: &RepositoryRef, task: &Card) -> bool {
+    let by_agent = task.created_by.actor.as_deref().is_some_and(is_agent_actor);
+    !by_agent && lists(task, repository)
+}
+
+pub fn may_work_on(agent: &CrewAgent, repository: &RepositoryRef, task: &Card) -> bool {
+    agent.repository_grants.allows(repository) || chosen_by_member(repository, task)
+}
+
 pub fn delegated(repository: &RepositoryRef, task: &Card, parents: &[Delegator<'_>]) -> bool {
     if !lists(task, repository) {
         return false;
@@ -42,7 +51,7 @@ pub fn delegated(repository: &RepositoryRef, task: &Card, parents: &[Delegator<'
         if !parent.vouches_for(repository) {
             return false;
         }
-        if parent.agent.repository_grants.allows(repository) {
+        if may_work_on(parent.agent, repository, parent.card) {
             return true;
         }
     }
@@ -143,8 +152,42 @@ pub(crate) mod tests {
         }
     }
 
+    pub(crate) fn subtask(repositories: &[&str], column: Column) -> Card {
+        let mut subtask = card(repositories, column);
+        subtask.created_by.actor = Some(actor_of("lead"));
+        subtask
+    }
+
     fn own() -> Card {
-        card(&["acme/web", "acme/api"], Column::Todo)
+        subtask(&["acme/web", "acme/api"], Column::Todo)
+    }
+
+    #[test]
+    fn a_member_opens_a_repository_to_the_agent_for_their_task_only() {
+        let agent = lead(&["acme/api"], false);
+        let web = repository("Acme/Web");
+        assert!(may_work_on(
+            &agent,
+            &web,
+            &card(&["acme/web"], Column::Todo)
+        ));
+        assert!(!may_work_on(&agent, &web, &card(&[], Column::Todo)));
+        assert!(!may_work_on(
+            &agent,
+            &web,
+            &subtask(&["acme/web"], Column::Todo)
+        ));
+    }
+
+    #[test]
+    fn a_repository_the_member_chose_is_handed_down() {
+        let parent = lead(&["acme/api"], true);
+        let task = card(&["acme/web"], Column::InProgress);
+        let chain = [Delegator {
+            card: &task,
+            agent: &parent,
+        }];
+        assert!(delegated(&repository("acme/web"), &own(), &chain));
     }
 
     #[test]
@@ -185,7 +228,7 @@ pub(crate) mod tests {
     #[test]
     fn a_parent_cannot_hand_down_what_it_does_not_hold() {
         let parent = lead(&["acme/api"], true);
-        let task = card(&["acme/web"], Column::InProgress);
+        let task = subtask(&["acme/web"], Column::InProgress);
         let chain = [Delegator {
             card: &task,
             agent: &parent,

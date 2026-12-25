@@ -316,9 +316,11 @@ export function TaskDetails({
 				{grants ? (
 					<>
 						<Guard>
-							{grants.repositories > 0
-								? `Accès limité à ${plural(grants.repositories, 'dépôt autorisé', 'dépôts autorisés')}`
-								: 'Aucun dépôt accessible'}
+							{card.repositories.length > 0
+								? `Accès limité à ${plural(card.repositories.length, 'dépôt choisi', 'dépôts choisis')} pour cette tâche`
+								: grants.repositories > 0
+									? `Accès limité à ${plural(grants.repositories, 'dépôt autorisé', 'dépôts autorisés')}`
+									: 'Aucun dépôt accessible'}
 						</Guard>
 						<Guard>
 							{grants.connectors > 0

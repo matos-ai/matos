@@ -5,13 +5,14 @@ import type { Schemas } from '#/api/api.client'
 import { useDefaultAgent } from '#/domain/agent-team/hooks/use-default-agent'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
+import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
 import { useProjects } from '#/domain/projects/hooks/use-projects'
 import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import { rememberHandoff } from '#/domain/tasks/handoff'
 import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { useCreateCard } from '#/domain/tasks/hooks/use-tasks'
+import { repositoryOffer } from '#/domain/tasks/repository-offer'
 import { AUTO, initialChoice, usableSpecialists } from '#/domain/tasks/routing'
-import { MAX_EXTRA_REPOSITORIES } from '#/domain/tasks/run-agent'
 import { runModelGroups } from '#/domain/tasks/run-model'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { AgentMenu } from '#/domain/tasks/ui/agent-menu'
@@ -23,7 +24,6 @@ import {
 	ComposerChips,
 } from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
-import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
 
 const TITLE_WORDS = 6
 
@@ -76,8 +76,11 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 	const chosenId = picked ?? initialChoice(agents, agentId, defaultAgent)
 	const automatic = chosenId === AUTO && routable
 	const agent = agents.find((a) => a.id === chosenId)
-	const grants =
-		agent && agent.connector_grants.length === 0 ? agent.repository_grants : []
+	const repositories = repositoryOffer({
+		state: useGithubRepositoryChoices(),
+		agent,
+		chosen: repos,
+	})
 	const project = projects.find((p) => p.project.id === projectId)?.project
 	const ready =
 		text.trim() !== '' && (agent !== undefined || automatic) && !files.pending
@@ -90,7 +93,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 		if (!ready || create.isPending) return
 		const assignee = automatic ? AUTO : agent?.id
 		if (!assignee) return
-		const [repository, ...extras] = grants.length > 1 ? repos : []
+		const [repository, ...extras] = repos
 		create.mutate(
 			{
 				body: {
@@ -186,20 +189,9 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 						}))}
 						project={projectId}
 						onProject={setProjectId}
-						repositories={
-							grants.length > 1
-								? grants.map((name) => ({
-										value: name,
-										label: name,
-										icon: <RepositoryAvatar name={name} />,
-									}))
-								: []
-						}
+						repositories={repositories}
 						repos={repos}
-						onRepos={(next) =>
-							setRepos(next.slice(0, 1 + MAX_EXTRA_REPOSITORIES))
-						}
-						maxRepos={1 + MAX_EXTRA_REPOSITORIES}
+						onRepos={setRepos}
 						onFiles={files.add}
 					/>
 				}
@@ -211,7 +203,6 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 						onChange={(id) => {
 							setPicked(id)
 							setRunModel(null)
-							setRepos([])
 						}}
 						models={generalist ? models : undefined}
 						runModel={runModel ?? ''}
@@ -219,7 +210,6 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 							if (!generalist) return
 							setPicked(generalist.id)
 							setRunModel(model)
-							setRepos([])
 						}}
 					/>
 				}

@@ -39,13 +39,14 @@ pub struct CreateCardRequest {
     pub assignee_agent_id: Option<AgentAssignee>,
     /// Makes the card a subtask; the nesting stops at three levels.
     pub parent_id: Option<CardId>,
-    /// `owner/name`, one of the agent's repositories: where it works when it
-    /// has several. Ignored without an agent.
+    /// `owner/name`, any repository the GitHub installation reaches: where
+    /// the agent works on this task, whatever its `repository_grants`. When
+    /// absent, the agent works on the repositories it is granted.
     #[serde(default)]
     pub repository: Option<String>,
-    /// `owner/name` of other repositories the agent modifies as well, each
-    /// one of its repositories: at most 4, distinct, and not `repository`.
-    /// Ignored when the agent works with its connectors.
+    /// `owner/name` of other repositories the agent modifies as well on this
+    /// task, whatever its `repository_grants`: at most 4, distinct, and not
+    /// `repository`.
     #[serde(default)]
     pub extra_repositories: Vec<String>,
     #[serde(default)]

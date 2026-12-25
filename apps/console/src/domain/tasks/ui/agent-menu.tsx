@@ -17,7 +17,7 @@ import {
 } from '#/components/ui/dropdown-menu'
 import { AUTO } from '#/domain/tasks/routing'
 import type { ModelGroup } from '#/domain/tasks/run-model'
-import { NoResult, Search } from '#/domain/tasks/ui/attach-menu'
+import { NoResult, Search } from '#/domain/tasks/ui/menu-search'
 
 export interface MenuAgent {
 	id: string
