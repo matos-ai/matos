@@ -15,11 +15,14 @@ import {
 } from '#/domain/providers/hooks/use-model-assignments'
 import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 import { useOrgProviders } from '#/domain/providers/hooks/use-providers'
-import { kindName, type ProviderKind } from '#/domain/providers/model'
+import {
+	isTokenOnly,
+	kindName,
+	type ProviderKind,
+} from '#/domain/providers/model'
 import { modelInputs } from '#/domain/providers/model-inputs'
 import {
 	assignmentsOf,
-	blockedGroups,
 	catalogGroups,
 	choiceOf,
 	decodeRef,
@@ -75,12 +78,15 @@ export function ModelRolesSection({ canManage }: Props) {
 		kind !== undefined &&
 		kind !== 'openai_compatible' &&
 		keySource(kind).kind === 'none'
+	const tokenOnly = (kind: ProviderKind) =>
+		organization !== undefined && isTokenOnly(kind, providers)
+	const callable = (kind: ProviderKind) => usable(kind) && !tokenOnly(kind)
 	const models = (catalog.data?.models ?? []).filter((model) =>
 		usable(model.provider),
 	)
 	const saved = draftOf(query.data?.assignments)
 	const suggestions = {
-		...suggestedDraft(models),
+		...suggestedDraft(models.filter((model) => callable(model.provider))),
 		embeddings: suggestedDraft(models.filter((model) => shared(model.provider)))
 			.embeddings,
 	}
@@ -113,17 +119,23 @@ export function ModelRolesSection({ canManage }: Props) {
 				? providers.filter((provider) => provider.scope === 'organization')
 				: providers
 		const source = (of: ProviderKind, name?: string) =>
-			kindSource(of, serving, name)
+			kindSource(
+				of,
+				inHarness
+					? serving
+					: serving.filter((provider) => provider.type !== 'claude_code'),
+				name,
+			)
 		const offered = inHarness
 			? harnessGroups(harnesses, source, usable)
 			: catalogGroups(
 					spec,
 					models,
 					source,
-					spec.key === 'embeddings' ? shared : usable,
+					spec.key === 'embeddings' ? shared : callable,
 				)
 		const currentSource = (of: ProviderKind | undefined, name?: string) => {
-			if (!of) return undefined
+			if (!of || (!inHarness && tokenOnly(of))) return undefined
 			return withoutKey(of) ? unusableSource(of) : source(of, name)
 		}
 		const choice = inHarness
@@ -142,12 +154,7 @@ export function ModelRolesSection({ canManage }: Props) {
 				: ref?.provider === 'openai_compatible'
 					? 'Local'
 					: 'Cloud',
-			groups: [
-				...withCurrent(offered, choice, currentSource(kind, harness?.name)),
-				...blockedGroups(spec, models, source, offered).filter(
-					(group) => group.providerKey !== choice.providerKey,
-				),
-			],
+			groups: withCurrent(offered, choice, currentSource(kind, harness?.name)),
 			fallback: fallbackChoice && {
 				choice: fallbackChoice,
 				groups: withCurrent(
@@ -159,6 +166,7 @@ export function ModelRolesSection({ canManage }: Props) {
 			suggested,
 			unavailable: withoutKey(kind),
 			personal: personalOnly(kind),
+			tokenOnly: !inHarness && kind !== undefined && tokenOnly(kind),
 		}
 	})
 

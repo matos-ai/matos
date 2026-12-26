@@ -203,9 +203,7 @@ function ModelColumns({
 				.filter((group) => group.providerKey === shown)
 				.map((group) => ({ group, models: group.models }))
 	const flat = sections.flatMap(({ group, models }) =>
-		group.blocked
-			? []
-			: models.map((model) => ({ model, providerKey: group.providerKey })),
+		models.map((model) => ({ model, providerKey: group.providerKey })),
 	)
 	const selected = choiceValue(value)
 
@@ -315,11 +313,6 @@ function ModelColumns({
 								</span>
 								{group.detail ? ` · ${group.detail}` : null}
 							</p>
-							{group.blocked ? (
-								<p className="m-0 px-2 pb-1.5 text-[12px] text-muted-foreground">
-									{group.blocked}
-								</p>
-							) : null}
 							{models.map((model) => {
 								const choice = { model, providerKey: group.providerKey }
 								const key = choiceValue(choice)
@@ -335,10 +328,9 @@ function ModelColumns({
 									<button
 										type="button"
 										key={key}
-										id={index < 0 ? undefined : `${uid}-${index}`}
+										id={`${uid}-${index}`}
 										role="option"
 										tabIndex={-1}
-										disabled={group.blocked !== undefined}
 										aria-selected={key === selected}
 										aria-label={
 											reads
@@ -351,8 +343,8 @@ function ModelColumns({
 										onMouseDown={(event) => event.preventDefault()}
 										onClick={() => onChange(choice)}
 										className={cn(
-											'flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left disabled:cursor-not-allowed disabled:opacity-50',
-											index >= 0 && index === active && 'bg-foreground/10',
+											'flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left',
+											index === active && 'bg-foreground/10',
 										)}
 									>
 										<ProviderLogo type={group.type} className="size-3.5" />

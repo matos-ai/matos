@@ -63,18 +63,6 @@ describe('ModelPicker', () => {
 		await expectNoAxeViolations(document.body)
 	})
 
-	it('shows a provider that cannot serve here with the reason, and never picks it', async () => {
-		const { user, onChange } = await open({
-			groups: [{ ...TEAM, blocked: 'Aucun modèle audio' }],
-		})
-		expect(screen.getByText('Aucun modèle audio')).toBeTruthy()
-		await user.click(screen.getByRole('option', { name: 'Claude Opus 5.5' }))
-		await user.click(screen.getByRole('combobox'))
-		await user.keyboard('{ArrowDown}{Enter}')
-		expect(onChange).not.toHaveBeenCalled()
-		await expectNoAxeViolations(document.body)
-	})
-
 	it('opens on the current choice', async () => {
 		await open({ value: { model: 'gpt-6-sol', providerKey: 'key-openai' } })
 		expect(

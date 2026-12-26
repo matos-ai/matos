@@ -1255,6 +1255,37 @@ async fn a_run_with_claude_models_gets_the_key_of_its_organization() {
 }
 
 #[tokio::test]
+async fn a_claude_code_token_does_not_serve_a_step_and_the_run_says_so() {
+    let Some((pool, usecase, organization_id)) = setup().await else {
+        return;
+    };
+    let usecase = usecase.with_secrets_cipher(SecretCipher::new(&[7u8; 32]).unwrap());
+    add_key(&usecase, organization_id, "sk-ant-oat01-token-0000", 0).await;
+    let submitted = submit(&usecase, organization_id).await;
+    freeze_models(&pool, submitted.run_id.0, &claude_for_the_agents()).await;
+    let runtime = FakeRuntime::default();
+
+    run_with(
+        &usecase,
+        &runtime,
+        &FakeEmbedder::default(),
+        &FakeVectors::knowing(CardId::new(), 0.5),
+    )
+    .execute(submitted.run_id, None)
+    .await
+    .unwrap();
+
+    assert_eq!(status(&pool, submitted.run_id.0).await, "failed");
+    assert_eq!(runtime.extractions.load(Ordering::SeqCst), 0);
+    let failure: String = sqlx::query_scalar("SELECT failure FROM runs WHERE id = $1")
+        .bind(submitted.run_id.0)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(failure.contains("jeton Claude Code"), "{failure}");
+}
+
+#[tokio::test]
 async fn a_model_of_a_provider_without_a_key_fails_the_step_with_a_clear_message() {
     let Some((pool, usecase, organization_id)) = setup().await else {
         return;

@@ -5,7 +5,7 @@ import {
 	type ModelSource,
 	NO_CHOICE,
 } from '#/domain/agent-team/model-choice'
-import { kindName, type ProviderKind } from '#/domain/providers/model'
+import type { ProviderKind } from '#/domain/providers/model'
 import type { ModelInput } from '#/domain/providers/model-inputs'
 
 export type Assignments = Schemas.ModelAssignmentsDto
@@ -340,35 +340,6 @@ export function assignmentsOf(
 	}
 }
 
-function refusal(input: ModelInput, kind: ProviderKind): string {
-	if (input === 'pdf' && kind !== 'mistral')
-		return 'Le Lecteur marche avec Mistral seulement, même si ces modèles lisent les PDF.'
-	return input === 'pdf'
-		? `${kindName(kind)} n'annonce aucun modèle de lecture.`
-		: `${kindName(kind)} ne propose ici aucun modèle qui transcrit l'audio.`
-}
-
-/** Les fournisseurs utilisables qu'une étape ne peut pas prendre, avec la raison : les cacher ferait croire à une panne. */
-export function blockedGroups(
-	{ input }: RoleSpec,
-	models: ReadonlyArray<Schemas.ModelResponse>,
-	source: (kind: ProviderKind) => ModelSource,
-	offered: ReadonlyArray<ModelChoiceGroup>,
-): ModelChoiceGroup[] {
-	if (!input) return []
-	const kinds = new Set(models.map((model) => model.provider))
-	return [...kinds]
-		.filter((kind) => !offered.some((group) => group.providerKey === kind))
-		.map((kind) => ({
-			...source(kind),
-			providerKey: kind,
-			models: models
-				.filter((model) => model.provider === kind)
-				.map((model) => model.id),
-			blocked: refusal(input, kind),
-		}))
-}
-
 /** Modèles du catalogue qui savent tenir le rôle, groupés par fournisseur. */
 export function catalogGroups(
 	spec: RoleSpec,
@@ -438,8 +409,13 @@ export function withCurrent(
 }
 
 export function describeAssignmentsError(error: unknown): string {
-	const status = (error as { status?: number } | null)?.status
+	const { status, message } = (error ?? {}) as {
+		status?: number
+		message?: string
+	}
 	if (status === 403) return 'Seuls les admins changent ces choix.'
+	if (status === 422 && message?.includes('Claude Code token'))
+		return "Choix refusé : ton fournisseur Anthropic est un jeton Claude Code, que les étapes ne peuvent pas utiliser. Ajoute une clé API Anthropic, ou choisis le modèle d'un autre fournisseur."
 	if (status === 422)
 		return "Choix refusé : un fournisseur n'annonce pas ce modèle, ou le modèle ne sait pas faire cette étape."
 	return "L'enregistrement a échoué. Réessaie."

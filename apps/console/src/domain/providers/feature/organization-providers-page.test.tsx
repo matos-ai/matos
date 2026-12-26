@@ -379,7 +379,10 @@ describe('OrganizationProvidersPage', () => {
 			'GET /api/v1/providers': { providers: [] },
 			'GET /api/v1/me/providers': {
 				providers: [
-					mine,
+					{
+						...mine,
+						keys: [keyResponse('anthropic', { label: 'Perso' })],
+					},
 					{ ...mine, kind: 'openai', keys: [keyResponse('openai', {})] },
 				],
 			},

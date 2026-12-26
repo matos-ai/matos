@@ -26,6 +26,7 @@ use crate::{
         organization::ports::OrganizationRepository,
         provider::{
             AgentRole, ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
+            TOKEN_ONLY_MESSAGE, service::CallKeys,
         },
         run::{
             Run, RunStatus, StepKind,
@@ -272,14 +273,10 @@ impl MatosUseCase {
         initiated_by: Option<&str>,
         model: &ModelRef,
     ) -> Result<ModelTarget, CoreError> {
-        let ModelTarget {
-            access, fallbacks, ..
-        } = self
-            .model_target(organization_id, initiated_by, model.clone())
+        let keys = self
+            .direct_keys(organization_id, initiated_by, model.provider)
             .await?;
-        let mut target = target_of(model, access)?;
-        target.fallbacks = fallbacks;
-        Ok(target)
+        first_target(model, keys)
     }
 
     /// The models to try for a role, in order: the role's own, then its
@@ -297,13 +294,12 @@ impl MatosUseCase {
         let mut paused = Vec::new();
         let mut primary_error = None;
         for (index, model) in std::iter::once(primary).chain(fallbacks).enumerate() {
-            let (accesses, all_paused) = self
-                .ordered_keys_state(organization_id, initiated_by, model.provider)
+            let keys = self
+                .direct_keys(organization_id, initiated_by, model.provider)
                 .await?;
-            let mut accesses = accesses.into_iter();
-            match target_of(model, accesses.next()) {
-                Ok(mut target) => {
-                    target.fallbacks = accesses.collect();
+            let all_paused = keys.all_paused;
+            match first_target(model, keys) {
+                Ok(target) => {
                     if all_paused {
                         paused.push(target);
                     } else {
@@ -755,6 +751,16 @@ pub(super) fn new_step(
         started_at: Utc::now(),
         finished_at: None,
     }
+}
+
+fn first_target(model: &ModelRef, keys: CallKeys) -> Result<ModelTarget, CoreError> {
+    if keys.token_only {
+        return Err(CoreError::Invalid(TOKEN_ONLY_MESSAGE.into()));
+    }
+    let mut accesses = keys.accesses.into_iter();
+    let mut target = target_of(model, accesses.next())?;
+    target.fallbacks = accesses.collect();
+    Ok(target)
 }
 
 pub fn target_of(

@@ -9,12 +9,14 @@ use crate::{
         authorization::{Action, Subject},
         crew::CrewAgent,
         provider::{
-            AgentRole, KeyScope, KeySummary, ModelAssignments, ModelRef, ModelTarget,
+            AgentRole, KeyScope, KeySummary, KeyUse, ModelAssignments, ModelRef, ModelTarget,
             ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy,
             keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
             ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
             price::{ModelPrice, ModelPriceRepository, PriceService},
-            service::{ProviderService, PutProvider, keys_for_call, validate_assignments},
+            service::{
+                CallKeys, ProviderService, PutProvider, keys_for_call, validate_assignments,
+            },
         },
         run::step::Pricing,
         user_provider::service::UserProviderService,
@@ -40,12 +42,13 @@ pub(super) async fn serve_choices<K: ProviderKeyRepository>(
     organization_id: OrganizationId,
     initiated_by: &str,
     agent: &CrewAgent,
+    key_use: KeyUse,
 ) -> Result<Served, CoreError> {
     let now = Utc::now();
     let mut choices = Vec::new();
     for choice in agent.model_choices() {
         let key = keys.find(organization_id, choice.key).await?;
-        choices.push(ServedChoice::new(&choice, key, initiated_by, now));
+        choices.push(ServedChoice::new(&choice, key, initiated_by, key_use, now));
     }
     Ok(in_order(choices))
 }
@@ -287,12 +290,7 @@ impl MatosUseCase {
             .filter(|access| {
                 AgentRole::ALL
                     .iter()
-                    .flat_map(|role| {
-                        assignments
-                            .for_role(*role)
-                            .into_iter()
-                            .chain(assignments.fallbacks_for(*role))
-                    })
+                    .flat_map(|role| assignments.models_of(*role))
                     .any(|model| model.provider == access.kind)
             })
             .collect();
@@ -316,8 +314,9 @@ impl MatosUseCase {
         kind: ProviderKind,
     ) -> Result<Option<ProviderAccess>, CoreError> {
         Ok(self
-            .ordered_keys(organization_id, None, kind)
+            .direct_keys(organization_id, None, kind)
             .await?
+            .accesses
             .into_iter()
             .next())
     }
@@ -331,8 +330,9 @@ impl MatosUseCase {
         model: ModelRef,
     ) -> Result<ModelTarget, CoreError> {
         let mut keys = self
-            .ordered_keys(organization_id, initiated_by, model.provider)
+            .direct_keys(organization_id, initiated_by, model.provider)
             .await?
+            .accesses
             .into_iter();
         Ok(ModelTarget {
             access: keys.next(),
@@ -352,7 +352,10 @@ impl MatosUseCase {
         kind: ProviderKind,
     ) -> Result<Vec<ProviderAccess>, CoreError> {
         if chosen.is_empty() {
-            return self.ordered_keys(organization_id, initiated_by, kind).await;
+            return Ok(self
+                .ordered_keys(organization_id, initiated_by, kind, KeyUse::Harness)
+                .await?
+                .accesses);
         }
         let now = Utc::now();
         let mut keys = self.keys_by_id(organization_id, chosen).await?;
@@ -383,9 +386,10 @@ impl MatosUseCase {
         organization_id: OrganizationId,
         initiated_by: &str,
         agent: &CrewAgent,
+        key_use: KeyUse,
     ) -> Result<Served, CoreError> {
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
-        serve_choices(&mut keys, organization_id, initiated_by, agent).await
+        serve_choices(&mut keys, organization_id, initiated_by, agent, key_use).await
     }
 
     /// The name of the first of `chosen` when every one of them is paused.
@@ -437,32 +441,31 @@ impl MatosUseCase {
         keys.mark_used(organization_id, key, at).await
     }
 
+    pub(super) async fn direct_keys(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: Option<&str>,
+        kind: ProviderKind,
+    ) -> Result<CallKeys, CoreError> {
+        self.ordered_keys(organization_id, initiated_by, kind, KeyUse::Direct)
+            .await
+    }
+
+    /// The keys to try, and whether every enabled one is paused (the list then
+    /// holds the one whose pause ends first).
+    #[transactional()]
     async fn ordered_keys(
         &self,
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
         kind: ProviderKind,
-    ) -> Result<Vec<ProviderAccess>, CoreError> {
-        Ok(self
-            .ordered_keys_state(organization_id, initiated_by, kind)
-            .await?
-            .0)
-    }
-
-    /// The keys as `ordered_keys` gives them, and whether every enabled one is
-    /// paused (the list then holds the one whose pause ends first).
-    #[transactional()]
-    pub(super) async fn ordered_keys_state(
-        &self,
-        organization_id: OrganizationId,
-        initiated_by: Option<&str>,
-        kind: ProviderKind,
-    ) -> Result<(Vec<ProviderAccess>, bool), CoreError> {
+        key_use: KeyUse,
+    ) -> Result<CallKeys, CoreError> {
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         let member = initiated_by.map(|subject| KeyScope::Member {
             subject: subject.to_owned(),
         });
-        keys_for_call(&mut keys, organization_id, member.as_ref(), kind).await
+        keys_for_call(&mut keys, organization_id, member.as_ref(), kind, key_use).await
     }
 
     /// For the worker, which acts for no user: the organization's choice, if any.

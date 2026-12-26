@@ -6,7 +6,7 @@ import { renderAtPath } from '#/components/layout/test-router'
 import { OrganizationProvidersPage } from '#/domain/providers/feature/organization-providers-page'
 import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
-import { keyResponse } from '#/test-utils/harnesses'
+import { HARNESS_LIST, keyResponse } from '#/test-utils/harnesses'
 
 const capabilities = {
 	chat: true,
@@ -156,23 +156,15 @@ describe('steps that read a file', () => {
 		return step
 	}
 
-	it('says why Claude cannot transcribe instead of showing an empty list', async () => {
+	it('leaves out a provider that cannot transcribe', async () => {
 		const step = await openStep('Transcripteur', false)
 		expect(within(step).getByText(/Demande :/).textContent).toBe(
 			'Demande : Audio',
 		)
 		expect(
-			await screen.findByText(
-				"Anthropic ne propose ici aucun modèle qui transcrit l'audio.",
-			),
+			await screen.findByText('Aucun fournisseur ne propose de modèle ici'),
 		).toBeTruthy()
-		expect(
-			(
-				await screen.findByRole('option', {
-					name: 'Claude Haiku 5.5, lit aussi : Image, PDF',
-				})
-			).hasAttribute('disabled'),
-		).toBe(true)
+		expect(screen.queryByRole('option')).toBeNull()
 	})
 
 	it('offers the tagged model of a provider that serves the step', async () => {
@@ -256,5 +248,110 @@ describe('suggested role models', () => {
 			'li',
 		) as HTMLElement
 		expect(within(judge).queryByText('Suggéré')).toBeNull()
+	})
+})
+
+describe('a Claude Code token', () => {
+	const saved = { provider: 'anthropic', model: 'claude-sonnet-5-5' } as const
+	const ASSIGNED = {
+		assignments: {
+			captain: saved,
+			extractor: saved,
+			judge: { provider: 'mistral', model: 'mistral-small' },
+			writer: { provider: 'mistral', model: 'mistral-small' },
+			embeddings: { provider: 'mistral', model: 'mistral-embed' },
+			executor: 'claude-sonnet-5-5',
+		},
+	} satisfies Schemas.ModelAssignmentsResponse
+	const token = keyResponse('anthropic', {
+		id: 'token',
+		label: 'Perso',
+		auth: 'subscription',
+	})
+	const openWith = (keys: Schemas.KeyResponse[]) =>
+		open({
+			'GET /api/v1/providers': {
+				providers: [
+					{ kind: 'anthropic', strategy: 'priority', keys },
+					{
+						kind: 'mistral',
+						strategy: 'priority',
+						keys: [keyResponse('mistral')],
+					},
+				],
+			},
+			'GET /api/v1/harnesses': HARNESS_LIST,
+			'GET /api/v1/models': {
+				...WITH_EMBEDDINGS,
+				models: [
+					...WITH_EMBEDDINGS.models,
+					{
+						id: 'mistral-small',
+						provider: 'mistral',
+						display_name: 'Mistral Small',
+						capabilities,
+					},
+				],
+			},
+			'GET /api/v1/model-assignments': ASSIGNED,
+		})
+	const step = async (label: string) =>
+		(await screen.findByText(label, { selector: 'li span' })).closest(
+			'li',
+		) as HTMLElement
+
+	it('names the steps it cannot serve and leaves its models out of them', async () => {
+		const user = userEvent.setup()
+		await openWith([token])
+
+		expect(
+			await screen.findByText(
+				/2 étapes ne marcheront pas : Capitaine, Extracteur\./,
+			),
+		).toBeTruthy()
+		const captain = await step('Capitaine')
+		expect(within(captain).getByText(/ne marche pas ici/)).toBeTruthy()
+		expect(
+			within(await step('Exécutant')).queryByText(/ne marche pas ici/),
+		).toBeNull()
+
+		await user.click(
+			within(captain).getByRole('button', {
+				name: 'Capitaine, modèle : Claude Sonnet 5.5',
+			}),
+		)
+		expect(
+			(await screen.findAllByRole('option')).map(
+				(option) => option.textContent,
+			),
+		).toEqual(['Mistral Small'])
+	})
+
+	it('steps aside for an API key of the same provider', async () => {
+		await openWith([
+			token,
+			keyResponse('anthropic', { id: 'api', label: 'Clé équipe' }),
+		])
+
+		expect(
+			await within(await step('Capitaine')).findByRole('button', {
+				name: 'Capitaine, modèle : Claude Sonnet 5.5, Clé équipe',
+			}),
+		).toBeTruthy()
+		expect(screen.queryByText(/ne marche pas ici/)).toBeNull()
+		expect(screen.queryByText(/ne marcheront pas/)).toBeNull()
+	})
+
+	it('is never suggested to a fresh organization', async () => {
+		await open({
+			'GET /api/v1/providers': {
+				providers: [{ kind: 'anthropic', strategy: 'priority', keys: [token] }],
+			},
+			'GET /api/v1/models': CATALOG,
+			'GET /api/v1/model-assignments': { assignments: null },
+		})
+		expect(await step('Juge')).toBeTruthy()
+		await screen.findAllByText('Perso')
+		expect(screen.queryByText('Suggéré')).toBeNull()
 	})
 })

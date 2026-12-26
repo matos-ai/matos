@@ -201,6 +201,12 @@ describe('model roles', () => {
 	it('explains a refused save', () => {
 		expect(describeAssignmentsError({ status: 422 })).toMatch(/Choix refusé/)
 		expect(describeAssignmentsError({ status: 403 })).toMatch(/admins/)
+		expect(
+			describeAssignmentsError({
+				status: 422,
+				message: 'anthropic is only connected with a Claude Code token, which…',
+			}),
+		).toMatch(/clé API Anthropic/)
 	})
 
 	it('reads, edits and sends the fallback chain of a role', () => {

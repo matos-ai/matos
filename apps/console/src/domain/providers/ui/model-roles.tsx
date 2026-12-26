@@ -33,6 +33,8 @@ export interface RoleRow {
 	unavailable?: boolean
 	/** Seul un fournisseur personnel sert ce modèle. */
 	personal?: boolean
+	/** Seul un jeton Claude Code ouvre ce fournisseur : l'étape échouera. */
+	tokenOnly?: boolean
 	/** Premier modèle de repli de l'étape, absent pour une étape sans repli possible. */
 	fallback?: {
 		choice: ModelChoice
@@ -75,6 +77,7 @@ export function ModelRoles({
 	onReset,
 	onRetry,
 }: Props) {
+	const broken = rows.filter((row) => row.tokenOnly)
 	return (
 		<section aria-labelledby="steps-title" className="max-w-[760px]">
 			<SectionTitle
@@ -100,6 +103,19 @@ export function ModelRoles({
 				</output>
 			) : (
 				<>
+					{broken.length > 0 ? (
+						<p className="m-0 mb-5 rounded-md bg-signal-attention-soft px-3.5 py-2.5 text-[13px] text-signal-attention-ink">
+							<strong className="font-medium">
+								{broken.length > 1
+									? `${broken.length} étapes ne marcheront pas : `
+									: '1 étape ne marchera pas : '}
+								{broken.map((row) => row.spec.label).join(', ')}.
+							</strong>{' '}
+							Ton fournisseur Anthropic est un jeton Claude Code. Il sert
+							seulement les agents qui travaillent sur un dépôt. Ajoute une clé
+							API Anthropic, ou choisis le modèle d'un autre fournisseur.
+						</p>
+					) : null}
 					<div className="flex flex-col gap-7">
 						{ROLE_GROUPS.map((group) => (
 							<SettingsGroup key={group.id} id={group.id} title={group.title}>
@@ -184,7 +200,7 @@ function StepRow({
 	return (
 		<li className="flex flex-wrap items-center gap-x-4 gap-y-2.5 px-[18px] py-3">
 			<span className="min-w-0 flex-[1_1_240px]">
-				<span className="flex items-center gap-2 text-[14.5px]">
+				<span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[14.5px]">
 					{spec.label}
 					{spec.input ? (
 						<InputTag input={spec.input} prefix="Demande :" />
@@ -262,7 +278,12 @@ function StepRow({
 								Aucune clé pour ce fournisseur
 							</span>
 						) : null}
-						{row.personal ? (
+						{row.tokenOnly ? (
+							<span className="text-signal-attention-ink">
+								· Jeton Claude Code : ne marche pas ici
+							</span>
+						) : null}
+						{row.personal && !row.tokenOnly ? (
 							<span>· Personnel : sert seulement ce que tu lances</span>
 						) : null}
 						{!canManage && fallback?.choice.model ? (

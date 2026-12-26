@@ -42,7 +42,7 @@ export const PROVIDER_TYPES: ReadonlyArray<ProviderType> = [
 		id: 'claude_code',
 		secretLabel: 'Jeton Claude Code',
 		secretHelp:
-			'Lance « claude setup-token » dans ton terminal, puis colle le jeton affiché.',
+			'Lance « claude setup-token » dans ton terminal, puis colle le jeton affiché. Ce jeton sert seulement les agents qui travaillent sur un dépôt.',
 	}),
 	apiType('openai', 'OpenAI'),
 	apiType('mistral', 'Mistral'),
@@ -109,6 +109,20 @@ export function providersOf(
 			enabled: key.enabled,
 			key,
 		})),
+	)
+}
+
+/** Un jeton Claude Code n'ouvre que Claude Code : aucune étape ne peut l'appeler directement. */
+export function isTokenOnly(
+	kind: ProviderKind,
+	providers: ReadonlyArray<Provider>,
+): boolean {
+	const enabled = providers.filter(
+		(provider) => provider.enabled && provider.kind === kind,
+	)
+	return (
+		enabled.length > 0 &&
+		enabled.every((provider) => provider.type === 'claude_code')
 	)
 }
 

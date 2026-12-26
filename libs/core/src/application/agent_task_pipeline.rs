@@ -46,7 +46,10 @@ use crate::domain::{
         McpConnector,
         ports::{McpGateway, McpOAuth},
     },
-    provider::{AgentRole, ModelAssignments, ModelTarget, ProviderKind},
+    provider::{
+        AgentRole, KeyUse, ModelAssignments, ModelTarget, ProviderKey, ProviderKind,
+        TOKEN_ONLY_MESSAGE,
+    },
     run::{
         Run, RunStatus, RunSubject, StepKind,
         failover::KeyTrail,
@@ -683,7 +686,9 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
                 .await
                 .map_err(|error| match error {
                     CoreError::Database(_) => error,
-                    CoreError::Invalid(message) if message == NO_PROVIDER_MESSAGE => {
+                    CoreError::Invalid(message)
+                        if message == NO_PROVIDER_MESSAGE || message == TOKEN_ONLY_MESSAGE =>
+                    {
                         CoreError::Invalid(message)
                     }
                     other => CoreError::Invalid(format!("no usable model: {}", reason_of(&other))),
@@ -735,7 +740,12 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
         }
         let served = self
             .usecase
-            .served_choices(run.organization_id, &run.initiated_by, &source.agent)
+            .served_choices(
+                run.organization_id,
+                &run.initiated_by,
+                &source.agent,
+                KeyUse::Direct,
+            )
             .await?;
         let requested = source.task.model.as_ref().map(|model| model.model.as_str());
         let choices = for_run(&declared, served, requested)
@@ -756,16 +766,35 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
             .user_credentials_of(run.organization_id, &run.initiated_by)
             .await?;
         let mut organization = Vec::new();
+        let mut token_only = Vec::new();
         for kind in ProviderKind::ALL {
-            if self
+            let keys = self
                 .usecase
-                .provider_access(run.organization_id, kind)
-                .await?
-                .is_some()
-            {
+                .direct_keys(run.organization_id, None, kind)
+                .await?;
+            if keys.token_only {
+                token_only.push(kind);
+            }
+            if !keys.accesses.is_empty() {
                 organization.push(kind);
             }
         }
+        let (usable, tokens): (Vec<&ProviderKey>, Vec<&ProviderKey>) = credentials
+            .iter()
+            .filter(|credential| credential.enabled)
+            .partition(|credential| KeyUse::Direct.accepts(credential.auth()));
+        token_only.extend(tokens.iter().map(|credential| credential.kind));
+        let missing = |wanted: Option<ProviderKind>| {
+            let known = wanted.map_or(!token_only.is_empty(), |kind| token_only.contains(&kind));
+            CoreError::Invalid(
+                if known {
+                    TOKEN_ONLY_MESSAGE
+                } else {
+                    NO_PROVIDER_MESSAGE
+                }
+                .into(),
+            )
+        };
         let model = match &source.task.model {
             Some(frozen) => frozen.clone(),
             None => {
@@ -773,11 +802,8 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
                     .usecase
                     .user_preferences_of(run.organization_id, &run.initiated_by)
                     .await?;
-                let connected: Vec<ProviderKind> = credentials
-                    .iter()
-                    .filter(|credential| credential.enabled)
-                    .map(|credential| credential.kind)
-                    .collect();
+                let connected: Vec<ProviderKind> =
+                    usable.iter().map(|credential| credential.kind).collect();
                 let assignments = run.models.as_ref().unwrap_or(&self.config.default_models);
                 let chosen = choose_model(
                     &source.agent.model,
@@ -786,7 +812,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
                     &organization,
                     assignments.require_role(AgentRole::Integrator)?,
                 )
-                .ok_or_else(|| CoreError::Invalid(NO_PROVIDER_MESSAGE.into()))?;
+                .ok_or_else(|| missing(None))?;
                 self.usecase
                     .freeze_agent_task_model(run.organization_id, run.id, &chosen)
                     .await?
@@ -797,7 +823,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
             .model_target(run.organization_id, Some(&run.initiated_by), model)
             .await?;
         if target.access.is_none() {
-            return Err(CoreError::Invalid(NO_PROVIDER_MESSAGE.into()));
+            return Err(missing(Some(target.model.provider)));
         }
         Ok(target)
     }

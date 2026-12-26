@@ -60,7 +60,7 @@ use crate::{
         },
         github_user::GitIdentity,
         member::Member,
-        provider::{ModelAssignments, ModelRef},
+        provider::{KeyUse, ModelAssignments, ModelRef},
         run::{
             Run, RunStatus, RunSubject, StepKind,
             event::{EVENTS_MAX_PER_RUN, RunEventDraft, SequencedRunEvent},
@@ -1402,7 +1402,12 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         if !declared.is_empty() {
             let served = self
                 .usecase
-                .served_choices(run.organization_id, &run.initiated_by, &source.agent)
+                .served_choices(
+                    run.organization_id,
+                    &run.initiated_by,
+                    &source.agent,
+                    KeyUse::Harness,
+                )
                 .await?;
             let choices = for_run(&declared, served, requested)
                 .map_err(|refusal| CoreError::Invalid(refusal.to_string()))?;

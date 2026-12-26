@@ -4854,7 +4854,7 @@
             }
           },
           "409": {
-            "description": "turn_in_progress, conversation_full, captain_not_configured or captain_unavailable",
+            "description": "turn_in_progress, conversation_full, captain_not_configured, captain_needs_api_key (its provider is only connected with a Claude Code token) or captain_unavailable",
             "content": {
               "application/json": {
                 "schema": {

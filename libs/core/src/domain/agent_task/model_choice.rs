@@ -4,7 +4,7 @@ use matos_common::ProviderKeyId;
 use crate::domain::{
     crew::ModelChoice,
     execution::harness::Harness,
-    provider::{ModelRef, ModelTarget, ProviderAccess, ProviderKey},
+    provider::{KeyUse, ModelRef, ModelTarget, ProviderAccess, ProviderKey},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -21,6 +21,10 @@ pub enum ChoiceRefusal {
     Disabled(String),
     #[error("Le fournisseur « {provider} » de l'agent ne sert pas le modèle {model}.")]
     ModelNotServed { provider: String, model: String },
+    #[error(
+        "« {0} » est un jeton Claude Code : il sert seulement les tâches liées à un dépôt. Lie un dépôt à la tâche, ajoute une clé API Anthropic, ou choisis un autre fournisseur."
+    )]
+    RepositoryOnly(String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -38,6 +42,7 @@ impl ServedChoice {
         choice: &ModelChoice,
         key: Option<ProviderKey>,
         initiated_by: &str,
+        key_use: KeyUse,
         now: DateTime<Utc>,
     ) -> Result<Self, ChoiceRefusal> {
         let key = key.ok_or(ChoiceRefusal::Gone)?;
@@ -47,6 +52,9 @@ impl ServedChoice {
         let provider = key.name();
         if !key.enabled {
             return Err(ChoiceRefusal::Disabled(provider));
+        }
+        if !key_use.accepts(key.auth()) {
+            return Err(ChoiceRefusal::RepositoryOnly(provider));
         }
         let Some(harness) =
             Harness::of_model(&choice.model).filter(|harness| harness.provider() == key.kind)
@@ -187,7 +195,33 @@ mod tests {
     }
 
     fn serve(key: &ProviderKey, model: &str) -> Result<ServedChoice, ChoiceRefusal> {
-        ServedChoice::new(&choice(key, model), Some(key.clone()), "alice", Utc::now())
+        serve_for(key, model, KeyUse::Harness)
+    }
+
+    fn serve_for(
+        key: &ProviderKey,
+        model: &str,
+        key_use: KeyUse,
+    ) -> Result<ServedChoice, ChoiceRefusal> {
+        ServedChoice::new(
+            &choice(key, model),
+            Some(key.clone()),
+            "alice",
+            key_use,
+            Utc::now(),
+        )
+    }
+
+    #[test]
+    fn a_claude_code_token_serves_a_repository_task_only() {
+        let mut token = shared(ProviderKind::Anthropic);
+        token.secret = SecretToken::new("sk-ant-oat01-abc");
+        assert!(serve_for(&token, SONNET, KeyUse::Harness).is_ok());
+        assert_eq!(
+            serve_for(&token, SONNET, KeyUse::Direct),
+            Err(ChoiceRefusal::RepositoryOnly("Équipe".into()))
+        );
+        assert!(serve_for(&shared(ProviderKind::Anthropic), SONNET, KeyUse::Direct).is_ok());
     }
 
     #[test]
@@ -220,7 +254,13 @@ mod tests {
     fn a_missing_disabled_or_foreign_provider_says_why() {
         let mut anthropic = shared(ProviderKind::Anthropic);
         assert_eq!(
-            ServedChoice::new(&choice(&anthropic, SONNET), None, "alice", Utc::now()),
+            ServedChoice::new(
+                &choice(&anthropic, SONNET),
+                None,
+                "alice",
+                KeyUse::Direct,
+                Utc::now()
+            ),
             Err(ChoiceRefusal::Gone)
         );
         assert_eq!(
