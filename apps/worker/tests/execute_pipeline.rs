@@ -342,6 +342,23 @@ async fn run_row(pool: &PgPool, run_id: RunId) -> (String, Option<String>) {
         .unwrap()
 }
 
+async fn column(world: &World) -> String {
+    sqlx::query_scalar("SELECT \"column\" FROM cards WHERE id = $1")
+        .bind(world.card.id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap()
+}
+
+async fn set_column(world: &World, column: &str) {
+    sqlx::query("UPDATE cards SET \"column\" = $2 WHERE id = $1")
+        .bind(world.card.id.0)
+        .bind(column)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+}
+
 async fn grants(pool: &PgPool, run_id: RunId) -> (i64, i64) {
     sqlx::query_as("SELECT count(*), count(revoked_at) FROM task_grants WHERE run_id = $1")
         .bind(run_id.0)
@@ -1067,6 +1084,90 @@ async fn spec_ckpt_4_the_checkpoints_of_a_run_are_stored_and_a_damaged_one_is_no
             (3, "Edit".to_owned(), "+trois\n".to_owned(), 3, 1),
         ]
     );
+}
+
+#[tokio::test]
+async fn the_card_follows_its_repository_run_from_todo_to_done() {
+    let Some(world) = world().await else { return };
+    set_column(&world, "todo").await;
+    let seen = Seen::default();
+    let during = Arc::new(Mutex::new(None));
+    let mut lines = lines_of(SAMPLE);
+    lines.pop();
+    lines.push(TaskLine::Matos(TaskMarker::NoChanges));
+    let mut runner = MockTaskRunner::new();
+    runner
+        .expect_start()
+        .returning(|_| Box::pin(std::future::ready(Ok(()))));
+    let (pool, card_id, record) = (world.pool.clone(), world.card.id, during.clone());
+    runner.expect_follow().returning(move |_, sender| {
+        let (pool, lines, record) = (pool.clone(), lines.clone(), record.clone());
+        Box::pin(async move {
+            let column: String = sqlx::query_scalar("SELECT \"column\" FROM cards WHERE id = $1")
+                .bind(card_id.0)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            *record.lock().unwrap() = Some(column);
+            for line in lines {
+                sender.send(line).await.unwrap();
+            }
+            Ok(TaskOutcome::Succeeded)
+        })
+    });
+
+    pipeline(
+        &world,
+        runner,
+        host(&seen, world.organization_id, world.installation_id),
+    )
+    .execute(world.run_id, None)
+    .await
+    .unwrap();
+
+    assert_eq!(run_row(&world.pool, world.run_id).await.0, "succeeded");
+    assert_eq!(during.lock().unwrap().as_deref(), Some("in_progress"));
+    assert_eq!(column(&world).await, "done");
+}
+
+#[tokio::test]
+async fn a_failed_repository_run_puts_its_card_back_to_do() {
+    let Some(world) = world().await else { return };
+    let seen = Seen::default();
+    let failed = TaskOutcome::Failed {
+        reason: "OOMKilled".into(),
+    };
+    let runner = deleting(runner_ending(&seen, Vec::new(), failed));
+
+    pipeline(&world, runner, without_config())
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    assert_eq!(run_row(&world.pool, world.run_id).await.0, "failed");
+    assert_eq!(column(&world).await, "todo");
+}
+
+#[tokio::test]
+async fn a_card_someone_settled_during_the_run_stays_where_it_is() {
+    let Some(world) = world().await else { return };
+    set_column(&world, "rejected").await;
+    let seen = Seen::default();
+    let mut lines = lines_of(SAMPLE);
+    lines.pop();
+    lines.push(TaskLine::Matos(TaskMarker::NoChanges));
+
+    pipeline(
+        &world,
+        runner_ending(&seen, lines, TaskOutcome::Succeeded),
+        without_config(),
+    )
+    .execute(world.run_id, None)
+    .await
+    .unwrap();
+
+    assert_eq!(run_row(&world.pool, world.run_id).await.0, "succeeded");
+    assert_eq!(column(&world).await, "rejected");
 }
 
 #[tokio::test]

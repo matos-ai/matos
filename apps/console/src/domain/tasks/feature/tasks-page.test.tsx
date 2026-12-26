@@ -184,6 +184,32 @@ describe('TasksPage', () => {
 		expect(screen.getByRole('region', { name: 'Sans projet' })).toBeTruthy()
 	})
 
+	it('shows an idle assigned task with the status of its card', async () => {
+		mockApi({
+			...BASE,
+			'GET /api/v1/cards': {
+				items: [
+					card(ID_A, {
+						title: 'Alpha',
+						column: 'todo',
+						assignee_agent_id: AGENT_LEAD,
+					}),
+					card(ID_B, { title: 'Beta', column: 'done' }),
+				],
+			},
+		})
+		await render({ groupe: 'projet' })
+		const icon = (title: string) =>
+			screen
+				.getByRole('link', { name: title })
+				.closest('li')
+				?.querySelector('svg')
+				?.getAttribute('class')
+		await screen.findByText('Alpha')
+		expect(icon('Alpha')).toContain('text-signal-attention-ink')
+		expect(icon('Beta')).toContain('text-signal-success')
+	})
+
 	it('sorts by title', async () => {
 		mockApi(BASE)
 		await render({ groupe: 'projet', tri: 'titre' })

@@ -50,7 +50,7 @@ use crate::{
             ports::{ModelAssignmentRepository, ProviderKeyRepository},
         },
         run::{
-            Run, RunSubject, StepKind,
+            Run, RunStatus, RunSubject, StepKind,
             ports::{RunRepository, StepRepository},
         },
         skill::{Skill, ports::SkillRepository},
@@ -1278,16 +1278,54 @@ pub enum TaskStage {
     Started,
     Succeeded,
     Failed,
+    Cancelled,
 }
 
 impl MatosUseCase {
-    /// Moves the card of an agent task along with its run: in progress when
-    /// the run starts (a done card reopens: someone replied), done when it
-    /// succeeds, back to todo when it fails. A run
-    /// that stops on a pending approval leaves the card in progress. The run lifecycle drives the move, not an actor's
+    /// Keeps the card's column in step with the run. The board is a view of
+    /// the run: a failed move is logged and never fails the run.
+    pub async fn follow_run(&self, run: &Run, stage: TaskStage) {
+        let (RunSubject::Card { card_id, .. } | RunSubject::AgentTask { card_id }) = run.subject
+        else {
+            return;
+        };
+        if let Err(error) = self.track_task_card(run, card_id, stage).await {
+            tracing::warn!(run_id = %run.id, %error, "the card did not follow the run");
+        }
+    }
+
+    pub(super) async fn follow_decision(&self, organization_id: OrganizationId, run_id: RunId) {
+        match self.succeeded_run(organization_id, run_id).await {
+            Ok(Some(run)) => self.follow_run(&run, TaskStage::Succeeded).await,
+            Ok(None) => {}
+            Err(error) => {
+                tracing::warn!(%run_id, %error, "the card did not follow the decision");
+            }
+        }
+    }
+
+    #[transactional(run)]
+    async fn succeeded_run(
+        &self,
+        organization_id: OrganizationId,
+        run_id: RunId,
+    ) -> Result<Option<Run>, CoreError> {
+        let mut run_repository = run_repository;
+        Ok(run_repository
+            .find(organization_id, run_id)
+            .await?
+            .map(|overview| overview.run)
+            .filter(|run| run.status == RunStatus::Succeeded))
+    }
+
+    /// Moves the card of a run along with it: in progress when the run starts
+    /// (a done card reopens: someone replied), done when it succeeds, back to
+    /// todo when it fails or is cancelled. A run that stops on a pending
+    /// approval leaves the card in progress, and a card another run took over
+    /// follows that one. The run lifecycle drives the move, not an actor's
     /// choice, so the PDP is not asked; a card a human has settled, proposed
     /// or moved elsewhere is left where it is.
-    #[transactional(card, approval, emitter)]
+    #[transactional(card, approval, run, emitter)]
     pub async fn track_task_card(
         &self,
         run: &Run,
@@ -1297,9 +1335,13 @@ impl MatosUseCase {
         let (organization_id, run_id) = (run.organization_id, run.id);
         let mut card_repository = card_repository;
         let mut approval_repository = approval_repository;
+        let mut run_repository = run_repository;
         let Some(mut card) = card_repository.find(organization_id, card_id).await? else {
             return Ok(());
         };
+        if run_repository.has_active_execution(card_id).await? != (stage == TaskStage::Started) {
+            return Ok(());
+        }
         let waiting = stage == TaskStage::Succeeded
             && approval_repository
                 .list(organization_id, Some(ApprovalStatus::Pending))
@@ -1310,7 +1352,7 @@ impl MatosUseCase {
             _ if waiting => return Ok(()),
             (TaskStage::Started, Column::Todo | Column::Done) => Column::InProgress,
             (TaskStage::Succeeded, Column::Todo | Column::InProgress) => Column::Done,
-            (TaskStage::Failed, Column::InProgress) => Column::Todo,
+            (TaskStage::Failed | TaskStage::Cancelled, Column::InProgress) => Column::Todo,
             _ => return Ok(()),
         };
         let from = card.column;
