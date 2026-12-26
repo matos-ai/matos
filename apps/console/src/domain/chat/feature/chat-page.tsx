@@ -31,12 +31,9 @@ import {
 import { conversationOffer } from '#/domain/tasks/repository-offer'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
 import { DraftChips } from '#/domain/tasks/ui/attachment-chips'
-import {
-	AttachmentPanel,
-	AttachmentSheet,
-} from '#/domain/tasks/ui/attachment-preview'
 import { Composer, ComposerChips } from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
+import { PdfPanel, PdfSheet } from '#/domain/tasks/ui/pdf-preview'
 import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 import { useMediaQuery } from '#/hooks/use-media-query'
 import { formatTokens } from '#/lib/format'
@@ -258,10 +255,10 @@ export function ChatPage({ conversationId }: Props) {
 			</Page>
 			{beside ? (
 				opened ? (
-					<AttachmentPanel file={opened} onClose={() => setOpened(null)} />
+					<PdfPanel file={opened} onClose={() => setOpened(null)} />
 				) : null
 			) : (
-				<AttachmentSheet file={opened} onClose={() => setOpened(null)} />
+				<PdfSheet file={opened} onClose={() => setOpened(null)} />
 			)}
 		</div>
 	)

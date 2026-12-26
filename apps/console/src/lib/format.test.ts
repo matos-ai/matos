@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
 	formatCents,
+	formatClock,
 	formatCost,
 	formatCount,
 	formatDate,
@@ -152,5 +153,10 @@ describe('durations', () => {
 		expect(formatDurationPadded(120)).toBe('2 min 00')
 		expect(formatDurationPadded(125)).toBe('2 min 05')
 		expect(formatDurationPadded(3600)).toBe('1 h 00')
+	})
+	it('reads like a clock in a player', () => {
+		expect(formatClock(0)).toBe('0:00')
+		expect(formatClock(65.9)).toBe('1:05')
+		expect(formatClock(3725)).toBe('1:02:05')
 	})
 })

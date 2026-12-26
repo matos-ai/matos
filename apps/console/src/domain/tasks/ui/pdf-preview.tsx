@@ -7,8 +7,6 @@ import {
 	SheetDescription,
 	SheetTitle,
 } from '#/components/ui/sheet'
-import { isAudio } from '#/domain/tasks/attachments'
-import { useAttachmentBlobUrl } from '#/domain/tasks/hooks/use-attachment-blob'
 import type { MessageFile } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { usePdfDocument } from '#/domain/tasks/hooks/use-pdf-document'
 import { PdfPages } from '#/domain/tasks/ui/pdf-pages'
@@ -42,48 +40,8 @@ function PdfBody({ file }: { file: MessageFile }) {
 	return <PdfPages name={file.name} pdf={state.pdf} />
 }
 
-function AudioBody({ file }: { file: MessageFile }) {
-	const blob = useAttachmentBlobUrl(file.id, true)
-	if (blob.status === 'loading') {
-		return (
-			<output className="block p-4 text-[13px] text-muted-foreground">
-				Chargement de l'enregistrement…
-			</output>
-		)
-	}
-	if (blob.status === 'failed') {
-		return (
-			<InlineAlert tone="danger" className="m-4">
-				Impossible de charger cet enregistrement.
-			</InlineAlert>
-		)
-	}
-	return (
-		<div className="grid gap-3 p-4">
-			{/* biome-ignore lint/a11y/useMediaCaption: un fichier joint n'a pas de sous-titres */}
-			<audio
-				controls
-				src={blob.url}
-				aria-label={`Écouter ${file.name}`}
-				className="w-full"
-			/>
-			<p className="m-0 text-[13px] text-muted-foreground">
-				Un agent le transcrit quand la discussion le demande.
-			</p>
-		</div>
-	)
-}
-
-function PreviewBody({ file }: { file: MessageFile }) {
-	return isAudio(file.media_type) ? (
-		<AudioBody file={file} />
-	) : (
-		<PdfBody file={file} />
-	)
-}
-
 /** Aperçu à côté du contenu, qui reste lisible et utilisable. */
-export function AttachmentPanel({ file, onClose }: Props) {
+export function PdfPanel({ file, onClose }: Props) {
 	const closeRef = useRef<HTMLButtonElement>(null)
 	useEffect(() => {
 		const opener = document.activeElement
@@ -118,7 +76,7 @@ export function AttachmentPanel({ file, onClose }: Props) {
 					<X aria-hidden="true" className="size-4" />
 				</button>
 			</header>
-			<PreviewBody key={file.id} file={file} />
+			<PdfBody key={file.id} file={file} />
 		</aside>
 	)
 }
@@ -134,13 +92,13 @@ function SheetInner({ file }: { file: MessageFile }) {
 					Aperçu du document
 				</SheetDescription>
 			</header>
-			<PreviewBody key={file.id} file={file} />
+			<PdfBody key={file.id} file={file} />
 		</>
 	)
 }
 
 /** Aperçu par-dessus la page, quand la place manque à côté. */
-export function AttachmentSheet({
+export function PdfSheet({
 	file,
 	onClose,
 }: {

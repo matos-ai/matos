@@ -22,7 +22,7 @@ function UserMessage({
 }: SentMessage & { preview: DocumentPreview }) {
 	return (
 		<div className="flex max-w-[85%] flex-col items-end gap-1">
-			<MessageAttachments attachments={files} end preview={preview} />
+			<MessageAttachments attachments={files} end pdf={preview} />
 			<div className="max-w-full rounded-lg bg-muted px-3 py-2">
 				<p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
 					{text}

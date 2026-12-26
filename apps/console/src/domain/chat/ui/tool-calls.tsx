@@ -6,13 +6,14 @@ import {
 	READ_DOCUMENT,
 	toolHeadline,
 } from '#/domain/chat/tool-label'
+import { isPdf } from '#/domain/tasks/attachments'
 import type { MessageFile } from '#/domain/tasks/hooks/use-attachment-drafts'
-import type { AttachmentOpener } from '#/domain/tasks/ui/attachment-chips'
+import type { PdfOpener } from '#/domain/tasks/ui/attachment-chips'
 import { FileIcon } from '#/domain/tasks/ui/file-icon'
 import { formatCount } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
-export interface DocumentPreview extends AttachmentOpener {
+export interface DocumentPreview extends PdfOpener {
 	files: ReadonlyArray<MessageFile>
 }
 
@@ -68,7 +69,7 @@ function DocumentRow({
 	)
 	return (
 		<li>
-			{file ? (
+			{file && isPdf(file.media_type) ? (
 				<button
 					type="button"
 					aria-expanded={preview.openId === file.id}

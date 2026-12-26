@@ -21,11 +21,15 @@ export const ACCEPT: Record<FileKind, string> = {
 
 export function isReadable(file: File): boolean {
 	return (
-		file.type === PDF ||
+		isPdf(file.type) ||
 		file.name.toLowerCase().endsWith('.pdf') ||
 		isAudio(file.type) ||
 		isAudioFile(file.name)
 	)
+}
+
+export function isPdf(mediaType: string): boolean {
+	return mediaType === PDF
 }
 
 export function isAudio(mediaType: string): boolean {

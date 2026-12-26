@@ -1,4 +1,4 @@
-import { LoaderCircle, X } from 'lucide-react'
+import { FileText, LoaderCircle, X } from 'lucide-react'
 import { useState } from 'react'
 import {
 	Dialog,
@@ -6,14 +6,15 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '#/components/ui/dialog'
-import { isImage } from '#/domain/tasks/attachments'
+import { isAudio, isImage } from '#/domain/tasks/attachments'
 import { useAttachmentBlobUrl } from '#/domain/tasks/hooks/use-attachment-blob'
 import type {
 	AttachmentDraft,
 	MessageFile,
 } from '#/domain/tasks/hooks/use-attachment-drafts'
-import { AttachmentSheet } from '#/domain/tasks/ui/attachment-preview'
+import { AudioAttachment } from '#/domain/tasks/ui/audio-attachment'
 import { FileIcon } from '#/domain/tasks/ui/file-icon'
+import { PdfSheet } from '#/domain/tasks/ui/pdf-preview'
 import { cn } from '#/lib/utils'
 
 const TILE =
@@ -164,7 +165,7 @@ function ImageAttachment({ attachment }: { attachment: MessageFile }) {
 	)
 }
 
-function ReadableAttachment({
+function PdfAttachment({
 	attachment,
 	opened,
 	onOpen,
@@ -182,8 +183,8 @@ function ReadableAttachment({
 				onClick={() => onOpen(attachment)}
 				className="flex h-14 max-w-56 cursor-pointer items-center gap-2.5 rounded-xl border bg-secondary pr-3.5 pl-3 text-left text-[13px] hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-ring"
 			>
-				<FileIcon
-					mediaType={attachment.media_type}
+				<FileText
+					aria-hidden="true"
 					className="size-5 shrink-0 text-muted-foreground"
 				/>
 				<span className="truncate font-medium">{attachment.name}</span>
@@ -192,8 +193,8 @@ function ReadableAttachment({
 	)
 }
 
-/** Où s'ouvrent les fichiers d'une page qui a son propre aperçu. */
-export interface AttachmentOpener {
+/** Où s'ouvrent les PDF d'une page qui a son propre aperçu. */
+export interface PdfOpener {
 	openId: string | undefined
 	open: (file: MessageFile) => void
 }
@@ -201,12 +202,12 @@ export interface AttachmentOpener {
 export function MessageAttachments({
 	attachments,
 	end = false,
-	preview,
+	pdf,
 }: {
 	attachments: ReadonlyArray<MessageFile> | undefined
 	end?: boolean
-	/** Absent : chaque fichier s'ouvre par-dessus la page. */
-	preview?: AttachmentOpener
+	/** Absent : chaque PDF s'ouvre par-dessus la page. */
+	pdf?: PdfOpener
 }) {
 	const [sheet, setSheet] = useState<MessageFile | null>(null)
 	if (!attachments || attachments.length === 0) return null
@@ -222,19 +223,19 @@ export function MessageAttachments({
 				{attachments.map((attachment) =>
 					isImage(attachment.media_type) ? (
 						<ImageAttachment key={attachment.id} attachment={attachment} />
+					) : isAudio(attachment.media_type) ? (
+						<AudioAttachment key={attachment.id} attachment={attachment} />
 					) : (
-						<ReadableAttachment
+						<PdfAttachment
 							key={attachment.id}
 							attachment={attachment}
-							opened={(preview ? preview.openId : sheet?.id) === attachment.id}
-							onOpen={preview?.open ?? setSheet}
+							opened={(pdf ? pdf.openId : sheet?.id) === attachment.id}
+							onOpen={pdf?.open ?? setSheet}
 						/>
 					),
 				)}
 			</ul>
-			{preview ? null : (
-				<AttachmentSheet file={sheet} onClose={() => setSheet(null)} />
-			)}
+			{pdf ? null : <PdfSheet file={sheet} onClose={() => setSheet(null)} />}
 		</>
 	)
 }
