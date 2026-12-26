@@ -8,6 +8,7 @@ describe('chatErrorMessage', () => {
 		[409, 'conversation_full', /limite/],
 		[409, 'captain_not_configured', /Paramètres › Modèles/],
 		[409, 'captain_needs_api_key', /jeton Claude Code/],
+		[409, 'captain_account_unusable', /Choisis-en un autre/],
 		[409, 'captain_unavailable', /FerrisKey/],
 		[422, 'validation', /vide, trop long/],
 		[404, 'not_found', /introuvable/],

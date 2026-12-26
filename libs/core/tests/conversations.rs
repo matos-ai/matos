@@ -98,6 +98,7 @@ fn outcome(text: &str, status: MessageStatus) -> TurnOutcome {
         model: ModelRef {
             provider: ProviderKind::Anthropic,
             model: "claude-sonnet-5-5".into(),
+            key: None,
         },
         reservation_id: None,
     }

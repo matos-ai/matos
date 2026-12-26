@@ -12,6 +12,7 @@ const model = (
 ): Schemas.ModelResponse => ({
 	id: 'claude-haiku-5-5',
 	provider: 'anthropic',
+	key_ids: [],
 	display_name: 'Haiku',
 	capabilities: {
 		chat: true,

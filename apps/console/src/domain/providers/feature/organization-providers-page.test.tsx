@@ -24,6 +24,7 @@ const CATALOG: Schemas.ModelCatalogResponse = {
 		(id) => ({
 			id,
 			provider: 'anthropic' as const,
+			key_ids: ['o1', 'o2'],
 			display_name: id,
 			capabilities: {
 				chat: true,
@@ -306,7 +307,11 @@ describe('OrganizationProvidersPage', () => {
 				body: {
 					extractor: { provider: 'anthropic', model: 'claude-haiku-5-5' },
 					judge: { provider: 'anthropic', model: 'claude-haiku-5-5' },
-					writer: { provider: 'anthropic', model: 'claude-opus-5-5' },
+					writer: {
+						provider: 'anthropic',
+						model: 'claude-opus-5-5',
+						key_id: 'o1',
+					},
 					embeddings: { provider: 'openai_compatible', model: 'bge-m3' },
 					captain: null,
 					integrator: null,
@@ -355,7 +360,9 @@ describe('OrganizationProvidersPage', () => {
 		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
 		expect(await screen.findByText('Modèles enregistrés')).toBeTruthy()
 		expect(calls(fetchMock, 'PUT')[0]?.body.fallbacks).toEqual({
-			writer: [{ provider: 'anthropic', model: 'claude-opus-5-5' }],
+			writer: [
+				{ provider: 'anthropic', model: 'claude-opus-5-5', key_id: 'o1' },
+			],
 		})
 	})
 
@@ -365,6 +372,7 @@ describe('OrganizationProvidersPage', () => {
 			...CATALOG.models[0],
 			id: 'text-embedding-4',
 			provider: 'openai' as const,
+			key_ids: ['key-openai'],
 			capabilities: {
 				chat: false,
 				embeddings: true,
@@ -381,7 +389,7 @@ describe('OrganizationProvidersPage', () => {
 				providers: [
 					{
 						...mine,
-						keys: [keyResponse('anthropic', { label: 'Perso' })],
+						keys: [keyResponse('anthropic', { id: 'o1', label: 'Perso' })],
 					},
 					{ ...mine, kind: 'openai', keys: [keyResponse('openai', {})] },
 				],
@@ -416,6 +424,7 @@ describe('OrganizationProvidersPage', () => {
 			...model,
 			id: 'gpt-6-mini',
 			provider: 'openai' as const,
+			key_ids: ['key-openai'],
 		}))
 		await open({
 			'GET /api/v1/providers': ORG,
@@ -435,7 +444,7 @@ describe('OrganizationProvidersPage', () => {
 		})
 		await user.click(await step('Rédacteur, modèle : GPT-6 Sol, Indisponible'))
 		expect(modelsOffered()).toEqual(['GPT-6 Sol'])
-		await user.click(screen.getByRole('button', { name: 'Anthropic' }))
+		await user.click(screen.getByRole('button', { name: /^Principale/ }))
 		expect(modelsOffered()).toEqual([
 			'Claude Haiku 5.5',
 			'Claude Sonnet 5.5',

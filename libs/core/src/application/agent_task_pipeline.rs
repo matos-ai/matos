@@ -47,8 +47,8 @@ use crate::domain::{
         ports::{McpGateway, McpOAuth},
     },
     provider::{
-        AgentRole, KeyUse, ModelAssignments, ModelTarget, ProviderKey, ProviderKind,
-        TOKEN_ONLY_MESSAGE,
+        AgentRole, KeyQuery, KeyRefusal, KeyUse, ModelAssignments, ModelTarget, ProviderKey,
+        ProviderKind, TOKEN_ONLY_MESSAGE,
     },
     run::{
         Run, RunStatus, RunSubject, StepKind,
@@ -770,9 +770,13 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
         for kind in ProviderKind::ALL {
             let keys = self
                 .usecase
-                .direct_keys(run.organization_id, None, kind)
+                .ordered_keys(
+                    run.organization_id,
+                    None,
+                    KeyQuery::any(kind, KeyUse::Direct),
+                )
                 .await?;
-            if keys.token_only {
+            if keys.refusal == Some(KeyRefusal::TokenOnly) {
                 token_only.push(kind);
             }
             if !keys.accesses.is_empty() {
@@ -795,22 +799,26 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
                 .into(),
             )
         };
-        let model = match &source.task.model {
+        let connected: Vec<ProviderKind> =
+            usable.iter().map(|credential| credential.kind).collect();
+        let organization_model = run
+            .models
+            .as_ref()
+            .unwrap_or(&self.config.default_models)
+            .require_role(AgentRole::Integrator)?;
+        let mut model = match &source.task.model {
             Some(frozen) => frozen.clone(),
             None => {
                 let preferences = self
                     .usecase
                     .user_preferences_of(run.organization_id, &run.initiated_by)
                     .await?;
-                let connected: Vec<ProviderKind> =
-                    usable.iter().map(|credential| credential.kind).collect();
-                let assignments = run.models.as_ref().unwrap_or(&self.config.default_models);
                 let chosen = choose_model(
                     &source.agent.model,
                     &connected,
                     &preferences,
                     &organization,
-                    assignments.require_role(AgentRole::Integrator)?,
+                    organization_model,
                 )
                 .ok_or_else(|| missing(None))?;
                 self.usecase
@@ -818,11 +826,19 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
                     .await?
             }
         };
+        if organization_model.is_same_model(&model) {
+            model.key = organization_model.key;
+        }
         let target = self
             .usecase
             .model_target(run.organization_id, Some(&run.initiated_by), model)
             .await?;
         if target.access.is_none() {
+            if target.model.key.is_some() {
+                return Err(CoreError::Invalid(
+                    KeyRefusal::AccountUnusable.message().into(),
+                ));
+            }
             return Err(missing(Some(target.model.provider)));
         }
         Ok(target)

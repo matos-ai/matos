@@ -23,6 +23,7 @@ const CATALOG: Schemas.ModelCatalogResponse = {
 		{
 			id: 'claude-haiku-5-5',
 			provider: 'anthropic',
+			key_ids: ['key-anthropic'],
 			display_name: 'Haiku',
 			capabilities,
 			price: {
@@ -34,6 +35,7 @@ const CATALOG: Schemas.ModelCatalogResponse = {
 		{
 			id: 'claude-sonnet-5-5',
 			provider: 'anthropic',
+			key_ids: ['key-anthropic'],
 			display_name: 'Sonnet',
 			capabilities,
 			price: {

@@ -276,6 +276,7 @@ mod tests {
                 model: ModelRef {
                     provider: ProviderKind::Anthropic,
                     model: "claude-sonnet-5-5".into(),
+                    key: None,
                 },
                 access: None,
                 fallbacks: Vec::new(),

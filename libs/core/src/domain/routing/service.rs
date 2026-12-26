@@ -68,6 +68,7 @@ mod tests {
             model: ModelRef {
                 provider: ProviderKind::OpenAiCompatible,
                 model: "router".into(),
+                key: None,
             },
             access: None,
             fallbacks: Vec::new(),

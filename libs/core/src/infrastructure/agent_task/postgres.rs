@@ -68,6 +68,7 @@ impl AgentTaskRepository for PgAgentTaskRepository<'_> {
                 (Some(provider), Some(model)) => Some(ModelRef {
                     provider: ProviderKind::try_from(provider.as_str())?,
                     model,
+                    key: None,
                 }),
                 _ => None,
             };
@@ -111,6 +112,7 @@ impl AgentTaskRepository for PgAgentTaskRepository<'_> {
         Ok(ModelRef {
             provider: ProviderKind::try_from(row.provider.as_str())?,
             model: row.model,
+            key: None,
         })
     }
 }

@@ -9,8 +9,8 @@ use crate::{
         authorization::{Action, Subject},
         crew::CrewAgent,
         provider::{
-            AgentRole, KeyScope, KeySummary, KeyUse, ModelAssignments, ModelRef, ModelTarget,
-            ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy,
+            AgentRole, KeyQuery, KeyScope, KeySummary, KeyUse, ModelAssignments, ModelRef,
+            ModelTarget, ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy,
             keys::{AddKey, ChangeKey, KeyOwner, KeyService, ProviderGroup},
             ports::{CatalogModel, ModelAssignmentRepository, ModelCatalog, ProviderKeyRepository},
             price::{ModelPrice, ModelPriceRepository, PriceService},
@@ -59,6 +59,7 @@ pub struct ModelListing {
     pub models: Vec<CatalogModel>,
     pub failures: Vec<ProviderFailure>,
     pub custom_prices: Vec<(ProviderKind, String)>,
+    pub served_by: Vec<(ProviderKind, String, ProviderKeyId)>,
 }
 
 impl ModelListing {
@@ -80,19 +81,23 @@ impl ModelListing {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderFailure {
     pub provider: ProviderKind,
+    pub key: Option<ProviderKeyId>,
     pub message: String,
 }
 
-/// The models of every access, each once. A provider fails when none of its
-/// accesses answers.
+/// The models of every access, each once, with the accesses that did not
+/// answer.
 async fn announced<C: ModelCatalog>(accesses: &[ProviderAccess], catalog: &C) -> ModelListing {
     let mut listing = ModelListing::default();
-    let mut answered = Vec::new();
     for access in accesses {
         match catalog.list_models(access).await {
             Ok(models) => {
-                answered.push(access.kind);
                 for model in models {
+                    if let Some(key) = access.key {
+                        listing
+                            .served_by
+                            .push((model.provider, model.id.clone(), key));
+                    }
                     let known = listing
                         .models
                         .iter()
@@ -104,13 +109,11 @@ async fn announced<C: ModelCatalog>(accesses: &[ProviderAccess], catalog: &C) ->
             }
             Err(error) => listing.failures.push(ProviderFailure {
                 provider: access.kind,
-                message: error.to_string(),
+                key: access.key,
+                message: scrubbed(&error.to_string(), access.secret.expose()),
             }),
         }
     }
-    listing
-        .failures
-        .retain(|failure| !answered.contains(&failure.provider));
     listing
 }
 
@@ -291,11 +294,19 @@ impl MatosUseCase {
                 AgentRole::ALL
                     .iter()
                     .flat_map(|role| assignments.models_of(*role))
-                    .any(|model| model.provider == access.kind)
+                    .any(|model| {
+                        model.provider == access.kind
+                            && (model.key.is_none() || model.key == access.key)
+                    })
             })
             .collect();
         let listing = announced(&chosen, catalog).await;
-        if let Some(failure) = listing.failures.first() {
+        if let Some(failure) = listing.failures.iter().find(|failure| {
+            !listing
+                .models
+                .iter()
+                .any(|model| model.provider == failure.provider)
+        }) {
             return Err(CoreError::Invalid(format!(
                 "cannot list the models of {}: {}",
                 failure.provider.as_str(),
@@ -314,7 +325,7 @@ impl MatosUseCase {
         kind: ProviderKind,
     ) -> Result<Option<ProviderAccess>, CoreError> {
         Ok(self
-            .direct_keys(organization_id, None, kind)
+            .ordered_keys(organization_id, None, KeyQuery::any(kind, KeyUse::Direct))
             .await?
             .accesses
             .into_iter()
@@ -330,7 +341,7 @@ impl MatosUseCase {
         model: ModelRef,
     ) -> Result<ModelTarget, CoreError> {
         let mut keys = self
-            .direct_keys(organization_id, initiated_by, model.provider)
+            .ordered_keys(organization_id, initiated_by, KeyQuery::from(&model))
             .await?
             .accesses
             .into_iter();
@@ -353,7 +364,11 @@ impl MatosUseCase {
     ) -> Result<Vec<ProviderAccess>, CoreError> {
         if chosen.is_empty() {
             return Ok(self
-                .ordered_keys(organization_id, initiated_by, kind, KeyUse::Harness)
+                .ordered_keys(
+                    organization_id,
+                    initiated_by,
+                    KeyQuery::any(kind, KeyUse::Harness),
+                )
                 .await?
                 .accesses);
         }
@@ -441,31 +456,20 @@ impl MatosUseCase {
         keys.mark_used(organization_id, key, at).await
     }
 
-    pub(super) async fn direct_keys(
-        &self,
-        organization_id: OrganizationId,
-        initiated_by: Option<&str>,
-        kind: ProviderKind,
-    ) -> Result<CallKeys, CoreError> {
-        self.ordered_keys(organization_id, initiated_by, kind, KeyUse::Direct)
-            .await
-    }
-
     /// The keys to try, and whether every enabled one is paused (the list then
     /// holds the one whose pause ends first).
     #[transactional()]
-    async fn ordered_keys(
+    pub(super) async fn ordered_keys(
         &self,
         organization_id: OrganizationId,
         initiated_by: Option<&str>,
-        kind: ProviderKind,
-        key_use: KeyUse,
+        query: KeyQuery,
     ) -> Result<CallKeys, CoreError> {
         let mut keys = PgProviderKeyRepository::new(&tx, self.secrets.as_deref());
         let member = initiated_by.map(|subject| KeyScope::Member {
             subject: subject.to_owned(),
         });
-        keys_for_call(&mut keys, organization_id, member.as_ref(), kind, key_use).await
+        keys_for_call(&mut keys, organization_id, member.as_ref(), query).await
     }
 
     /// For the worker, which acts for no user: the organization's choice, if any.

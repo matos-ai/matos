@@ -762,6 +762,7 @@ mod tests {
                     model: ModelRef {
                         provider: ProviderKind::Anthropic,
                         model: "m".into(),
+                        key: None,
                     },
                     reservation_id: None,
                 },

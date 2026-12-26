@@ -915,7 +915,7 @@ export namespace Schemas {
     subject: string;
   };
   export type MemberListResponse = { items: Array<MemberResponse> };
-  export type ModelRefDto = { model: string; provider: ProviderKindDto };
+  export type ModelRefDto = { key_id?: (ProviderKeyId | null) | undefined; model: string; provider: ProviderKindDto };
   export type ModelAssignmentsDto = {
     captain?: (ModelRefDto | null) | undefined;
     embeddings: ModelRefDto;
@@ -930,7 +930,11 @@ export namespace Schemas {
     writer: ModelRefDto;
   };
   export type ModelAssignmentsResponse = Partial<{ assignments: ModelAssignmentsDto | null }>;
-  export type ProviderErrorResponse = { message: string; provider: ProviderKindDto };
+  export type ProviderErrorResponse = {
+    key_id?: (ProviderKeyId | null) | undefined;
+    message: string;
+    provider: ProviderKindDto;
+  };
   export type PriceResponse = {
     custom: boolean;
     input_per_mtok_micros?: (number | null) | undefined;
@@ -941,6 +945,7 @@ export namespace Schemas {
     context_window?: (number | null) | undefined;
     display_name: string;
     id: string;
+    key_ids: Array<ProviderKeyId>;
     price?: (PriceResponse | null) | undefined;
     provider: ProviderKindDto;
   };

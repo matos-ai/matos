@@ -156,6 +156,7 @@ pub fn choose_model(
         return Some(ModelRef {
             provider: default.kind,
             model: default.default_model.clone(),
+            key: None,
         });
     }
     if let Some(wanted) = model_ref_of(agent_model, organization_model.provider)
@@ -259,6 +260,7 @@ mod tests {
         ModelRef {
             provider: ProviderKind::Mistral,
             model: "mistral-small".into(),
+            key: None,
         }
     }
 

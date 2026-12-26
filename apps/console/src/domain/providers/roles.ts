@@ -1,11 +1,13 @@
 import type { Schemas } from '#/api/api.client'
 import {
+	kindSource,
 	type ModelChoice,
 	type ModelChoiceGroup,
 	type ModelSource,
 	NO_CHOICE,
+	providerSource,
 } from '#/domain/agent-team/model-choice'
-import type { ProviderKind } from '#/domain/providers/model'
+import type { Provider, ProviderKind } from '#/domain/providers/model'
 import type { ModelInput } from '#/domain/providers/model-inputs'
 
 export type Assignments = Schemas.ModelAssignmentsDto
@@ -189,17 +191,21 @@ export function fallbacksOf(
 }
 
 const SEPARATOR = '|'
+const ACCOUNT = '@'
 
 export function encodeRef(ref: Schemas.ModelRefDto): string {
-	return `${ref.provider}${SEPARATOR}${ref.model}`
+	const account = ref.key_id ? `${ACCOUNT}${ref.key_id}` : ''
+	return `${ref.provider}${account}${SEPARATOR}${ref.model}`
 }
 
 export function decodeRef(value: string): Schemas.ModelRefDto | null {
 	const at = value.indexOf(SEPARATOR)
 	if (at <= 0) return null
+	const [provider, account] = value.slice(0, at).split(ACCOUNT)
 	return {
-		provider: value.slice(0, at) as ProviderKind,
+		provider: provider as ProviderKind,
 		model: value.slice(at + 1),
+		...(account ? { key_id: account } : {}),
 	}
 }
 
@@ -340,30 +346,61 @@ export function assignmentsOf(
 	}
 }
 
-/** Modèles du catalogue qui savent tenir le rôle, groupés par fournisseur. */
+export const SILENT_ACCOUNT = 'Ce compte ne répond pas : teste sa clé.'
+
+const accountKey = ({ kind, id }: Provider) => `${kind}${ACCOUNT}${id}`
+
+function serves({ key }: RoleSpec, kind: ProviderKind): boolean {
+	if (key === 'reader') return kind === 'mistral'
+	if (key === 'transcriber' || key === 'embeddings') return kind !== 'anthropic'
+	return true
+}
+
+/** Comptes que l'étape peut appeler : actifs, avec une clé API, et partagés pour la Recherche. */
+export function accountsFor(
+	spec: RoleSpec,
+	providers: ReadonlyArray<Provider>,
+): ReadonlyArray<Provider> {
+	return providers.filter(
+		({ enabled, type, kind, scope }) =>
+			enabled &&
+			type !== 'claude_code' &&
+			serves(spec, kind) &&
+			(spec.key !== 'embeddings' || scope === 'organization'),
+	)
+}
+
+/** Modèles du catalogue qui savent tenir le rôle, groupés par compte. */
 export function catalogGroups(
 	spec: RoleSpec,
 	models: ReadonlyArray<Schemas.ModelResponse>,
-	source: (kind: ProviderKind) => ModelSource,
-	usable: (kind: ProviderKind) => boolean,
+	accounts: ReadonlyArray<Provider>,
+	silent: ReadonlyArray<string> = [],
 ): ModelChoiceGroup[] {
-	if (spec.capability === 'harness') return []
-	const capability = spec.capability
-	const groups = new Map<ProviderKind, string[]>()
-	for (const model of models) {
-		if (!model.capabilities[capability] || !usable(model.provider)) continue
-		if (spec.key === 'reader' && model.provider !== 'mistral') continue
-		if (spec.key === 'transcriber' && model.provider === 'anthropic') continue
-		groups.set(model.provider, [
-			...(groups.get(model.provider) ?? []),
-			model.id,
-		])
-	}
-	return [...groups].map(([kind, ids]) => ({
-		...source(kind),
-		providerKey: kind,
-		models: ids,
+	const { capability } = spec
+	if (capability === 'harness') return []
+	const capable = models.filter(
+		(model) => model.capabilities[capability] && serves(spec, model.provider),
+	)
+	const groups: ModelChoiceGroup[] = accounts.map((account) => ({
+		...providerSource(account),
+		providerKey: accountKey(account),
+		models: capable
+			.filter(({ key_ids }) => key_ids.includes(account.id))
+			.map((model) => model.id),
+		...(silent.includes(account.id) ? { problem: SILENT_ACCOUNT } : {}),
 	}))
+	const keyless = capable.filter(({ key_ids }) => key_ids.length === 0)
+	for (const kind of new Set(keyless.map((model) => model.provider))) {
+		groups.push({
+			...kindSource(kind, []),
+			providerKey: kind,
+			models: keyless
+				.filter((model) => model.provider === kind)
+				.map((model) => model.id),
+		})
+	}
+	return groups.filter((group) => group.models.length > 0 || group.problem)
 }
 
 export function harnessGroups(
@@ -381,14 +418,47 @@ export function harnessGroups(
 }
 
 export function choiceOf(value: string): ModelChoice {
-	const ref = decodeRef(value)
-	return ref ? { model: ref.model, providerKey: ref.provider } : NO_CHOICE
+	const at = value.indexOf(SEPARATOR)
+	return at > 0
+		? { model: value.slice(at + 1), providerKey: value.slice(0, at) }
+		: NO_CHOICE
 }
 
 export function refValue({ model, providerKey }: ModelChoice): string {
-	return model
-		? encodeRef({ provider: providerKey as ProviderKind, model })
-		: ''
+	return model ? `${providerKey}${SEPARATOR}${model}` : ''
+}
+
+export interface AccountChoice {
+	choice: ModelChoice
+	account?: Provider
+	/** Le compte retenu n'existe plus, est désactivé, ou appartient à quelqu'un d'autre. */
+	gone: boolean
+	/** Comptes possibles quand le choix n'en retient aucun. */
+	candidates: number
+}
+
+/** Le compte d'un choix. Un choix sans compte prend le seul compte possible, s'il n'y en a qu'un. */
+export function accountChoice(
+	value: string,
+	accounts: ReadonlyArray<Provider>,
+): AccountChoice {
+	const ref = decodeRef(value)
+	const choice = choiceOf(value)
+	if (!ref) return { choice, gone: false, candidates: 0 }
+	if (ref.key_id) {
+		const account = accounts.find(({ id }) => id === ref.key_id)
+		return { choice, account, gone: !account, candidates: 0 }
+	}
+	const own = accounts.filter(({ kind }) => kind === ref.provider)
+	const [only] = own
+	return only && own.length === 1
+		? {
+				choice: { ...choice, providerKey: accountKey(only) },
+				account: only,
+				gone: false,
+				candidates: 1,
+			}
+		: { choice, gone: false, candidates: own.length }
 }
 
 /** Ajoute le modèle choisi s'il manque aux groupes, pour ne jamais l'effacer en silence. */
@@ -416,6 +486,8 @@ export function describeAssignmentsError(error: unknown): string {
 	if (status === 403) return 'Seuls les admins changent ces choix.'
 	if (status === 422 && message?.includes('Claude Code token'))
 		return "Choix refusé : ton fournisseur Anthropic est un jeton Claude Code, que les étapes ne peuvent pas utiliser. Ajoute une clé API Anthropic, ou choisis le modèle d'un autre fournisseur."
+	if (status === 422 && message?.includes('no such account'))
+		return "Choix refusé : un compte choisi n'est plus utilisable pour cette étape. Choisis-en un autre."
 	if (status === 422)
 		return "Choix refusé : un fournisseur n'annonce pas ce modèle, ou le modèle ne sait pas faire cette étape."
 	return "L'enregistrement a échoué. Réessaie."

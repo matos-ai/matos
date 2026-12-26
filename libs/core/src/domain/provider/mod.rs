@@ -43,6 +43,14 @@ pub enum AgentRole {
 pub struct ModelRef {
     pub provider: ProviderKind,
     pub model: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<ProviderKeyId>,
+}
+
+impl ModelRef {
+    pub fn is_same_model(&self, other: &Self) -> bool {
+        self.provider == other.provider && self.model == other.model
+    }
 }
 
 /// Which model serves each agent role. Written into a run when it is queued,
@@ -167,10 +175,54 @@ impl KeyUse {
     }
 }
 
+const ACCOUNT_MESSAGE: &str = "Le compte choisi pour cette étape n'est plus utilisable : il est supprimé, désactivé, ou personnel à une autre personne. Choisis-en un autre dans Modèles.";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct KeyQuery {
+    pub kind: ProviderKind,
+    pub pinned: Option<ProviderKeyId>,
+    pub key_use: KeyUse,
+}
+
+impl KeyQuery {
+    pub fn any(kind: ProviderKind, key_use: KeyUse) -> Self {
+        Self {
+            kind,
+            pinned: None,
+            key_use,
+        }
+    }
+}
+
+impl From<&ModelRef> for KeyQuery {
+    fn from(model: &ModelRef) -> Self {
+        Self {
+            kind: model.provider,
+            pinned: model.key,
+            key_use: KeyUse::Direct,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyRefusal {
+    TokenOnly,
+    AccountUnusable,
+}
+
+impl KeyRefusal {
+    pub fn message(self) -> &'static str {
+        match self {
+            Self::TokenOnly => TOKEN_ONLY_MESSAGE,
+            Self::AccountUnusable => ACCOUNT_MESSAGE,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NoTarget {
     NotConfigured,
-    TokenOnly,
+    Refused(KeyRefusal),
 }
 
 /// One secret of a provider in one scope. The secret never leaves the
@@ -517,6 +569,7 @@ impl ModelAssignments {
         let chat = ModelRef {
             provider: ProviderKind::OpenAiCompatible,
             model: chat_model.to_owned(),
+            key: None,
         };
         Self {
             extractor: chat.clone(),
@@ -525,6 +578,7 @@ impl ModelAssignments {
             embeddings: ModelRef {
                 provider: ProviderKind::OpenAiCompatible,
                 model: embedding_model.to_owned(),
+                key: None,
             },
             transcriber: None,
             reader: None,
@@ -563,6 +617,7 @@ pub fn model_ref_of(model: &str, default_kind: ProviderKind) -> Option<ModelRef>
         return Some(ModelRef {
             provider,
             model: name.to_owned(),
+            key: None,
         });
     }
     let provider = if model.starts_with("claude") {
@@ -573,6 +628,7 @@ pub fn model_ref_of(model: &str, default_kind: ProviderKind) -> Option<ModelRef>
     Some(ModelRef {
         provider,
         model: model.to_owned(),
+        key: None,
     })
 }
 
@@ -888,6 +944,7 @@ mod tests {
         assignments.transcriber = Some(ModelRef {
             provider: ProviderKind::Mistral,
             model: "voxtral-mini-latest".into(),
+            key: None,
         });
         let stored = serde_json::to_value(&assignments).unwrap();
         assert_eq!(stored["transcriber"]["model"], "voxtral-mini-latest");
@@ -902,6 +959,7 @@ mod tests {
         assignments.reader = Some(ModelRef {
             provider,
             model: "mistral-ocr-latest".into(),
+            key: None,
         });
         assignments
     }
@@ -911,6 +969,7 @@ mod tests {
         let other = |name: &str| ModelRef {
             provider: ProviderKind::Mistral,
             model: name.into(),
+            key: None,
         };
         let mut assignments = ModelAssignments::defaults("chat", "embed");
         assert_eq!(assignments.fallbacks_for(AgentRole::Writer), []);
@@ -1047,6 +1106,7 @@ mod tests {
         let chosen = ModelRef {
             provider: ProviderKind::Anthropic,
             model: "claude-sonnet-5-5".into(),
+            key: None,
         };
         assignments.captain = Some(chosen.clone());
         assert_eq!(assignments.for_role(AgentRole::Captain), Some(&chosen));

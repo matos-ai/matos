@@ -2,8 +2,8 @@ use chrono::Utc;
 use matos_common::{CoreError, OrganizationId};
 
 use super::{
-    AgentRole, KeyScope, KeyUse, ModelAssignments, ModelRef, ModelTarget, NoTarget, ProviderAccess,
-    ProviderKey, ProviderKind, RoutingStrategy, all_paused, candidates,
+    AgentRole, KeyQuery, KeyRefusal, KeyScope, ModelAssignments, ModelRef, ModelTarget, NoTarget,
+    ProviderAccess, ProviderKey, ProviderKind, RoutingStrategy, all_paused, candidates,
     ports::{CatalogModel, ModelAssignmentRepository, ProviderKeyRepository},
 };
 use crate::domain::{
@@ -37,17 +37,20 @@ fn own_scope(subject: &Subject) -> Option<KeyScope> {
 pub struct CallKeys {
     pub accesses: Vec<ProviderAccess>,
     pub all_paused: bool,
-    pub token_only: bool,
+    pub refusal: Option<KeyRefusal>,
 }
 
-/// The keys of `kind` one call may use, in order: those of `member`, then the
-/// organization's.
+/// The keys one call may use, in order: those of `member`, then the
+/// organization's; the pinned one alone when there is one.
 pub async fn keys_for_call<P: ProviderKeyRepository>(
     providers: &mut P,
     organization_id: OrganizationId,
     member: Option<&KeyScope>,
-    kind: ProviderKind,
-    key_use: KeyUse,
+    KeyQuery {
+        kind,
+        pinned,
+        key_use,
+    }: KeyQuery,
 ) -> Result<CallKeys, CoreError> {
     let (mut own, own_strategy) = match member {
         Some(scope) => (
@@ -62,14 +65,22 @@ pub async fn keys_for_call<P: ProviderKeyRepository>(
     let shared_strategy = providers
         .strategy(organization_id, &KeyScope::Organization, kind)
         .await?;
-    let usable = |key: &ProviderKey| key.enabled && key_use.accepts(key.auth());
-    let connected = own.iter().chain(&shared).any(|key| key.enabled);
+    let asked = |key: &ProviderKey| key.enabled && pinned.is_none_or(|id| key.id == id);
+    own.retain(asked);
+    shared.retain(asked);
+    let connected = !own.is_empty() || !shared.is_empty();
+    let usable = |key: &ProviderKey| key_use.accepts(key.auth());
     own.retain(usable);
     shared.retain(usable);
+    let refusal = match (own.is_empty() && shared.is_empty(), connected) {
+        (true, true) => Some(KeyRefusal::TokenOnly),
+        (true, false) if pinned.is_some() => Some(KeyRefusal::AccountUnusable),
+        _ => None,
+    };
     let now = Utc::now();
     Ok(CallKeys {
         all_paused: all_paused(&own, &shared, now),
-        token_only: connected && own.is_empty() && shared.is_empty(),
+        refusal,
         accesses: candidates(own, own_strategy, shared, shared_strategy, now),
     })
 }
@@ -98,8 +109,7 @@ where
         }
     }
 
-    /// One key per provider and scope: the subject's own, then the
-    /// organization's.
+    /// Every enabled key: the subject's own, then the organization's.
     pub async fn accesses(
         mut self,
         subject: Subject,
@@ -148,20 +158,6 @@ where
         };
         let shared = kinds(self.all_accesses(organization_id, None).await?);
         let configured = kinds(self.all_accesses(organization_id, own.as_ref()).await?);
-        let mut token_only = Vec::new();
-        for kind in configured.iter().copied() {
-            let keys = keys_for_call(
-                &mut self.providers,
-                organization_id,
-                own.as_ref(),
-                kind,
-                KeyUse::Direct,
-            )
-            .await?;
-            if keys.token_only {
-                token_only.push(kind);
-            }
-        }
         let before = self.assignments.get(organization_id).await?;
         for role in AgentRole::ALL {
             let Some(chosen) = assignments.for_role(role) else {
@@ -185,13 +181,30 @@ where
                 .iter()
                 .flat_map(|before| before.models_of(role))
                 .collect();
-            if let Some(refused) = assignments
+            let member = own.as_ref().filter(|_| role != AgentRole::Embeddings);
+            for model in assignments
                 .models_of(role)
-                .find(|model| token_only.contains(&model.provider) && !kept.contains(model))
+                .filter(|model| !kept.contains(model))
             {
+                let keys = keys_for_call(
+                    &mut self.providers,
+                    organization_id,
+                    member,
+                    KeyQuery::from(model),
+                )
+                .await?;
+                let reason = match keys.refusal {
+                    None => continue,
+                    Some(KeyRefusal::TokenOnly) => {
+                        "is only connected with a Claude Code token: add an API key"
+                    }
+                    Some(KeyRefusal::AccountUnusable) => {
+                        "has no such account you can use for this role"
+                    }
+                };
                 return Err(CoreError::Invalid(format!(
-                    "{} is only connected with a Claude Code token, which the {} role cannot use: add an API key",
-                    refused.provider.as_str(),
+                    "{} {reason} (role {})",
+                    model.provider.as_str(),
                     role.as_str()
                 )));
             }
@@ -227,8 +240,7 @@ where
             &mut self.providers,
             organization_id,
             own.as_ref(),
-            model.provider,
-            KeyUse::Direct,
+            KeyQuery::from(&model),
         )
         .await?;
         Ok(target_of(model, keys.accesses))
@@ -263,8 +275,7 @@ where
             &mut self.providers,
             organization_id,
             own.as_ref(),
-            model.provider,
-            KeyUse::Direct,
+            KeyQuery::from(&model),
         )
         .await?;
         Ok(
@@ -275,8 +286,9 @@ where
                     access: None,
                     fallbacks: Vec::new(),
                 }),
-                (_, None) if keys.token_only => Err(NoTarget::TokenOnly),
-                (_, None) => Err(NoTarget::NotConfigured),
+                (_, None) => Err(keys
+                    .refusal
+                    .map_or(NoTarget::NotConfigured, NoTarget::Refused)),
             },
         )
     }
@@ -303,8 +315,7 @@ where
             &mut self.providers,
             organization_id,
             own.as_ref(),
-            model.provider,
-            KeyUse::Direct,
+            KeyQuery::from(&model),
         )
         .await?;
         Ok(
@@ -340,8 +351,7 @@ where
             &mut self.providers,
             organization_id,
             own.as_ref(),
-            model.provider,
-            KeyUse::Direct,
+            KeyQuery::from(&model),
         )
         .await?;
         Ok(target_of(model, keys.accesses))
@@ -359,14 +369,10 @@ where
                     .providers
                     .list(organization_id, scope, Some(kind))
                     .await?;
-                let strategy = self
-                    .providers
-                    .strategy(organization_id, scope, kind)
-                    .await?;
                 accesses.extend(
-                    candidates(Vec::new(), strategy, keys, strategy, Utc::now())
-                        .into_iter()
-                        .next(),
+                    keys.into_iter()
+                        .filter(|key| key.enabled)
+                        .map(ProviderAccess::from),
                 );
             }
         }
@@ -495,7 +501,7 @@ mod tests {
     use super::*;
     use crate::domain::{
         authorization::Decision,
-        provider::{KeyPriority, ProviderKey, memory::MemoryKeys},
+        provider::{KeyPriority, KeyUse, ProviderKey, memory::MemoryKeys},
     };
 
     fn secret(value: &str) -> SecretToken {
@@ -557,6 +563,7 @@ mod tests {
         ModelRef {
             provider,
             model: id.into(),
+            key: None,
         }
     }
 
@@ -1019,7 +1026,7 @@ mod tests {
         assigned_to_claude(&memory);
 
         let captain = memory.service().captain_target(subject()).await.unwrap();
-        assert_eq!(captain, Err(NoTarget::TokenOnly));
+        assert_eq!(captain, Err(NoTarget::Refused(KeyRefusal::TokenOnly)));
         let router = memory.service().router_target(subject()).await.unwrap();
         assert_eq!(router, None);
 
@@ -1043,8 +1050,7 @@ mod tests {
             &mut memory.keys,
             OrganizationId::new(),
             None,
-            ProviderKind::Anthropic,
-            KeyUse::Harness,
+            KeyQuery::any(ProviderKind::Anthropic, KeyUse::Harness),
         )
         .await
         .unwrap();
@@ -1055,7 +1061,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             [Some(token), Some(api)]
         );
-        assert!(!keys.token_only);
+        assert_eq!(keys.refusal, None);
     }
 
     #[tokio::test]
@@ -1097,5 +1103,65 @@ mod tests {
                 "{refused:?}"
             );
         }
+    }
+
+    #[tokio::test]
+    async fn a_pinned_account_is_the_only_one_a_role_uses() {
+        let memory = Memory::default();
+        let first = memory.add_key(ProviderKind::Anthropic, "first", 1);
+        let second = memory.add_key(ProviderKind::Anthropic, "second", 5);
+        let pin = |key| {
+            let mut chosen = assignments();
+            chosen.captain = Some(ModelRef {
+                key: Some(key),
+                ..reference(ProviderKind::Anthropic, "claude-haiku-5-5")
+            });
+            *memory.assigned.lock().unwrap() = Some(chosen);
+        };
+        for key in [second, first] {
+            pin(key);
+            let target = memory
+                .service()
+                .captain_target(subject())
+                .await
+                .unwrap()
+                .unwrap();
+            assert_eq!(target.access.and_then(|access| access.key), Some(key));
+            assert!(target.fallbacks.is_empty());
+        }
+
+        let unusable = Err(NoTarget::Refused(KeyRefusal::AccountUnusable));
+        memory.keys.keys.lock().unwrap()[0].enabled = false;
+        let disabled = memory.service().captain_target(subject()).await.unwrap();
+        assert_eq!(disabled, unusable);
+        pin(own_key(&memory, ProviderKind::Anthropic, "someone-else"));
+        let foreign = memory.service().captain_target(subject()).await.unwrap();
+        assert_eq!(foreign, unusable);
+    }
+
+    #[tokio::test]
+    async fn only_an_account_the_role_can_use_is_assigned() {
+        let memory = Memory::default();
+        let shared = memory.add_key(ProviderKind::Anthropic, "sk-ant", 0);
+        let local = memory.add_key(ProviderKind::OpenAiCompatible, "", 0);
+        let mine = own_key(&memory, ProviderKind::OpenAiCompatible, "admin-1");
+        let foreign = own_key(&memory, ProviderKind::Anthropic, "someone-else");
+        let assign = async |writer: ProviderKeyId, embeddings: ProviderKeyId| {
+            let mut chosen = assignments();
+            chosen.writer = ModelRef {
+                key: Some(writer),
+                ..reference(ProviderKind::Anthropic, "claude-haiku-5-5")
+            };
+            chosen.embeddings.key = Some(embeddings);
+            memory.service().assign(subject(), chosen).await
+        };
+        for (writer, embeddings) in [(foreign, local), (local, local), (shared, mine)] {
+            let refused = assign(writer, embeddings).await;
+            assert!(
+                matches!(&refused, Err(CoreError::Invalid(message)) if message.contains("no such account")),
+                "{refused:?}"
+            );
+        }
+        assign(shared, local).await.unwrap();
     }
 }

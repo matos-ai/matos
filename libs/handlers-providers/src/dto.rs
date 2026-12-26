@@ -354,6 +354,8 @@ pub struct ModelResponse {
     pub capabilities: CapabilitiesResponse,
     pub context_window: Option<u64>,
     pub price: Option<PriceResponse>,
+    /// The accounts that announce the model.
+    pub key_ids: Vec<ProviderKeyId>,
 }
 
 impl From<CatalogModel> for ModelResponse {
@@ -378,6 +380,7 @@ impl From<CatalogModel> for ModelResponse {
                 output_per_mtok_micros: model.output_price_per_mtok_micros,
                 custom: false,
             }),
+            key_ids: Vec::new(),
         }
     }
 }
@@ -418,19 +421,22 @@ impl From<ModelPrice> for ModelPriceResponse {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ProviderErrorResponse {
     pub provider: ProviderKindDto,
+    /// The account that did not answer.
+    pub key_id: Option<ProviderKeyId>,
     pub message: String,
 }
 
 #[derive(Debug, Serialize, ToSchema)]
 pub struct ModelCatalogResponse {
     pub models: Vec<ModelResponse>,
-    /// Providers that did not answer; the others are still listed.
+    /// Accounts that did not answer; the others are still listed.
     pub errors: Vec<ProviderErrorResponse>,
 }
 
 impl From<ModelListing> for ModelCatalogResponse {
     fn from(listing: ModelListing) -> Self {
         let custom = listing.custom_prices;
+        let served_by = listing.served_by;
         Self {
             models: listing
                 .models
@@ -439,7 +445,15 @@ impl From<ModelListing> for ModelCatalogResponse {
                     let is_custom = custom
                         .iter()
                         .any(|(kind, id)| *kind == model.provider && *id == model.id);
-                    let mut response = ModelResponse::from(model);
+                    let key_ids = served_by
+                        .iter()
+                        .filter(|(kind, id, _)| *kind == model.provider && *id == model.id)
+                        .map(|(_, _, key)| *key)
+                        .collect();
+                    let mut response = ModelResponse {
+                        key_ids,
+                        ..ModelResponse::from(model)
+                    };
                     if let Some(price) = response.price.as_mut() {
                         price.custom = is_custom;
                     }
@@ -451,6 +465,7 @@ impl From<ModelListing> for ModelCatalogResponse {
                 .into_iter()
                 .map(|failure| ProviderErrorResponse {
                     provider: failure.provider.into(),
+                    key_id: failure.key,
                     message: failure.message,
                 })
                 .collect(),
@@ -462,6 +477,10 @@ impl From<ModelListing> for ModelCatalogResponse {
 pub struct ModelRefDto {
     pub provider: ProviderKindDto,
     pub model: String,
+    /// The only account of the provider that serves the model. Without one,
+    /// Matos picks among the usable accounts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_id: Option<ProviderKeyId>,
 }
 
 impl From<ModelRef> for ModelRefDto {
@@ -469,6 +488,7 @@ impl From<ModelRef> for ModelRefDto {
         Self {
             provider: model.provider.into(),
             model: model.model,
+            key_id: model.key,
         }
     }
 }
@@ -478,6 +498,7 @@ impl From<ModelRefDto> for ModelRef {
         Self {
             provider: model.provider.into(),
             model: model.model,
+            key: model.key_id,
         }
     }
 }
@@ -790,6 +811,7 @@ mod tests {
         current.transcriber = Some(ModelRef {
             provider: ProviderKind::Mistral,
             model: "voxtral-mini-latest".into(),
+            key: None,
         });
 
         let kept = wire(None).into_assignments(Some(&current)).unwrap();
@@ -819,6 +841,7 @@ mod tests {
         assignments.transcriber = Some(ModelRef {
             provider: ProviderKind::Mistral,
             model: "voxtral-mini-latest".into(),
+            key: None,
         });
         let some = serde_json::to_value(ModelAssignmentsDto::from(assignments)).unwrap();
 
@@ -841,6 +864,7 @@ mod tests {
         current.reader = Some(ModelRef {
             provider: ProviderKind::Mistral,
             model: "mistral-ocr-latest".into(),
+            key: None,
         });
 
         let kept = wire_reader(None).into_assignments(Some(&current)).unwrap();
@@ -870,6 +894,7 @@ mod tests {
         assignments.reader = Some(ModelRef {
             provider: ProviderKind::Mistral,
             model: "mistral-ocr-latest".into(),
+            key: None,
         });
         let some = serde_json::to_value(ModelAssignmentsDto::from(assignments)).unwrap();
 
@@ -911,6 +936,7 @@ mod tests {
         current.captain = Some(ModelRef {
             provider: matos_core::domain::provider::ProviderKind::Anthropic,
             model: "claude-sonnet-5-5".into(),
+            key: None,
         });
         let kept = wire_captain(None).into_assignments(Some(&current)).unwrap();
         let cleared = wire_captain(Some(serde_json::Value::Null))
@@ -940,6 +966,7 @@ mod tests {
         current.router = Some(ModelRef {
             provider: matos_core::domain::provider::ProviderKind::Anthropic,
             model: "claude-haiku-5-5".into(),
+            key: None,
         });
         let wire = |router: Option<serde_json::Value>| {
             let mut body = serde_json::to_value(dto(None)).unwrap();
@@ -958,6 +985,7 @@ mod tests {
         assert_eq!(
             ModelAssignmentsDto::from(current).router,
             Some(Some(ModelRefDto {
+                key_id: None,
                 provider: ProviderKindDto::Anthropic,
                 model: "claude-haiku-5-5".into()
             }))

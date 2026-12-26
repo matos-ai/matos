@@ -55,6 +55,7 @@ fn target(cli: &Cli) -> Result<ModelTarget, Box<dyn std::error::Error>> {
         model: ModelRef {
             provider: kind,
             model: cli.llm.model.clone(),
+            key: None,
         },
         access,
         fallbacks: Vec::new(),

@@ -4854,7 +4854,7 @@
             }
           },
           "409": {
-            "description": "turn_in_progress, conversation_full, captain_not_configured, captain_needs_api_key (its provider is only connected with a Claude Code token) or captain_unavailable",
+            "description": "turn_in_progress, conversation_full, captain_not_configured, captain_needs_api_key (its provider is only connected with a Claude Code token), captain_account_unusable (the account chosen for it was removed, disabled or belongs to someone else) or captain_unavailable",
             "content": {
               "application/json": {
                 "schema": {
@@ -18913,7 +18913,7 @@
             "items": {
               "$ref": "#/components/schemas/ProviderErrorResponse"
             },
-            "description": "Providers that did not answer; the others are still listed."
+            "description": "Accounts that did not answer; the others are still listed."
           },
           "models": {
             "type": "array",
@@ -18986,6 +18986,17 @@
           "model"
         ],
         "properties": {
+          "key_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderKeyId",
+                "description": "The only account of the provider that serves the model. Without one,\nMatos picks among the usable accounts."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "model": {
             "type": "string"
           },
@@ -19000,7 +19011,8 @@
           "provider",
           "id",
           "display_name",
-          "capabilities"
+          "capabilities",
+          "key_ids"
         ],
         "properties": {
           "capabilities": {
@@ -19019,6 +19031,13 @@
           },
           "id": {
             "type": "string"
+          },
+          "key_ids": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProviderKeyId"
+            },
+            "description": "The accounts that announce the model."
           },
           "price": {
             "oneOf": [
@@ -19710,6 +19729,17 @@
           "message"
         ],
         "properties": {
+          "key_id": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/ProviderKeyId",
+                "description": "The account that did not answer."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "message": {
             "type": "string"
           },

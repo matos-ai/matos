@@ -26,7 +26,7 @@ use crate::{
         organization::ports::OrganizationRepository,
         provider::{
             AgentRole, ModelAssignments, ModelRef, ModelTarget, ProviderAccess, ProviderKind,
-            TOKEN_ONLY_MESSAGE, service::CallKeys,
+            service::CallKeys,
         },
         run::{
             Run, RunStatus, StepKind,
@@ -274,7 +274,7 @@ impl MatosUseCase {
         model: &ModelRef,
     ) -> Result<ModelTarget, CoreError> {
         let keys = self
-            .direct_keys(organization_id, initiated_by, model.provider)
+            .ordered_keys(organization_id, initiated_by, model.into())
             .await?;
         first_target(model, keys)
     }
@@ -295,7 +295,7 @@ impl MatosUseCase {
         let mut primary_error = None;
         for (index, model) in std::iter::once(primary).chain(fallbacks).enumerate() {
             let keys = self
-                .direct_keys(organization_id, initiated_by, model.provider)
+                .ordered_keys(organization_id, initiated_by, model.into())
                 .await?;
             let all_paused = keys.all_paused;
             match first_target(model, keys) {
@@ -754,8 +754,8 @@ pub(super) fn new_step(
 }
 
 fn first_target(model: &ModelRef, keys: CallKeys) -> Result<ModelTarget, CoreError> {
-    if keys.token_only {
-        return Err(CoreError::Invalid(TOKEN_ONLY_MESSAGE.into()));
+    if let Some(refusal) = keys.refusal {
+        return Err(CoreError::Invalid(refusal.message().into()));
     }
     let mut accesses = keys.accesses.into_iter();
     let mut target = target_of(model, accesses.next())?;
@@ -1622,6 +1622,7 @@ mod tests {
         ModelRef {
             provider,
             model: "m".into(),
+            key: None,
         }
     }
 
@@ -1733,6 +1734,7 @@ mod tests {
             model: ModelRef {
                 provider: ProviderKind::OpenAiCompatible,
                 model: model.into(),
+                key: None,
             },
             access: None,
             fallbacks: Vec::new(),

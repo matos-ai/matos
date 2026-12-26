@@ -25,6 +25,8 @@ export interface ModelSource {
 export interface ModelChoiceGroup extends ModelSource {
 	providerKey: string
 	models: ReadonlyArray<string>
+	/** Pourquoi aucun modèle n'est proposé ici. */
+	problem?: string
 }
 
 export const NO_CHOICE: ModelChoice = { model: '', providerKey: '' }
@@ -141,4 +143,25 @@ export function initialsOf(name: string): string {
 			? words.slice(0, 2).map((word) => word.charAt(0))
 			: [(words[0] ?? '').slice(0, 2)]
 	return letters.join('').toUpperCase()
+}
+
+function outerInitialsOf(name: string): string {
+	const words = name.match(/[\p{L}\p{N}]+/gu) ?? []
+	return initialsOf(
+		words.length > 2 ? [words[0], words.at(-1)].join(' ') : name,
+	)
+}
+
+/** Deux lettres par nom, différentes d'un nom à l'autre. */
+export function badgesOf(names: ReadonlyArray<string>): ReadonlyArray<string> {
+	const unique = (badges: ReadonlyArray<string>, index: number) =>
+		badges.indexOf(badges[index] ?? '') ===
+		badges.lastIndexOf(badges[index] ?? '')
+	const initials = names.map(initialsOf)
+	const mixed = names.map((name, index) =>
+		unique(initials, index) ? initialsOf(name) : outerInitialsOf(name),
+	)
+	return mixed.map((badge, index) =>
+		unique(mixed, index) ? badge : `${badge.charAt(0)}${index + 1}`,
+	)
 }

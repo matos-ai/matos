@@ -1449,6 +1449,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 &ModelRef {
                     provider: chosen.harness().provider(),
                     model: chosen.as_str().to_owned(),
+                    key: None,
                 },
             )
             .await?;

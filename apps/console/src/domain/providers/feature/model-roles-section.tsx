@@ -6,6 +6,7 @@ import {
 	kindSource,
 	type ModelChoice,
 	type ModelSource,
+	providerSource,
 } from '#/domain/agent-team/model-choice'
 import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import {
@@ -22,9 +23,10 @@ import {
 } from '#/domain/providers/model'
 import { modelInputs } from '#/domain/providers/model-inputs'
 import {
+	accountChoice,
+	accountsFor,
 	assignmentsOf,
 	catalogGroups,
-	choiceOf,
 	decodeRef,
 	describeAssignmentsError,
 	draftOf,
@@ -57,7 +59,7 @@ export function ModelRolesSection({ canManage }: Props) {
 	const harnesses = useHarnesses().data?.harnesses ?? []
 	const keySource = useKeySources()
 	const organization = useOrgProviders().data?.providers
-	const { providers } = useProviderList()
+	const { providers, loading: loadingProviders } = useProviderList()
 	const put = usePutModelAssignments()
 	const [edits, setEdits] = useState<Partial<RoleDraft>>({})
 	const [fallbackEdits, setFallbackEdits] = useState<FallbackDraft | null>(null)
@@ -81,6 +83,9 @@ export function ModelRolesSection({ canManage }: Props) {
 	const tokenOnly = (kind: ProviderKind) =>
 		organization !== undefined && isTokenOnly(kind, providers)
 	const callable = (kind: ProviderKind) => usable(kind) && !tokenOnly(kind)
+	const silent = (catalog.data?.errors ?? []).flatMap(({ key_id }) =>
+		key_id ? [key_id] : [],
+	)
 	const models = (catalog.data?.models ?? []).filter((model) =>
 		usable(model.provider),
 	)
@@ -106,6 +111,13 @@ export function ModelRolesSection({ canManage }: Props) {
 		label: `${kindName(kind)} · indisponible`,
 	})
 
+	const goneSource = (kind: ProviderKind): ModelSource => ({
+		type: kind,
+		name: 'Compte indisponible',
+		detail: kindName(kind),
+		label: `${kindName(kind)} · compte indisponible`,
+	})
+
 	const rows: RoleRow[] = ROLE_SPECS.map((spec) => {
 		const value = draft[spec.key]
 		const suggested =
@@ -114,39 +126,42 @@ export function ModelRolesSection({ canManage }: Props) {
 		const harness = inHarness ? harnessOfModel(harnesses, value) : undefined
 		const ref = inHarness ? null : decodeRef(value)
 		const kind = harness?.provider ?? ref?.provider
-		const serving =
-			spec.key === 'embeddings'
-				? providers.filter((provider) => provider.scope === 'organization')
-				: providers
+		const accounts = accountsFor(spec, providers)
 		const source = (of: ProviderKind, name?: string) =>
-			kindSource(
-				of,
-				inHarness
-					? serving
-					: serving.filter((provider) => provider.type !== 'claude_code'),
-				name,
-			)
+			kindSource(of, inHarness ? providers : accounts, name)
 		const offered = inHarness
 			? harnessGroups(harnesses, source, usable)
-			: catalogGroups(
-					spec,
-					models,
-					source,
-					spec.key === 'embeddings' ? shared : callable,
-				)
-		const currentSource = (of: ProviderKind | undefined, name?: string) => {
-			if (!of || (!inHarness && tokenOnly(of))) return undefined
-			return withoutKey(of) ? unusableSource(of) : source(of, name)
+			: catalogGroups(spec, models, accounts, silent)
+		const inAccounts = (ref: string) => {
+			const { choice, account, candidates, ...found } = accountChoice(
+				ref,
+				accounts,
+			)
+			const of = decodeRef(ref)?.provider
+			const gone = found.gone && !loadingProviders
+			const undecided = candidates > 1
+			const missing = () => {
+				if (!of || undecided) return undefined
+				if (account) return providerSource(account)
+				if (gone) return goneSource(of)
+				if (tokenOnly(of)) return undefined
+				return withoutKey(of) ? unusableSource(of) : source(of)
+			}
+			return {
+				choice,
+				account,
+				gone,
+				candidates,
+				source: of && undecided ? kindSource(of, []) : undefined,
+				groups: withCurrent(offered, choice, missing()),
+			}
 		}
-		const choice = inHarness
-			? { model: value, providerKey: harness?.id ?? '' }
-			: choiceOf(value)
-		const fallbackChoice = isFallbackRole(spec.key)
-			? choiceOf(firstFallback(fallbacks, spec.key))
-			: undefined
+		const step = inHarness ? undefined : inAccounts(value)
+		const harnessChoice = { model: value, providerKey: harness?.id ?? '' }
+		const pinned = ref?.key_id != null
 		return {
 			spec,
-			choice,
+			choice: step?.choice ?? harnessChoice,
 			model: value ? (ref?.model ?? value) : null,
 			provider: harness?.name ?? (ref ? kindName(ref.provider) : null),
 			where: !value
@@ -154,19 +169,29 @@ export function ModelRolesSection({ canManage }: Props) {
 				: ref?.provider === 'openai_compatible'
 					? 'Local'
 					: 'Cloud',
-			groups: withCurrent(offered, choice, currentSource(kind, harness?.name)),
-			fallback: fallbackChoice && {
-				choice: fallbackChoice,
-				groups: withCurrent(
+			account: step?.account?.name,
+			source: step?.source,
+			groups:
+				step?.groups ??
+				withCurrent(
 					offered,
-					fallbackChoice,
-					currentSource(decodeRef(refValue(fallbackChoice))?.provider),
+					harnessChoice,
+					harness &&
+						(withoutKey(harness.provider)
+							? unusableSource(harness.provider)
+							: source(harness.provider, harness.name)),
 				),
-			},
+			fallback: isFallbackRole(spec.key)
+				? inAccounts(firstFallback(fallbacks, spec.key))
+				: undefined,
 			suggested,
-			unavailable: withoutKey(kind),
-			personal: personalOnly(kind),
-			tokenOnly: !inHarness && kind !== undefined && tokenOnly(kind),
+			gone: step?.gone,
+			candidates: step?.candidates,
+			unavailable: !pinned && withoutKey(kind),
+			personal: step?.account
+				? step.account.scope === 'personal'
+				: !pinned && personalOnly(kind),
+			tokenOnly: !inHarness && !pinned && kind !== undefined && tokenOnly(kind),
 		}
 	})
 

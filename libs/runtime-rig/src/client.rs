@@ -303,6 +303,7 @@ mod tests {
             model: ModelRef {
                 provider: kind,
                 model: "m".into(),
+                key: None,
             },
             access: Some(ProviderAccess {
                 key: None,
@@ -371,7 +372,8 @@ mod tests {
                 .resolve(&ModelTarget {
                     model: ModelRef {
                         provider: ProviderKind::OpenAi,
-                        model: "m".into()
+                        model: "m".into(),
+                        key: None,
                     },
                     access: None,
                     fallbacks: Vec::new(),
@@ -431,6 +433,7 @@ mod tests {
             model: ModelRef {
                 provider: ProviderKind::OpenAiCompatible,
                 model: "qwen".into(),
+                key: None,
             },
             access: None,
             fallbacks: Vec::new(),
@@ -442,6 +445,7 @@ mod tests {
             model: ModelRef {
                 provider: ProviderKind::Anthropic,
                 model: "claude-haiku-5-5".into(),
+                key: None,
             },
             access: None,
             fallbacks: Vec::new(),

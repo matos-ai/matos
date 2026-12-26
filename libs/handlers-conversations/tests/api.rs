@@ -8,7 +8,7 @@ use std::{
 
 use axum::{Extension, Router};
 use matos_auth::Identity;
-use matos_common::{CoreError, OrganizationId};
+use matos_common::{CoreError, OrganizationId, ProviderKeyId};
 use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
@@ -414,6 +414,7 @@ async fn configure_captain(pool: &PgPool, organization: &Organization) {
     let chat = ModelRef {
         provider: ProviderKind::Mistral,
         model: "mistral-small".into(),
+        key: None,
     };
     assignments.extractor = chat.clone();
     assignments.judge = chat.clone();
@@ -908,16 +909,14 @@ async fn without_a_captain_model_the_turn_is_a_409_and_the_message_is_not_stored
     assert_eq!(stored["messages"].as_array().unwrap().len(), 1);
 }
 
-#[tokio::test]
-async fn a_captain_served_by_a_claude_code_token_only_is_a_409_that_asks_for_a_key() {
-    let Some(pool) = pool().await else { return };
-    let organization = organization(&pool).await;
+async fn captain_refusal(pool: &PgPool, secret: &str, key: Option<ProviderKeyId>) -> String {
+    let organization = organization(pool).await;
     let subject = caller(&organization).subject();
-    usecase(&pool)
+    usecase(pool)
         .put_provider(PutProvider {
             subject,
             kind: ProviderKind::Anthropic,
-            secret: SecretToken::new("sk-ant-oat01-token-0000"),
+            secret: SecretToken::new(secret),
             base_url: None,
         })
         .await
@@ -926,17 +925,18 @@ async fn a_captain_served_by_a_claude_code_token_only_is_a_409_that_asks_for_a_k
     assignments.captain = Some(ModelRef {
         provider: ProviderKind::Anthropic,
         model: "claude-sonnet-5-6".into(),
+        key,
     });
     sqlx::query(
         "INSERT INTO model_assignments (organization_id, assignments, updated_by) VALUES ($1, $2, 'admin')",
     )
     .bind(organization.id.0)
     .bind(serde_json::to_value(&assignments).unwrap())
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
     let server = serve(
-        &pool,
+        pool,
         caller(&organization),
         FakeRuntime::default(),
         Some(FakeExchanger::default()),
@@ -947,10 +947,27 @@ async fn a_captain_served_by_a_claude_code_token_only_is_a_409_that_asks_for_a_k
     let response = server.turn(&id, json!({ "message": "Encore" })).await;
 
     assert_eq!(response.status(), 409);
-    assert_eq!(
-        response.json::<Value>().await.unwrap()["code"],
-        "captain_needs_api_key"
-    );
+    let body: Value = response.json().await.unwrap();
+    body["code"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test]
+async fn a_captain_served_by_a_claude_code_token_only_is_a_409_that_asks_for_a_key() {
+    let Some(pool) = pool().await else { return };
+
+    let code = captain_refusal(&pool, "sk-ant-oat01-token-0000", None).await;
+
+    assert_eq!(code, "captain_needs_api_key");
+}
+
+#[tokio::test]
+async fn a_captain_whose_account_was_removed_is_a_409_even_with_another_account() {
+    let Some(pool) = pool().await else { return };
+    let removed = ProviderKeyId(Uuid::now_v7());
+
+    let code = captain_refusal(&pool, "sk-ant-api03-other-0000", Some(removed)).await;
+
+    assert_eq!(code, "captain_account_unusable");
 }
 
 #[tokio::test]

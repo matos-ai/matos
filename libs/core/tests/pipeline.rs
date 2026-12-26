@@ -1100,6 +1100,7 @@ fn model(provider: ProviderKind, name: &str) -> ModelRef {
     ModelRef {
         provider,
         model: name.into(),
+        key: None,
     }
 }
 

@@ -35,6 +35,7 @@ impl RunModel {
         ModelRef {
             provider: self.harness.provider(),
             model: self.model.clone(),
+            key: None,
         }
     }
 }
@@ -76,7 +77,8 @@ mod tests {
             model.model_ref(),
             ModelRef {
                 provider: ProviderKind::OpenAi,
-                model: "gpt-6.1-sol".into()
+                model: "gpt-6.1-sol".into(),
+                key: None,
             }
         );
     }

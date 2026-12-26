@@ -13,10 +13,11 @@ import {
 import { matchesQuery } from '#/components/ui/combobox-model'
 import { EFFORT_AUTO, EFFORTS } from '#/domain/agent-team/constants'
 import {
+	badgesOf,
 	choiceValue,
-	initialsOf,
 	type ModelChoice,
 	type ModelChoiceGroup,
+	type ModelSource,
 	modelLabel,
 } from '#/domain/agent-team/model-choice'
 import { providerType } from '#/domain/providers/model'
@@ -36,6 +37,8 @@ interface Props {
 	id?: string
 	groups: ReadonlyArray<ModelChoiceGroup>
 	value: ModelChoice
+	/** D'où vient le modèle choisi quand aucun groupe ne le porte. */
+	source?: ModelSource
 	placeholder: string
 	disabled?: boolean
 	effort?: Effort
@@ -53,6 +56,7 @@ export function ModelPicker({
 	id,
 	groups,
 	value,
+	source,
 	placeholder,
 	disabled = false,
 	effort,
@@ -62,9 +66,8 @@ export function ModelPicker({
 }: Props) {
 	const [open, setOpen] = useState(false)
 	const searchRef = useRef<HTMLInputElement>(null)
-	const current = groups.find(
-		(group) => group.providerKey === value.providerKey,
-	)
+	const current =
+		groups.find((group) => group.providerKey === value.providerKey) ?? source
 	const summary = [
 		value.model ? modelLabel(value.model) : placeholder,
 		current?.name,
@@ -193,6 +196,7 @@ function ModelColumns({
 	const [query, setQuery] = useState('')
 	const [active, setActive] = useState(0)
 
+	const badges = badgesOf(groups.map((group) => group.name))
 	const searching = query.trim() !== ''
 	const modelMatches = matchingSections(groups, query, false)
 	const sections = searching
@@ -232,7 +236,7 @@ function ModelColumns({
 				hidden={groups.length === 0}
 				className="m-0 flex min-w-0 shrink-0 gap-1 overflow-auto border-0 border-b bg-rail p-1 sm:max-h-[272px] sm:flex-col sm:border-r sm:border-b-0"
 			>
-				{groups.map(({ providerKey, label: tooltip, name, type }) => {
+				{groups.map(({ providerKey, label: tooltip, type }, index) => {
 					const pressed = !searching && providerKey === shown
 					return (
 						<button
@@ -258,7 +262,7 @@ function ModelColumns({
 								aria-hidden="true"
 								className="absolute right-0 bottom-0 rounded-[4px] bg-popover px-0.5 text-[9px] leading-[11px] font-semibold text-foreground"
 							>
-								{initialsOf(name)}
+								{badges[index]}
 							</span>
 						</button>
 					)
@@ -313,6 +317,11 @@ function ModelColumns({
 								</span>
 								{group.detail ? ` · ${group.detail}` : null}
 							</p>
+							{group.problem ? (
+								<p className="m-0 px-2 py-1 text-signal-attention-ink">
+									{group.problem}
+								</p>
+							) : null}
 							{models.map((model) => {
 								const choice = { model, providerKey: group.providerKey }
 								const key = choiceValue(choice)

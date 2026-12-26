@@ -122,6 +122,7 @@ fn model(provider: ProviderKind, id: &str) -> ModelRef {
     ModelRef {
         provider,
         model: id.to_owned(),
+        key: None,
     }
 }
 
