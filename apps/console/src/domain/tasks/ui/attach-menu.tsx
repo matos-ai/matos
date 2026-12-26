@@ -23,9 +23,10 @@ interface Choice {
 }
 
 interface Props {
-	projects: ReadonlyArray<Choice>
-	project: string
-	onProject: (project: string) => void
+	/** Sans projets, l'entrée n'apparaît pas. */
+	projects?: ReadonlyArray<Choice>
+	project?: string
+	onProject?: (project: string) => void
 	repositories: RepositoryOffer
 	repos: ReadonlyArray<string>
 	onRepos: (repos: string[]) => void
@@ -47,7 +48,7 @@ export function AttachMenu({
 }: Props) {
 	const picker = useRef<HTMLInputElement>(null)
 	const [projectQuery, setProjectQuery] = useState('')
-	const selectedProject = projects.find(
+	const selectedProject = projects?.find(
 		(choice) => choice.value === project,
 	)?.label
 	return (
@@ -70,7 +71,11 @@ export function AttachMenu({
 			) : null}
 			<DropdownMenu>
 				<DropdownMenuTrigger
-					aria-label="Ajouter un fichier, un projet ou des dépôts"
+					aria-label={
+						projects
+							? 'Ajouter un fichier, un projet ou des dépôts'
+							: 'Ajouter des dépôts'
+					}
 					className="squircle grid size-[34px] cursor-pointer place-items-center rounded-md text-foreground/80 transition-colors hover:bg-tile hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring data-[state=open]:bg-tile"
 				>
 					<Plus aria-hidden="true" className="size-[17px]" />
@@ -86,46 +91,48 @@ export function AttachMenu({
 							Ajouter des fichiers
 						</DropdownMenuItem>
 					) : null}
-					<DropdownMenuSub onOpenChange={() => setProjectQuery('')}>
-						<DropdownMenuSubTrigger disabled={projects.length === 0}>
-							<Folder aria-hidden="true" />
-							<span className="flex-1">Projet</span>
-							{selectedProject ? (
-								<span className="max-w-20 truncate text-xs text-muted-foreground">
-									{selectedProject}
-								</span>
-							) : null}
-						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="squircle w-[280px] rounded-xl p-0">
-							<Search
-								label="Rechercher un projet"
-								value={projectQuery}
-								onChange={setProjectQuery}
-							/>
-							<div className="max-h-60 overflow-auto p-1">
-								<DropdownMenuRadioGroup
-									value={project}
-									onValueChange={onProject}
-								>
-									{projects
-										.filter((choice) => matches(choice, projectQuery))
-										.map((choice) => (
-											<DropdownMenuRadioItem
-												key={choice.value}
-												value={choice.value}
-											>
-												{choice.label}
-											</DropdownMenuRadioItem>
-										))}
-								</DropdownMenuRadioGroup>
-								{projects.some((choice) =>
-									matches(choice, projectQuery),
-								) ? null : (
-									<NoResult />
-								)}
-							</div>
-						</DropdownMenuSubContent>
-					</DropdownMenuSub>
+					{projects ? (
+						<DropdownMenuSub onOpenChange={() => setProjectQuery('')}>
+							<DropdownMenuSubTrigger disabled={projects.length === 0}>
+								<Folder aria-hidden="true" />
+								<span className="flex-1">Projet</span>
+								{selectedProject ? (
+									<span className="max-w-20 truncate text-xs text-muted-foreground">
+										{selectedProject}
+									</span>
+								) : null}
+							</DropdownMenuSubTrigger>
+							<DropdownMenuSubContent className="squircle w-[280px] rounded-xl p-0">
+								<Search
+									label="Rechercher un projet"
+									value={projectQuery}
+									onChange={setProjectQuery}
+								/>
+								<div className="max-h-60 overflow-auto p-1">
+									<DropdownMenuRadioGroup
+										value={project}
+										onValueChange={onProject}
+									>
+										{projects
+											.filter((choice) => matches(choice, projectQuery))
+											.map((choice) => (
+												<DropdownMenuRadioItem
+													key={choice.value}
+													value={choice.value}
+												>
+													{choice.label}
+												</DropdownMenuRadioItem>
+											))}
+									</DropdownMenuRadioGroup>
+									{projects.some((choice) =>
+										matches(choice, projectQuery),
+									) ? null : (
+										<NoResult />
+									)}
+								</div>
+							</DropdownMenuSubContent>
+						</DropdownMenuSub>
+					) : null}
 					<RepositorySubmenu
 						offer={repositories}
 						repos={repos}

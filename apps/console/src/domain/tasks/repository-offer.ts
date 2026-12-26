@@ -49,6 +49,33 @@ function chosenHint(agent: OfferedAgent | undefined): string {
 		: scope
 }
 
+function reachableNames(state: RepositoriesState): string[] {
+	return state.kind === 'ready'
+		? state.repositories
+				.map((repository) => repository.full_name)
+				.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
+		: []
+}
+
+/** Les dépôts d'une conversation : les tâches que le Capitaine y propose les reçoivent. */
+export function conversationOffer(
+	state: RepositoriesState,
+	chosen: ReadonlyArray<string>,
+): RepositoryOffer {
+	const names = reachableNames(state)
+	const lost = chosen.filter((name) => !includes(names, name))
+	return {
+		kind: state.kind,
+		groups: [
+			{ label: 'Dépôts accessibles', names: [...lost, ...names] },
+		].filter((group) => group.names.length > 0),
+		hint:
+			chosen.length > 0
+				? `Les tâches proposées ici recevront ces dépôts, ${MAX_REPOSITORIES} maximum.`
+				: 'Sans choix, chaque agent travaille sur ses dépôts autorisés.',
+	}
+}
+
 /**
  * Les dépôts qu'une personne peut donner à une tâche : ceux que l'agent a déjà,
  * puis tous ceux que l'installation GitHub atteint. Une sous-tâche créée par un
@@ -65,12 +92,7 @@ export function repositoryOffer({
 	chosen: ReadonlyArray<string>
 	restricted?: boolean
 }): RepositoryOffer {
-	const reachable =
-		state.kind === 'ready'
-			? state.repositories
-					.map((repository) => repository.full_name)
-					.sort((a, b) => a.localeCompare(b, 'fr', { sensitivity: 'base' }))
-			: []
+	const reachable = reachableNames(state)
 	const grants = agent?.repository_grants ?? []
 	const granted =
 		state.kind === 'ready'

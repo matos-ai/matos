@@ -9,7 +9,9 @@ use crate::{
         budget::ports::BudgetRepository,
         conversation::{
             Conversation, Message,
-            service::{ConversationService, StartedTurn, TurnOutcome, UpdateConversation},
+            service::{
+                ConversationService, NewConversation, StartedTurn, TurnOutcome, UpdateConversation,
+            },
             turn::TurnError,
         },
         execution::{GithubInstallation, ports::GithubInstallationRepository},
@@ -23,14 +25,14 @@ impl MatosUseCase {
     pub async fn create_conversation(
         &self,
         subject: Subject,
-        message: String,
+        command: NewConversation,
     ) -> Result<Conversation, CoreError> {
         ConversationService::new(
             conversation_repository,
             conversation_message_repository,
             authz,
         )
-        .create(subject, message)
+        .create(subject, command)
         .await
     }
 

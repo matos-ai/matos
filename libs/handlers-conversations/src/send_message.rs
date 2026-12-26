@@ -8,20 +8,25 @@ use axum::{
 use axum_extra::routing::TypedPath;
 use chrono::{DateTime, Utc};
 use futures_util::{Stream, stream};
-use matos_common::{ConversationId, CoreError};
-use matos_core::domain::{
-    authorization::Subject,
-    budget::{ReservationStatus, reservation::estimate},
-    conversation::{
-        CAPTAIN_AGENT, MessageStatus,
-        service::TurnOutcome,
-        turn::{
-            CaptainRuntime, TurnEnd, TurnError, TurnEvent, TurnLimits, TurnRequest, TurnSink,
-            TurnState,
+use matos_common::{CardId, ConversationId, CoreError};
+use matos_core::{
+    MatosUseCase,
+    domain::{
+        authorization::Subject,
+        budget::{ReservationStatus, reservation::estimate},
+        card::edit::EditCard,
+        client::links::Change,
+        conversation::{
+            CAPTAIN_AGENT, MessageStatus,
+            service::TurnOutcome,
+            turn::{
+                CaptainRuntime, TurnEnd, TurnError, TurnEvent, TurnLimits, TurnRequest, TurnSink,
+                TurnState,
+            },
         },
+        delegation::{delegate_to_mcp, ports::TokenExchanger},
+        execution::ports::CodeHost,
     },
-    delegation::{delegate_to_mcp, ports::TokenExchanger},
-    execution::ports::CodeHost,
 };
 use matos_handlers::{ApiError, Caller};
 use serde::Deserialize;
@@ -39,14 +44,36 @@ pub struct MessagesPath {
     pub id: ConversationId,
 }
 
-struct ChannelSink(mpsc::Sender<Event>);
+struct ChannelSink {
+    sender: mpsc::Sender<Event>,
+    usecase: MatosUseCase,
+    member: Subject,
+    repositories: Vec<String>,
+}
 
 impl ChannelSink {
     async fn send(&self, name: &str, data: &Value) -> bool {
         match Event::default().event(name).json_data(data) {
-            Ok(event) => self.0.send(event).await.is_ok(),
+            Ok(event) => self.sender.send(event).await.is_ok(),
             Err(_) => true,
         }
+    }
+
+    async fn open_repositories(&self, card_id: CardId) -> Result<(), CoreError> {
+        if self.repositories.is_empty() {
+            return Ok(());
+        }
+        let card = self
+            .usecase
+            .card_detail(self.member.clone(), card_id)
+            .await?
+            .card;
+        let mut edit = EditCard::new(card.version);
+        edit.repositories = Change::Set(self.repositories.clone());
+        self.usecase
+            .edit_card(self.member.clone(), card_id, edit)
+            .await
+            .map(|_| ())
     }
 }
 
@@ -86,6 +113,9 @@ impl TurnSink for ChannelSink {
                 .await
             }
             TurnEvent::Card(card) => {
+                if let Err(error) = self.open_repositories(CardId(card.card_id)).await {
+                    tracing::error!(%error, card = %card.card_id, "the proposed card did not get the repositories of the conversation");
+                }
                 self.send(
                     "card",
                     &json!({ "card_id": card.card_id, "title": card.title }),
@@ -198,6 +228,7 @@ where
     let turn = TurnRequest {
         target,
         history: started.history,
+        repositories: started.conversation.repositories.as_slice().to_vec(),
         mcp_token: delegated.token,
         traceparent: None,
         limits: TurnLimits::default(),
@@ -371,7 +402,12 @@ where
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
 {
-    let sink = ChannelSink(sender);
+    let sink = ChannelSink {
+        sender,
+        usecase: state.usecase.clone(),
+        member: subject.clone(),
+        repositories: turn.repositories.clone(),
+    };
     let tools = ApiTools {
         usecase: state.usecase.clone(),
         code_host: state.code_host.clone(),

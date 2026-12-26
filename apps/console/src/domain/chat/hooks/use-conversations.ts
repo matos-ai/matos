@@ -32,7 +32,7 @@ export function useCreateConversation() {
 	})
 }
 
-export function useArchiveConversation() {
+export function useUpdateConversation() {
 	const client = useQueryClient()
 	return useMutation({
 		...tanstackApi.mutation('patch', '/api/v1/conversations/{id}')

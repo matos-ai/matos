@@ -60,6 +60,8 @@ pub struct ConversationSummaryResponse {
     pub title: String,
     /// The model that answered last.
     pub model: Option<String>,
+    /// `owner/name` the member chose; empty without a choice.
+    pub repositories: Vec<String>,
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub cost_micros: i64,
@@ -90,12 +92,19 @@ pub struct CreatedConversationResponse {
 pub struct CreateConversationRequest {
     /// The first message of the member; it gives the conversation its title.
     pub message: String,
+    /// `owner/name`, at most 5: put on every card the Captain proposes in the
+    /// conversation, whatever the grants of the agent that takes it.
+    #[serde(default)]
+    pub repositories: Vec<String>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
 pub struct UpdateConversationRequest {
     pub title: Option<String>,
     pub archived: Option<bool>,
+    /// Replaces the repositories of the conversation, from its next card on;
+    /// empty clears them.
+    pub repositories: Option<Vec<String>>,
 }
 
 #[derive(Debug, Deserialize, ToSchema)]
@@ -172,6 +181,7 @@ impl From<&Conversation> for ConversationSummaryResponse {
             id: conversation.id,
             title: conversation.title.clone(),
             model: conversation.model.as_ref().map(|model| model.model.clone()),
+            repositories: conversation.repositories.as_slice().to_vec(),
             input_tokens: conversation.input_tokens,
             output_tokens: conversation.output_tokens,
             cost_micros: conversation.cost_micros,

@@ -8,19 +8,25 @@ import { PageHeader } from '#/components/layout/page-header'
 import { Skeleton } from '#/components/ui/skeleton'
 import { chatErrorMessage } from '#/domain/chat/chat-errors'
 import {
-	useArchiveConversation,
 	useConversations,
 	useCreateConversation,
+	useUpdateConversation,
 } from '#/domain/chat/hooks/use-conversations'
 import { ConversationRow } from '#/domain/chat/ui/conversation-row'
-import { Composer } from '#/domain/tasks/ui/composer'
+import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { conversationOffer } from '#/domain/tasks/repository-offer'
+import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
+import { Composer, ComposerChips } from '#/domain/tasks/ui/composer'
+import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 
 export function ConversationsPage() {
 	const navigate = useNavigate()
 	const conversations = useConversations()
 	const create = useCreateConversation()
-	const archive = useArchiveConversation()
+	const archive = useUpdateConversation()
+	const installation = useGithubRepositoryChoices()
 	const [value, setValue] = useState('')
+	const [repositories, setRepositories] = useState<string[]>([])
 	const items = (conversations.data?.conversations ?? []).filter(
 		(conversation) => !conversation.archived,
 	)
@@ -29,10 +35,16 @@ export function ConversationsPage() {
 		const message = value.trim()
 		if (message === '' || create.isPending) return
 		create.mutate(
-			{ body: { message } },
+			{
+				body: {
+					message,
+					...(repositories.length > 0 ? { repositories } : {}),
+				},
+			},
 			{
 				onSuccess: ({ id }) => {
 					setValue('')
+					setRepositories([])
 					void navigate({
 						to: '/chat/$conversationId',
 						params: { conversationId: id },
@@ -57,7 +69,23 @@ export function ConversationsPage() {
 				onSubmit={submit}
 				submitLabel="Nouvelle conversation"
 				submitDisabled={value.trim() === '' || create.isPending}
-				attach={null}
+				chips={
+					repositories.length > 0 ? (
+						<ComposerChips>
+							<RepositoryChips
+								repositories={repositories}
+								onChange={setRepositories}
+							/>
+						</ComposerChips>
+					) : null
+				}
+				attach={
+					<AttachMenu
+						repositories={conversationOffer(installation, repositories)}
+						repos={repositories}
+						onRepos={setRepositories}
+					/>
+				}
 				footer={
 					create.isError ? (
 						<InlineAlert tone="danger" className="mt-2.5">

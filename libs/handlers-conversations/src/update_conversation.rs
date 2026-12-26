@@ -16,11 +16,11 @@ use crate::{
     params(("id" = matos_common::ConversationId, Path, description = "Conversation identifier")),
     request_body = UpdateConversationRequest,
     responses(
-        (status = 200, description = "The conversation, renamed and/or archived", body = ConversationSummaryResponse),
+        (status = 200, description = "The conversation as changed", body = ConversationSummaryResponse),
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Agents may not change conversations", body = matos_handlers::errors::ApiErrorResponse),
         (status = 404, description = "No such conversation for the caller", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "Empty or oversized title", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "Empty or oversized title, an invalid repository name, or more than 5 repositories", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
@@ -38,6 +38,7 @@ pub async fn handler<R, H, X>(
             UpdateConversation {
                 title: request.title,
                 archived: request.archived,
+                repositories: request.repositories,
             },
         )
         .await?;

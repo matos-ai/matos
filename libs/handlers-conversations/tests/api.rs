@@ -15,6 +15,7 @@ use matos_core::{
         agent::SecretToken,
         authorization::Subject,
         budget::{BudgetSettings, Limit, prices::PriceBook},
+        card::service::CreateCard,
         conversation::{
             ProposedCard, ToolRecord,
             turn::{
@@ -1426,4 +1427,104 @@ async fn a_turn_under_the_organization_budget_runs_as_before() {
 
     assert_eq!(server.runtime.requests().len(), 1);
     assert_eq!(events.last().unwrap().0, "done");
+}
+
+#[tokio::test]
+async fn a_proposed_card_gets_the_repositories_the_member_chose_for_the_conversation() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    let usecase = usecase(&pool);
+    let member = caller(&organization).subject();
+    let captain = Subject {
+        actor: Some("matos-agent-captain".into()),
+        ..member.clone()
+    };
+    let mut proposed = Vec::new();
+    for title in ["Première", "Seconde"] {
+        proposed.push(
+            usecase
+                .create_card_linked(
+                    captain.clone(),
+                    CreateCard {
+                        title: title.into(),
+                        description: String::new(),
+                        provenance: None,
+                        run_id: None,
+                        attributes: Default::default(),
+                    },
+                    None,
+                    None,
+                )
+                .await
+                .unwrap(),
+        );
+    }
+    let card_event = |index: usize| {
+        Act::Event(TurnEvent::Card(ProposedCard {
+            card_id: proposed[index].id.0,
+            title: proposed[index].title.as_str().to_owned(),
+        }))
+    };
+    let runtime = FakeRuntime::scripted(&pool, vec![vec![card_event(0)], vec![card_event(1)]]);
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let http = reqwest::Client::new();
+    let created: Value = http
+        .post(&server.base)
+        .json(&json!({"message": "Ajoute un README", "repositories": ["acme/web", "acme/api"]}))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let id = created["id"].as_str().unwrap();
+
+    server.turn(id, json!({})).await.text().await.unwrap();
+    let changed = http
+        .patch(format!("{}/{id}", server.base))
+        .json(&json!({"repositories": []}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(changed.status(), 200);
+    server
+        .turn(id, json!({"message": "Une autre"}))
+        .await
+        .text()
+        .await
+        .unwrap();
+
+    let mut repositories = Vec::new();
+    for card in &proposed {
+        let detail = usecase.card_detail(member.clone(), card.id).await.unwrap();
+        repositories.push(detail.card.attributes.repositories.as_slice().to_vec());
+    }
+    assert_eq!(repositories[0], ["acme/web", "acme/api"]);
+    assert!(repositories[1].is_empty());
+    let requests = server.runtime.requests();
+    assert_eq!(requests[0].repositories, ["acme/web", "acme/api"]);
+    assert!(requests[1].repositories.is_empty());
+    let (_, stored) = server.get(id).await;
+    assert_eq!(stored["conversation"]["repositories"], json!([]));
+}
+
+#[tokio::test]
+async fn an_invalid_repository_opens_no_conversation() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let server = serve(&pool, caller(&organization), FakeRuntime::default(), None).await;
+    let response = reqwest::Client::new()
+        .post(&server.base)
+        .json(&json!({"message": "Bonjour", "repositories": ["pas un depot"]}))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), 422);
 }

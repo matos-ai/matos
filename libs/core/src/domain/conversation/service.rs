@@ -13,13 +13,21 @@ use super::{
 use crate::domain::{
     agent::Usage,
     authorization::{AccessRequest, Action, ResourceKind, Subject, ports::Authorizer, require},
+    card::attributes::Repositories,
     provider::ModelRef,
 };
+
+#[derive(Debug, Clone, Default)]
+pub struct NewConversation {
+    pub message: String,
+    pub repositories: Vec<String>,
+}
 
 #[derive(Debug, Clone, Default)]
 pub struct UpdateConversation {
     pub title: Option<String>,
     pub archived: Option<bool>,
+    pub repositories: Option<Vec<String>>,
 }
 
 /// What a turn leaves behind: the assistant message and what it cost.
@@ -63,11 +71,12 @@ where
     pub async fn create(
         mut self,
         subject: Subject,
-        message: String,
+        command: NewConversation,
     ) -> Result<Conversation, CoreError> {
         self.require(&subject, Action::ConversationWrite, None)
             .await?;
-        let message = valid_message(message)?;
+        let message = valid_message(command.message)?;
+        let repositories = Repositories::try_from(command.repositories)?;
         let now = Utc::now();
         let conversation = Conversation {
             id: ConversationId::new(),
@@ -75,6 +84,7 @@ where
             owner_subject: subject.id,
             title: title_of(&message),
             model: None,
+            repositories,
             input_tokens: 0,
             output_tokens: 0,
             cost_micros: 0,
@@ -141,6 +151,9 @@ where
         let now = Utc::now();
         if let Some(title) = command.title {
             conversation.title = valid_title(title)?;
+        }
+        if let Some(repositories) = command.repositories {
+            conversation.repositories = Repositories::try_from(repositories)?;
         }
         match (command.archived, conversation.archived_at) {
             (Some(true), None) => conversation.archived_at = Some(now),
@@ -356,6 +369,7 @@ mod tests {
             owner_subject: subject.id.clone(),
             title: "t".into(),
             model: None,
+            repositories: Repositories::default(),
             input_tokens: tokens,
             output_tokens: 0,
             cost_micros: 0,
@@ -432,7 +446,13 @@ mod tests {
         let authorizer = allow();
 
         let conversation = ConversationService::new(conversations, messages, &authorizer)
-            .create(owner.clone(), "  Ajoute un README\nau dépôt test ".into())
+            .create(
+                owner.clone(),
+                NewConversation {
+                    message: "  Ajoute un README\nau dépôt test ".into(),
+                    ..NewConversation::default()
+                },
+            )
             .await
             .unwrap();
 

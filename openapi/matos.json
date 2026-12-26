@@ -4596,7 +4596,7 @@
             }
           },
           "422": {
-            "description": "Empty or oversized message",
+            "description": "Empty or oversized message, an invalid repository name, or more than 5 repositories",
             "content": {
               "application/json": {
                 "schema": {
@@ -4717,7 +4717,7 @@
         },
         "responses": {
           "200": {
-            "description": "The conversation, renamed and/or archived",
+            "description": "The conversation as changed",
             "content": {
               "application/json": {
                 "schema": {
@@ -4757,7 +4757,7 @@
             }
           },
           "422": {
-            "description": "Empty or oversized title",
+            "description": "Empty or oversized title, an invalid repository name, or more than 5 repositories",
             "content": {
               "application/json": {
                 "schema": {
@@ -15626,6 +15626,7 @@
         "required": [
           "id",
           "title",
+          "repositories",
           "input_tokens",
           "output_tokens",
           "cost_micros",
@@ -15669,6 +15670,13 @@
             "type": "integer",
             "format": "int64",
             "minimum": 0
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`owner/name` the member chose; empty without a choice."
           },
           "title": {
             "type": "string"
@@ -15901,6 +15909,13 @@
           "message": {
             "type": "string",
             "description": "The first message of the member; it gives the conversation its title."
+          },
+          "repositories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "`owner/name`, at most 5: put on every card the Captain proposes in the\nconversation, whatever the grants of the agent that takes it."
           }
         }
       },
@@ -21891,6 +21906,16 @@
               "boolean",
               "null"
             ]
+          },
+          "repositories": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Replaces the repositories of the conversation, from its next card on;\nempty clears them."
           },
           "title": {
             "type": [

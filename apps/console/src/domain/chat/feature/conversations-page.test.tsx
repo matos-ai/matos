@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { fireEvent, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '#/api'
@@ -13,6 +13,7 @@ const conversation = (id: string, title: string, archived = false) => ({
 	id,
 	title,
 	model: null,
+	repositories: [],
 	input_tokens: 0,
 	output_tokens: 0,
 	cost_micros: 1_500_000,
@@ -21,6 +22,20 @@ const conversation = (id: string, title: string, archived = false) => ({
 	created_at: NOW,
 	updated_at: NOW,
 })
+
+const GITHUB = {
+	installation: { account_login: 'acme' },
+	app: null,
+}
+const REPOSITORIES = {
+	repositories: ['web', 'api'].map((name) => ({
+		full_name: `acme/${name}`,
+		html_url: '',
+		name,
+		owner: 'acme',
+		private: false,
+	})),
+}
 
 describe('ConversationsPage', () => {
 	const fetchMock = vi.fn()
@@ -118,6 +133,41 @@ describe('ConversationsPage', () => {
 		await waitFor(() =>
 			expect(bodyOf('POST', '/api/v1/conversations')).toEqual({
 				message: 'Ajoute un README',
+			}),
+		)
+	})
+
+	it('opens the conversation on the repositories picked in the plus menu', async () => {
+		fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+			const path = new URL(String(url)).pathname
+			if (init?.method === 'POST') return json(201, { id: 'c9' })
+			if (path === '/api/v1/integrations/github') return json(200, GITHUB)
+			if (path === '/api/v1/integrations/github/repositories')
+				return json(200, REPOSITORIES)
+			return json(200, { conversations: [] })
+		})
+		await render()
+		const user = userEvent.setup()
+
+		await user.type(
+			await screen.findByLabelText('Message au Capitaine'),
+			'Ajoute un README',
+		)
+		await user.click(screen.getByRole('button', { name: 'Ajouter des dépôts' }))
+		expect(screen.queryByRole('menuitem', { name: /Projet/ })).toBeNull()
+		await user.click(await screen.findByRole('menuitem', { name: /Dépôts/ }))
+		fireEvent.click(
+			await screen.findByRole('menuitemcheckbox', { name: 'acme/web' }),
+		)
+		await user.keyboard('{Escape}')
+		await user.click(
+			await screen.findByRole('button', { name: 'Nouvelle conversation' }),
+		)
+
+		await waitFor(() =>
+			expect(bodyOf('POST', '/api/v1/conversations')).toEqual({
+				message: 'Ajoute un README',
+				repositories: ['acme/web'],
 			}),
 		)
 	})

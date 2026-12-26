@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import { Cpu, Folder, GitBranch } from 'lucide-react'
+import { Cpu, Folder } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { Schemas } from '#/api/api.client'
 import { useDefaultAgent } from '#/domain/agent-team/hooks/use-default-agent'
@@ -24,6 +24,7 @@ import {
 	ComposerChips,
 } from '#/domain/tasks/ui/composer'
 import { fileGestures } from '#/domain/tasks/ui/composer-files'
+import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 
 const TITLE_WORDS = 6
 
@@ -167,15 +168,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 											onRemove={() => setProjectId('')}
 										/>
 									) : null}
-									{repos.map((name) => (
-										<ComposerChip
-											key={name}
-											icon={<GitBranch aria-hidden="true" />}
-											label={name}
-											mono
-											onRemove={() => setRepos(repos.filter((r) => r !== name))}
-										/>
-									))}
+									<RepositoryChips repositories={repos} onChange={setRepos} />
 								</ComposerChips>
 							) : null}
 						</>

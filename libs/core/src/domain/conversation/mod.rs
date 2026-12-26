@@ -7,7 +7,7 @@ use matos_common::{ConversationId, ConversationMessageId, CoreError, Organizatio
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::domain::provider::ModelRef;
+use crate::domain::{card::attributes::Repositories, provider::ModelRef};
 
 /// The client id the Captain acts through; the policy decision point knows it
 /// as the actor of every tool call.
@@ -45,6 +45,8 @@ pub struct Conversation {
     pub owner_subject: String,
     pub title: String,
     pub model: Option<ModelRef>,
+    /// The member's choice: the cards proposed here open them to their agent.
+    pub repositories: Repositories,
     pub input_tokens: u64,
     pub output_tokens: u64,
     pub cost_micros: i64,
@@ -213,6 +215,7 @@ mod tests {
             owner_subject: "user-1".into(),
             title: "t".into(),
             model: None,
+            repositories: Repositories::default(),
             input_tokens: input,
             output_tokens: output,
             cost_micros: 0,

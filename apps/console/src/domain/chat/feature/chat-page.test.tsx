@@ -21,6 +21,7 @@ const summary = (
 	id: 'c1',
 	title: 'Ajoute un README',
 	model: 'claude-sonnet-5-5',
+	repositories: [],
 	input_tokens: 1200,
 	output_tokens: 300,
 	cost_micros: 0,
@@ -111,6 +112,36 @@ describe('ChatPage', () => {
 		vi.unstubAllGlobals()
 		clearAuth()
 		harness.client.clear()
+	})
+
+	it('takes a repository out of the conversation', async () => {
+		let repositories = ['acme/web', 'acme/api']
+		let sent: unknown
+		serve({
+			'GET /api/v1/conversations/c1': () =>
+				json(200, { conversation: summary({ repositories }), messages: [] }),
+			'PATCH /api/v1/conversations/c1': (init) => {
+				sent = JSON.parse(String(init.body))
+				repositories = ['acme/api']
+				return json(200, summary({ repositories }))
+			},
+		})
+		await renderPage()
+		const user = userEvent.setup()
+
+		await user.click(
+			await screen.findByRole('button', { name: 'Retirer acme/web' }),
+		)
+
+		await waitFor(() => expect(sent).toEqual({ repositories: ['acme/api'] }))
+		await waitFor(() =>
+			expect(
+				screen.queryByRole('button', { name: 'Retirer acme/web' }),
+			).toBeNull(),
+		)
+		expect(
+			screen.getByRole('button', { name: 'Retirer acme/api' }),
+		).toBeTruthy()
 	})
 
 	it('streams the first answer as it arrives, then shows the stored message', async () => {
