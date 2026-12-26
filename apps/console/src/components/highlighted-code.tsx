@@ -40,8 +40,8 @@ export function HighlightedCode({
 	return (
 		<code>
 			{tokens.map((token) =>
-				token.color ? (
-					<span key={token.offset} style={{ color: token.color }}>
+				token.style ? (
+					<span key={token.offset} className="code-token" style={token.style}>
 						{token.text}
 					</span>
 				) : (

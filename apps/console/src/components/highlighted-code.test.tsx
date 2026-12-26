@@ -12,10 +12,19 @@ const DART = `class Compteur {
 }
 `
 
-function colorOf(container: HTMLElement, text: string): string | undefined {
-	return [...container.querySelectorAll('span')].find(
+function colorsOf(
+	container: HTMLElement,
+	text: string,
+): [light: string, dark: string] | undefined {
+	const span = [...container.querySelectorAll('span')].find(
 		(span) => span.textContent?.trim() === text,
-	)?.style.color
+	)
+	return (
+		span && [
+			span.style.getPropertyValue('--code-light'),
+			span.style.getPropertyValue('--code-dark'),
+		]
+	)
 }
 
 describe('languageOf', () => {
@@ -57,16 +66,17 @@ describe('tokensOf', () => {
 })
 
 describe('HighlightedCode', () => {
-	it('shows the text at once, then colours it by kind of token', async () => {
+	it('shows the text at once, then colours it with both themes', async () => {
 		const { container } = render(<HighlightedCode code={DART} lang="dart" />)
 		expect(container.textContent).toBe(DART)
 		await waitFor(() =>
-			expect(colorOf(container, 'class')).toBe('var(--code-token-keyword)'),
+			expect(colorsOf(container, 'class')).toEqual(['#D73A49', '#CA9EE6']),
 		)
-		expect(colorOf(container, '// Compte les clics')).toBe(
-			'var(--code-token-comment)',
-		)
-		expect(colorOf(container, '42')).toBe('var(--code-token-constant)')
+		expect(colorsOf(container, '// Compte les clics')).toEqual([
+			'#6A737D',
+			'#949CBB',
+		])
+		expect(colorsOf(container, '42')).toEqual(['#005CC5', '#EF9F76'])
 		expect(container.textContent).toBe(DART)
 	})
 

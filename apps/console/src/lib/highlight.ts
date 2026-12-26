@@ -90,16 +90,15 @@ const ALIASES: Readonly<Record<string, Language>> = {
 	zsh: 'bash',
 }
 
-const THEME = 'matos'
+const THEMES = { light: 'github-light', dark: 'catppuccin-frappe' } as const
 const VARIABLE_PREFIX = '--code-'
-const PLAIN = `var(${VARIABLE_PREFIX}foreground)`
 const MAX_CHARACTERS = 50_000
 const MAX_LINE_CHARACTERS = 2_000
 
 export interface CodeToken {
 	text: string
 	offset: number
-	color?: string
+	style?: Readonly<Record<string, string>>
 }
 
 export function languageOf(name: string | undefined): Language | null {
@@ -113,17 +112,14 @@ let starting: Promise<HighlighterCore> | null = null
 const ready = new Set<Language>()
 
 async function start(): Promise<HighlighterCore> {
-	const [core, engine] = await Promise.all([
+	const [core, engine, light, dark] = await Promise.all([
 		import('@shikijs/core'),
 		import('@shikijs/engine-javascript'),
+		import('@shikijs/themes/github-light'),
+		import('@shikijs/themes/catppuccin-frappe'),
 	])
 	return core.createHighlighterCore({
-		themes: [
-			core.createCssVariablesTheme({
-				name: THEME,
-				variablePrefix: VARIABLE_PREFIX,
-			}),
-		],
+		themes: [light.default, dark.default],
 		langs: [],
 		engine: engine.createJavaScriptRegexEngine({ forgiving: true }),
 	})
@@ -148,9 +144,11 @@ export async function loadLanguage(language: Language): Promise<void> {
 export function tokensOf(code: string, language: Language): CodeToken[] | null {
 	if (!highlighter || !ready.has(language) || code.length > MAX_CHARACTERS)
 		return null
-	const lines = highlighter.codeToTokensBase(code, {
+	const { tokens: lines } = highlighter.codeToTokens(code, {
 		lang: language,
-		theme: THEME,
+		themes: THEMES,
+		defaultColor: false,
+		cssVariablePrefix: VARIABLE_PREFIX,
 		tokenizeMaxLineLength: MAX_LINE_CHARACTERS,
 	})
 	const tokens: CodeToken[] = []
@@ -161,7 +159,7 @@ export function tokensOf(code: string, language: Language): CodeToken[] | null {
 		tokens.push({
 			text: token.content,
 			offset: token.offset,
-			...(token.color && token.color !== PLAIN ? { color: token.color } : {}),
+			...(token.htmlStyle ? { style: token.htmlStyle } : {}),
 		})
 		end = token.offset + token.content.length
 	}

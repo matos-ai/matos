@@ -35,7 +35,7 @@ export function ArtifactContent({ artifact }: { artifact: ArtifactDetail }) {
 			)
 		case 'json':
 			return (
-				<pre className="m-0 overflow-x-auto rounded-md border bg-secondary/55 p-3 font-mono text-[12.5px] leading-[1.55]">
+				<pre className="m-0 overflow-x-auto rounded-md border border-code-border bg-code p-3 text-code-foreground font-mono text-[12.5px] leading-[1.55]">
 					<HighlightedCode code={prettyJson(content)} lang="json" />
 				</pre>
 			)
