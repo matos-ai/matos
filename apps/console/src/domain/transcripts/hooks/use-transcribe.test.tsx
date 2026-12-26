@@ -28,7 +28,11 @@ describe('useTranscribe', () => {
 
 	it('posts the file as multipart with the bearer token and returns the text', async () => {
 		fetchMock.mockResolvedValue(
-			reply(200, { text: 'Bonjour', model: 'voxtral-mini-latest' }),
+			reply(200, {
+				text: 'Bonjour',
+				model: 'voxtral-mini-latest',
+				turns: [{ speaker: 's0', text: 'Bonjour' }],
+			}),
 		)
 		const { result } = renderHook(() => useTranscribe())
 		const file = new File(['abc'], 'réunion.m4a', { type: 'audio/mp4' })
@@ -42,6 +46,7 @@ describe('useTranscribe', () => {
 			kind: 'done',
 			text: 'Bonjour',
 			model: 'voxtral-mini-latest',
+			turns: [{ speaker: 's0', text: 'Bonjour' }],
 		})
 		const [url, init] = fetchMock.mock.calls[0] as [string, RequestInit]
 		expect(url).toBe('http://api.test/api/v1/transcriptions')

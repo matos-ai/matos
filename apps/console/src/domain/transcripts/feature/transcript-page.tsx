@@ -16,14 +16,16 @@ import {
 	useTranscriptRun,
 } from '#/domain/transcripts/hooks/use-transcript-submission'
 import {
+	bodyOf,
 	EMPTY_DRAFT,
-	joinParticipants,
-	participantsOf,
 	proposedOf,
 	submitBody,
 	type TranscriptDraft,
 	validateDraft,
+	withBody,
+	withTranscript,
 } from '#/domain/transcripts/model'
+import { namedSlots } from '#/domain/transcripts/participants'
 import {
 	importTranscript,
 	isAudioFile,
@@ -31,7 +33,13 @@ import {
 	titleFromFileName,
 	validateTranscriptFile,
 } from '#/domain/transcripts/transcript-import'
-import { mergeParticipants } from '#/domain/transcripts/transcript-rules'
+import {
+	plainLines,
+	turnLines,
+	voicesOf,
+} from '#/domain/transcripts/transcript-lines'
+import { CONTROL, LABEL } from '#/domain/transcripts/ui/form-styles'
+import { ParticipantSlots } from '#/domain/transcripts/ui/participant-slots'
 import { ProposedCards } from '#/domain/transcripts/ui/proposed-cards'
 import { RunStatus } from '#/domain/transcripts/ui/run-status'
 import {
@@ -41,13 +49,14 @@ import {
 } from '#/domain/transcripts/ui/transcript-dropzone'
 import { isApiRequestError } from '#/lib/api-error'
 
-const CONTROL =
-	'rounded-sm border bg-background px-[9px] py-1.5 text-[13px] text-foreground outline-none focus-visible:border-primary'
-const LABEL = 'grid gap-1 text-xs text-muted-foreground'
-
 interface Submitted {
 	runId: string
 	transcriptId: string
+}
+
+function voicesNote(voices: number): string {
+	if (voices === 0) return 'voix non séparées'
+	return `${voices} voix détectée${voices > 1 ? 's' : ''}`
 }
 
 function submitErrorMessage(error: unknown): string {
@@ -66,6 +75,7 @@ function moveErrorMessage(error: unknown): string {
 
 export function TranscriptPage() {
 	const [draft, setDraft] = useState<TranscriptDraft>(EMPTY_DRAFT)
+	const [waiting, setWaiting] = useState<File | null>(null)
 	const [imported, setImported] = useState<ImportedFile | null>(null)
 	const [fileError, setFileError] = useState<string | null>(null)
 	const [invalid, setInvalid] = useState<string | null>(null)
@@ -87,16 +97,20 @@ export function TranscriptPage() {
 			? { label: 'Lecture du PDF en cours…', fileName: readDocument.fileName }
 			: null
 
-	const fill = (file: File, patch: Partial<TranscriptDraft>, note: string) => {
+	const fill = (
+		file: File,
+		note: string,
+		change: (draft: TranscriptDraft) => TranscriptDraft,
+	) => {
 		setDraft((current) => ({
-			...current,
-			...patch,
+			...change(current),
 			title:
 				current.title.trim() === ''
 					? titleFromFileName(file.name)
 					: current.title,
 		}))
 		setImported({ name: file.name, note })
+		setWaiting(null)
 	}
 
 	const handleFile = async (file: File) => {
@@ -106,33 +120,51 @@ export function TranscriptPage() {
 			setFileError(problem)
 			return
 		}
-		if (isAudioFile(file.name)) {
-			const outcome = await transcribe.run(file)
-			if (outcome.kind === 'failed') setFileError(outcome.message)
-			if (outcome.kind === 'done') {
-				fill(file, { body: outcome.text }, `transcrit par ${outcome.model}`)
-			}
+		if (isAudioFile(file.name) || isPdfFile(file.name)) {
+			setWaiting(file)
+			setImported(null)
 			return
 		}
+		const lines = importTranscript(file.name, await file.text())
+		const slots = namedSlots(lines)
+		fill(file, `${slots.length} participant(s) détecté(s)`, (current) =>
+			withTranscript(current, lines, slots),
+		)
+	}
+
+	const start = async (file: File) => {
+		setFileError(null)
+		setInvalid(null)
 		if (isPdfFile(file.name)) {
 			const outcome = await readDocument.run(file)
 			if (outcome.kind === 'failed') setFileError(outcome.message)
 			if (outcome.kind === 'done') {
-				fill(file, { body: outcome.text }, `lu par ${outcome.model}`)
+				fill(file, `lu par ${outcome.model}`, (current) =>
+					withTranscript(current, plainLines(outcome.text)),
+				)
 			}
 			return
 		}
-		const result = importTranscript(file.name, await file.text())
-		const names = mergeParticipants(
-			participantsOf(draft.participants),
-			result.participants,
-		)
-		fill(
-			file,
-			{ body: result.text, participants: joinParticipants(names) },
-			`${result.participants.length} participant(s) détecté(s)`,
-		)
+		const outcome = await transcribe.run(file)
+		if (outcome.kind === 'failed') setFileError(outcome.message)
+		if (outcome.kind === 'done') {
+			const lines =
+				outcome.turns.length > 0
+					? turnLines(outcome.turns)
+					: plainLines(outcome.text)
+			fill(
+				file,
+				`transcrit par ${outcome.model} · ${voicesNote(voicesOf(lines).length)}`,
+				(current) => withTranscript(current, lines),
+			)
+		}
 	}
+
+	const body = bodyOf(draft)
+	const waitingAction =
+		waiting && isPdfFile(waiting.name)
+			? 'Lire le PDF'
+			: 'Lancer la transcription'
 
 	const drop = useFileDrop(
 		(file) => void handleFile(file),
@@ -147,7 +179,10 @@ export function TranscriptPage() {
 
 	const onSubmit = (event: FormEvent) => {
 		event.preventDefault()
-		const problem = validateDraft(draft)
+		const problem =
+			waiting && body.trim() === ''
+				? `Clique d’abord sur « ${waitingAction} ».`
+				: validateDraft(draft)
 		setInvalid(problem ?? null)
 		if (problem) return
 		submit.mutate(
@@ -170,6 +205,7 @@ export function TranscriptPage() {
 	const reset = () => {
 		setSubmitted(null)
 		setDraft(EMPTY_DRAFT)
+		setWaiting(null)
 		setImported(null)
 		setFileError(null)
 		submit.reset()
@@ -253,19 +289,39 @@ export function TranscriptPage() {
 					pending={pending}
 					dropHandlers={drop.handlers}
 					onFileSelected={(file) => void handleFile(file)}
+					waiting={
+						waiting ? { fileName: waiting.name, action: waitingAction } : null
+					}
+					onStart={() => {
+						if (waiting) void start(waiting)
+					}}
 					onRemove={() => {
+						setFileError(null)
+						if (waiting) {
+							setWaiting(null)
+							return
+						}
 						setImported(null)
-						set({ body: '' })
+						setDraft((current) => withTranscript(current, []))
 					}}
 					onCancel={cancel}
+				/>
+				<ParticipantSlots
+					slots={draft.participants}
+					lines={draft.lines}
+					disabled={submit.isPending}
+					onChange={(participants) => set({ participants })}
 				/>
 				<label htmlFor="transcript-body" className={LABEL}>
 					Transcript
 					<textarea
 						id="transcript-body"
 						rows={12}
-						value={draft.body}
-						onChange={(event) => set({ body: event.target.value })}
+						value={body}
+						onChange={(event) => {
+							const edited = event.target.value
+							setDraft((current) => withBody(current, edited))
+						}}
 						className={CONTROL}
 					/>
 				</label>
@@ -308,15 +364,6 @@ export function TranscriptPage() {
 						</FormSelect>
 					</label>
 				</div>
-				<label htmlFor="transcript-participants" className={LABEL}>
-					Participants (facultatif, séparés par des virgules)
-					<input
-						id="transcript-participants"
-						value={draft.participants}
-						onChange={(event) => set({ participants: event.target.value })}
-						className={CONTROL}
-					/>
-				</label>
 				<div>
 					<Button type="submit" disabled={submit.isPending || pending !== null}>
 						Déposer le transcript

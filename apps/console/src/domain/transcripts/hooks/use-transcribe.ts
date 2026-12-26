@@ -11,7 +11,7 @@ import { isApiRequestError } from '#/lib/api-error'
 export const TRANSCRIPTIONS_PATH = '/api/v1/transcriptions'
 
 export type TranscribeOutcome =
-	| { kind: 'done'; text: string; model: string }
+	| ({ kind: 'done' } & Schemas.TranscriptionResponse)
 	| { kind: 'cancelled' }
 	| { kind: 'failed'; message: string; notConfigured: boolean }
 
@@ -42,7 +42,7 @@ export function useTranscribe() {
 		async (file: File): Promise<TranscribeOutcome> => {
 			const outcome = await uploadFile(file)
 			return outcome.kind === 'done'
-				? { kind: 'done', text: outcome.value.text, model: outcome.value.model }
+				? { kind: 'done', ...outcome.value }
 				: outcome
 		},
 		[uploadFile],

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT t.id, t.organization_id, t.submitted_by, t.title, t.body, t.created_at,\n                   t.meeting_date, t.participants, t.repository,\n                   t.client_id, cl.name AS \"client_name?\", t.project_id, p.name AS \"project_name?\"\n            FROM transcripts t\n            LEFT JOIN clients cl ON cl.id = t.client_id\n            LEFT JOIN projects p ON p.id = t.project_id\n            WHERE t.organization_id = $1 AND t.id = $2\n            ",
+  "query": "\n            SELECT t.id, t.organization_id, t.submitted_by, t.title, t.body, t.created_at,\n                   t.meeting_date, t.participants, t.participant_roles, t.repository,\n                   t.client_id, cl.name AS \"client_name?\", t.project_id, p.name AS \"project_name?\"\n            FROM transcripts t\n            LEFT JOIN clients cl ON cl.id = t.client_id\n            LEFT JOIN projects p ON p.id = t.project_id\n            WHERE t.organization_id = $1 AND t.id = $2\n            ",
   "describe": {
     "columns": [
       {
@@ -45,26 +45,31 @@
       },
       {
         "ordinal": 8,
+        "name": "participant_roles",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 9,
         "name": "repository",
         "type_info": "Text"
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "client_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "client_name?",
         "type_info": "Text"
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "project_id",
         "type_info": "Uuid"
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "project_name?",
         "type_info": "Text"
       }
@@ -84,6 +89,7 @@
       false,
       true,
       false,
+      false,
       true,
       true,
       false,
@@ -91,5 +97,5 @@
       false
     ]
   },
-  "hash": "50dc4b1516ffe293d8a98365617af1521bf55fc4c5e5833d9ff789b76bbb174e"
+  "hash": "d9421d92185f6be53076abd5995f58a8754f011bf9121367e0155c80b74c60f1"
 }

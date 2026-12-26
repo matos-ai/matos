@@ -35,11 +35,21 @@ impl std::fmt::Debug for AudioClip {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct TranscriptionText(pub String);
+pub struct SpeakerTurn {
+    pub speaker: String,
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct TranscriptionText {
+    pub text: String,
+    pub turns: Vec<SpeakerTurn>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Transcription {
     pub text: String,
+    pub turns: Vec<SpeakerTurn>,
     pub model: ModelRef,
 }
 

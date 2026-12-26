@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderAtPath } from '#/components/layout/test-router'
@@ -80,6 +80,17 @@ async function renderPage() {
 
 const field = (name: string) => screen.getByLabelText(name) as HTMLInputElement
 
+const slot = (label: string, input: 'Nom' | 'Rôle') =>
+	within(screen.getByRole('group', { name: label })).getByLabelText(
+		input,
+	) as HTMLInputElement
+
+const drop = (file: File) =>
+	userEvent.upload(screen.getByLabelText(/Glisse un fichier ici/), file)
+
+const press = (name: string) =>
+	userEvent.click(screen.getByRole('button', { name }))
+
 const calls = (fetchMock: ReturnType<typeof mockApi>, key: string) =>
 	fetchMock.mock.calls.filter(([input, init]) => {
 		const url = new URL(String(input))
@@ -103,18 +114,91 @@ describe('TranscriptPage', () => {
 			),
 		)
 		expect(field('Titre').value).toBe('point-lundi')
-		expect(
-			field('Participants (facultatif, séparés par des virgules)').value,
-		).toBe('Alice, Bob')
+		expect(slot('Alice', 'Nom').value).toBe('Alice')
+		expect(slot('Bob', 'Nom').value).toBe('Bob')
 		expect(calls(fetchMock, 'POST /api/v1/transcripts')).toHaveLength(0)
 	})
 
-	it('transcribes a dropped audio file', async () => {
+	it('waits for the click before transcribing, then gives one slot per voice', async () => {
+		const fetchMock = mockApi({
+			...BASE,
+			'POST /api/v1/transcriptions': {
+				text: 'Bonjour à tous. Salut. On commence.',
+				model: 'voxtral',
+				turns: [
+					{ speaker: 'speaker_0', text: 'Bonjour à tous.' },
+					{ speaker: 'speaker_1', text: 'Salut.' },
+					{ speaker: 'speaker_0', text: 'On commence.' },
+				],
+			},
+			'POST /api/v1/transcripts': ACCEPTED,
+			'GET /api/v1/runs/r1': run('queued'),
+		})
+		const user = userEvent.setup()
+		await renderPage()
+		await drop(new File(['abc'], 'comité.mp3', { type: 'audio/mpeg' }))
+		expect(calls(fetchMock, 'POST /api/v1/transcriptions')).toHaveLength(0)
+		await press('Déposer le transcript')
+		expect((await screen.findByRole('alert')).textContent).toContain(
+			'Clique d’abord sur « Lancer la transcription »',
+		)
+
+		await press('Lancer la transcription')
+		await waitFor(() =>
+			expect(field('Transcript').value).toBe(
+				'Intervenant 1 : Bonjour à tous.\nIntervenant 2 : Salut.\nIntervenant 1 : On commence.',
+			),
+		)
+		expect(
+			screen.getByText('transcrit par voxtral · 2 voix détectées'),
+		).toBeTruthy()
+		expect(screen.getByText('« Bonjour à tous. »')).toBeTruthy()
+
+		await user.type(slot('Intervenant 1', 'Nom'), 'Alice Martin')
+		await user.type(slot('Intervenant 1', 'Rôle'), 'CPO de Acme')
+		expect(field('Transcript').value).toBe(
+			'Alice Martin : Bonjour à tous.\nIntervenant 2 : Salut.\nAlice Martin : On commence.',
+		)
+		await press('Déposer le transcript')
+		expect(await screen.findByText('En attente')).toBeTruthy()
+		const [post] = calls(fetchMock, 'POST /api/v1/transcripts')
+		expect(
+			JSON.parse(String((post?.[1] as RequestInit | undefined)?.body)),
+		).toMatchObject({
+			title: 'comité',
+			body: 'Alice Martin : Bonjour à tous.\nIntervenant 2 : Salut.\nAlice Martin : On commence.',
+			participants: [{ name: 'Alice Martin', role: 'CPO de Acme' }],
+		})
+	})
+
+	it('drops a waiting file without touching the typed text', async () => {
+		const fetchMock = mockApi(BASE)
+		const user = userEvent.setup()
+		await renderPage()
+		await user.type(field('Transcript'), 'Mes notes')
+		await drop(new File(['abc'], 'comité.mp3', { type: 'audio/mpeg' }))
+		await press('Retirer')
+		expect(screen.queryByText('comité.mp3')).toBeNull()
+		expect(field('Transcript').value).toBe('Mes notes')
+		expect(calls(fetchMock, 'POST /api/v1/transcriptions')).toHaveLength(0)
+	})
+
+	it('adds and removes a participant by hand', async () => {
+		mockApi(BASE)
+		await renderPage()
+		await press('Ajouter un participant')
+		expect(document.activeElement).toBe(slot('Participant', 'Nom'))
+		await press('Retirer Participant')
+		expect(screen.queryByRole('group', { name: 'Participant' })).toBeNull()
+	})
+
+	it('keeps the text whole when the model does not separate voices', async () => {
 		const fetchMock = mockApi({
 			...BASE,
 			'POST /api/v1/transcriptions': {
 				text: 'Bonjour à tous',
 				model: 'voxtral',
+				turns: [],
 			},
 		})
 		await renderPage()
@@ -122,11 +206,14 @@ describe('TranscriptPage', () => {
 			screen.getByLabelText(/Glisse un fichier ici/),
 			new File(['abc'], 'comité.mp3', { type: 'audio/mpeg' }),
 		)
+		await press('Lancer la transcription')
 		await waitFor(() =>
 			expect(field('Transcript').value).toBe('Bonjour à tous'),
 		)
 		expect(field('Titre').value).toBe('comité')
-		expect(screen.getByText('transcrit par voxtral')).toBeTruthy()
+		expect(
+			screen.getByText('transcrit par voxtral · voix non séparées'),
+		).toBeTruthy()
 		expect(calls(fetchMock, 'POST /api/v1/transcriptions')).toHaveLength(1)
 	})
 
@@ -143,6 +230,7 @@ describe('TranscriptPage', () => {
 			screen.getByLabelText(/Glisse un fichier ici/),
 			new File(['abc'], 'comité.mp3', { type: 'audio/mpeg' }),
 		)
+		await press('Lancer la transcription')
 		expect((await screen.findByRole('alert')).textContent).toContain(
 			'assigne le rôle Transcripteur',
 		)
@@ -163,6 +251,7 @@ describe('TranscriptPage', () => {
 			screen.getByLabelText(/Glisse un fichier ici/),
 			new File(['%PDF'], 'compte-rendu.pdf', { type: 'application/pdf' }),
 		)
+		await press('Lire le PDF')
 		await waitFor(() => expect(field('Transcript').value).toBe('Texte du PDF'))
 		expect(field('Titre').value).toBe('compte-rendu')
 		expect(calls(fetchMock, 'POST /api/v1/documents/text')).toHaveLength(1)
@@ -191,10 +280,9 @@ describe('TranscriptPage', () => {
 		await user.type(field('Titre'), 'Point lundi')
 		await user.type(field('Transcript'), 'Alice : salut')
 		await user.type(field('Date de la réunion (facultatif)'), '2026-12-01')
-		await user.type(
-			field('Participants (facultatif, séparés par des virgules)'),
-			'Alice, Bob',
-		)
+		await press('Ajouter un participant')
+		await user.type(slot('Participant', 'Nom'), 'Alice')
+		await user.type(slot('Participant', 'Rôle'), 'CPO, Acme')
 		await pickOption(
 			screen.getByLabelText('Projet (facultatif)'),
 			'Site vitrine · Acme',
@@ -211,7 +299,7 @@ describe('TranscriptPage', () => {
 			title: 'Point lundi',
 			body: 'Alice : salut',
 			meeting_date: '2026-12-01',
-			participants: ['Alice', 'Bob'],
+			participants: [{ name: 'Alice', role: 'CPO, Acme' }],
 			project_id: 'p1',
 			client_id: 'cl1',
 		})

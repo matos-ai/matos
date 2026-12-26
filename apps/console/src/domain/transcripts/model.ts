@@ -1,40 +1,73 @@
 import type { Schemas } from '#/api/api.client'
 import {
-	addParticipants,
+	detectedSlots,
+	manualSlots,
+	type ParticipantSlot,
+	participantsOf,
+	validateSlots,
+	voiceLabel,
+} from '#/domain/transcripts/participants'
+import {
+	editLines,
+	plainLines,
+	renderLines,
+	type TranscriptLine,
+} from '#/domain/transcripts/transcript-lines'
+import {
 	validateBody,
-	validateParticipants,
 	validateTitle,
 } from '#/domain/transcripts/transcript-rules'
 
 export interface TranscriptDraft {
 	title: string
-	body: string
+	lines: TranscriptLine[]
 	meetingDate: string
-	participants: string
+	participants: ParticipantSlot[]
 	projectId: string
 }
 
 export const EMPTY_DRAFT: TranscriptDraft = {
 	title: '',
-	body: '',
+	lines: [],
 	meetingDate: '',
-	participants: '',
+	participants: [],
 	projectId: '',
 }
 
-export function participantsOf(raw: string): string[] {
-	return addParticipants([], raw)
+export function bodyOf(draft: TranscriptDraft): string {
+	return renderLines(draft.lines, voiceLabel(draft.participants))
 }
 
-export function joinParticipants(names: readonly string[]): string {
-	return names.join(', ')
+export function withBody(
+	draft: TranscriptDraft,
+	body: string,
+): TranscriptDraft {
+	return {
+		...draft,
+		lines:
+			draft.lines.length === 0
+				? plainLines(body)
+				: editLines(draft.lines, body, voiceLabel(draft.participants)),
+	}
+}
+
+export function withTranscript(
+	draft: TranscriptDraft,
+	lines: TranscriptLine[],
+	slots: ParticipantSlot[] = detectedSlots(lines),
+): TranscriptDraft {
+	return {
+		...draft,
+		lines,
+		participants: [...slots, ...manualSlots(draft.participants)],
+	}
 }
 
 export function validateDraft(draft: TranscriptDraft): string | undefined {
 	return (
 		validateTitle(draft.title) ??
-		validateBody(draft.body) ??
-		validateParticipants(participantsOf(draft.participants))
+		validateBody(bodyOf(draft)) ??
+		validateSlots(draft.participants)
 	)
 }
 
@@ -46,7 +79,7 @@ export function submitBody(
 	const participants = participantsOf(draft.participants)
 	return {
 		title: draft.title.trim(),
-		body: draft.body,
+		body: bodyOf(draft),
 		...(draft.meetingDate ? { meeting_date: draft.meetingDate } : {}),
 		...(participants.length > 0 ? { participants } : {}),
 		...(project

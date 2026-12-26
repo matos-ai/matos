@@ -19128,6 +19128,30 @@
         "type": "string",
         "format": "uuid"
       },
+      "ParticipantRequest": {
+        "oneOf": [
+          {
+            "type": "string"
+          },
+          {
+            "type": "object",
+            "required": [
+              "name"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        ]
+      },
       "PatchCardRequest": {
         "type": "object",
         "required": [
@@ -21027,6 +21051,22 @@
           }
         }
       },
+      "SpeakerTurnResponse": {
+        "type": "object",
+        "required": [
+          "speaker",
+          "text"
+        ],
+        "properties": {
+          "speaker": {
+            "type": "string",
+            "description": "The label the model gives this voice, the same for all its turns."
+          },
+          "text": {
+            "type": "string"
+          }
+        }
+      },
       "SpentResponse": {
         "type": "object",
         "description": "Tokens and cost in micro-dollars.",
@@ -21192,7 +21232,7 @@
               "null"
             ],
             "items": {
-              "type": "string"
+              "$ref": "#/components/schemas/ParticipantRequest"
             }
           },
           "project_id": {
@@ -21733,6 +21773,7 @@
         "type": "object",
         "required": [
           "text",
+          "turns",
           "model"
         ],
         "properties": {
@@ -21743,6 +21784,13 @@
           "text": {
             "type": "string",
             "description": "The transcribed text, to proofread before submitting."
+          },
+          "turns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SpeakerTurnResponse"
+            },
+            "description": "The same words split by voice, in order; empty when the model does not separate voices."
           }
         }
       },

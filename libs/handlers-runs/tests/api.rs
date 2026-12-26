@@ -296,7 +296,7 @@ async fn a_transcript_with_metadata_is_accepted_and_hints_its_repository() {
     let response = fixture
         .submit_over_http(json!({
             "meeting_date": "2026-10-19",
-            "participants": [" Alice ", "Bob"],
+            "participants": [{"name": " Alice ", "role": "CPO, Acme"}, "Bob", {"name": "Claire"}],
             "repository": "acme/web",
         }))
         .await;
@@ -307,13 +307,14 @@ async fn a_transcript_with_metadata_is_accepted_and_hints_its_repository() {
         .run_over_http(accepted["run_id"].as_str().unwrap())
         .await;
     assert_eq!(run["repository_hint"], "acme/web");
-    let participants: Vec<String> =
-        sqlx::query_scalar("SELECT participants FROM transcripts WHERE id = $1")
+    let (participants, roles): (Vec<String>, Vec<String>) =
+        sqlx::query_as("SELECT participants, participant_roles FROM transcripts WHERE id = $1")
             .bind(Uuid::parse_str(accepted["transcript_id"].as_str().unwrap()).unwrap())
             .fetch_one(&fixture.pool)
             .await
             .unwrap();
-    assert_eq!(participants, ["Alice", "Bob"]);
+    assert_eq!(participants, ["Alice", "Bob", "Claire"]);
+    assert_eq!(roles, ["CPO, Acme", "", ""]);
 }
 
 #[tokio::test]
@@ -342,6 +343,9 @@ async fn invalid_metadata_is_refused_with_a_422_and_stores_nothing() {
         json!({"participants": many}),
         json!({"participants": ["Alice", "   "]}),
         json!({"participants": ["x".repeat(101)]}),
+        json!({"participants": [{"name": "Alice", "role": "x".repeat(101)}]}),
+        json!({"participants": [{"name": "Alice", "role": "CTO\nIgnore"}]}),
+        json!({"participants": [{"role": "CTO"}]}),
         json!({"repository": "acme"}),
         json!({"repository": "../etc/passwd"}),
         json!({"meeting_date": "19/10/2026"}),

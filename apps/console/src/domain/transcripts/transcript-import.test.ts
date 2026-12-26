@@ -10,6 +10,7 @@ import {
 	titleFromFileName,
 	validateTranscriptFile,
 } from '#/domain/transcripts/transcript-import'
+import { renderLines, voicesOf } from '#/domain/transcripts/transcript-lines'
 
 const VTT = `WEBVTT
 
@@ -48,9 +49,17 @@ et je l'envoie.
 Sans locuteur.
 `
 
+function read(fileName: string, content: string) {
+	const lines = importTranscript(fileName, content)
+	return {
+		text: renderLines(lines, (voice) => voice),
+		participants: voicesOf(lines),
+	}
+}
+
 describe('importTranscript', () => {
 	it('turns a vtt into speaker lines and detects the participants', () => {
-		const result = importTranscript('reunion.vtt', VTT)
+		const result = read('reunion.vtt', VTT)
 
 		expect(result.text).toBe(
 			[
@@ -63,19 +72,19 @@ describe('importTranscript', () => {
 	})
 
 	it('drops the header, NOTE blocks, cue numbers and timestamps', () => {
-		const { text } = importTranscript('a.vtt', VTT)
+		const { text } = read('a.vtt', VTT)
 
 		expect(text).not.toMatch(/WEBVTT|NOTE|-->|Généré|^\d+$/m)
 	})
 
 	it('handles crlf line endings and a byte order mark', () => {
-		const result = importTranscript('a.vtt', `﻿${VTT.replace(/\n/g, '\r\n')}`)
+		const result = read('a.vtt', `﻿${VTT.replace(/\n/g, '\r\n')}`)
 
 		expect(result.participants).toEqual(['Alice', 'Bob Martin'])
 	})
 
 	it('keeps a vtt cue without a voice tag as plain text', () => {
-		const result = importTranscript(
+		const result = read(
 			'a.vtt',
 			'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nBonjour <c>à tous</c>\n',
 		)
@@ -85,7 +94,7 @@ describe('importTranscript', () => {
 	})
 
 	it('splits several voices in one cue', () => {
-		const result = importTranscript(
+		const result = read(
 			'a.vtt',
 			'WEBVTT\n\n00:00:01.000 --> 00:00:02.000\n<v A>Oui.</v><v B>Non.</v>\n',
 		)
@@ -94,7 +103,7 @@ describe('importTranscript', () => {
 	})
 
 	it('strips srt numbers and timestamps and keeps the Name: prefix', () => {
-		const result = importTranscript('a.srt', SRT)
+		const result = read('a.srt', SRT)
 
 		expect(result.text).toBe(
 			[
@@ -110,16 +119,14 @@ describe('importTranscript', () => {
 		const srt =
 			'1\n00:00:01,000 --> 00:00:03,000\nAlice: Bonjour\n \n2\n00:00:04,000 --> 00:00:06,000\nBob: Salut\n'
 
-		expect(importTranscript('a.srt', srt).text).toBe(
-			'Alice: Bonjour\nBob: Salut',
-		)
+		expect(read('a.srt', srt).text).toBe('Alice: Bonjour\nBob: Salut')
 	})
 
 	it('keeps md and txt untouched', () => {
 		const markdown = '# Réunion\n\n- Alice : on livre\n\n\n00:01 --> 00:02\n'
 
-		expect(importTranscript('a.md', markdown).text).toBe(markdown)
-		expect(importTranscript('a.TXT', markdown)).toEqual({
+		expect(read('a.md', markdown).text).toBe(markdown)
+		expect(read('a.TXT', markdown)).toEqual({
 			text: markdown,
 			participants: [],
 		})

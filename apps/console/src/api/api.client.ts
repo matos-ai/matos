@@ -961,6 +961,7 @@ export namespace Schemas {
     slack_user_id?: (string | null) | undefined;
     updated_at?: (string | null) | undefined;
   };
+  export type ParticipantRequest = string | { name: string; role?: (string | null) | undefined };
   export type PatchCardRequest = {
     acceptance_criteria?: (Array<CriterionDto> | null) | undefined;
     assignee_agent_id?: (AgentId | null) | undefined;
@@ -1104,11 +1105,12 @@ export namespace Schemas {
   };
   export type SourceEventListResponse = { items: Array<SourceEventResponse>; total: number };
   export type SourceListResponse = { items: Array<SourceResponse> };
+  export type SpeakerTurnResponse = { speaker: string; text: string };
   export type SubmitTranscriptRequest = {
     body: string;
     client_id?: (ClientId | null) | undefined;
     meeting_date?: (string | null) | undefined;
-    participants?: (Array<string> | null) | undefined;
+    participants?: (Array<ParticipantRequest> | null) | undefined;
     project_id?: (ProjectId | null) | undefined;
     repository?: (string | null) | undefined;
     title: string;
@@ -1185,7 +1187,7 @@ export namespace Schemas {
     scopes: Array<string>;
   };
   export type TokenListResponse = { items: Array<TokenResponse> };
-  export type TranscriptionResponse = { model: string; text: string };
+  export type TranscriptionResponse = { model: string; text: string; turns: Array<SpeakerTurnResponse> };
   export type UpdateClientRequest = Partial<{
     aliases: Array<string> | null;
     archived: boolean | null;
