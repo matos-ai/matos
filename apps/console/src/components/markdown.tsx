@@ -1,4 +1,5 @@
 import { type ReactNode, useMemo } from 'react'
+import { HighlightedCode } from '#/components/highlighted-code'
 import { cn } from '#/lib/utils'
 
 /**
@@ -808,7 +809,7 @@ function renderBlock(
 						<figcaption className={styles.caption}>{block.lang}</figcaption>
 					) : null}
 					<pre className="m-0 overflow-x-auto p-3 font-mono text-[12.5px] leading-[1.55] whitespace-pre [tab-size:2]">
-						<code>{block.text}</code>
+						<HighlightedCode code={block.text} lang={block.lang} />
 					</pre>
 				</figure>
 			)

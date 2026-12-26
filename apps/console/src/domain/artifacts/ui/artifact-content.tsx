@@ -1,4 +1,5 @@
 import { ExternalLink } from 'lucide-react'
+import { HighlightedCode } from '#/components/highlighted-code'
 import { Markdown } from '#/components/markdown'
 import {
 	type ArtifactDetail,
@@ -35,7 +36,7 @@ export function ArtifactContent({ artifact }: { artifact: ArtifactDetail }) {
 		case 'json':
 			return (
 				<pre className="m-0 overflow-x-auto rounded-md border bg-secondary/55 p-3 font-mono text-[12.5px] leading-[1.55]">
-					<code>{prettyJson(content)}</code>
+					<HighlightedCode code={prettyJson(content)} lang="json" />
 				</pre>
 			)
 		case 'link':

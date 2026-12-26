@@ -33,6 +33,18 @@ function ratio(a: string, b: string): number {
 	return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05)
 }
 
+function mixed(over: string, under: string, share: number): string {
+	const channels = [1, 3, 5].map((i) => {
+		const [a, b] = [over, under].map((hex) =>
+			Number.parseInt(hex.slice(i, i + 2), 16),
+		)
+		return Math.round((a ?? 0) * share + (b ?? 0) * (1 - share))
+			.toString(16)
+			.padStart(2, '0')
+	})
+	return `#${channels.join('')}`
+}
+
 const THEMES = {
 	light: { ...block(':root') },
 	dark: { ...block(':root'), ...block('.dark') },
@@ -55,6 +67,25 @@ describe.each(['light', 'dark'] as const)('contrast, %s theme', (theme) => {
 				ratio(token(theme, name), token(theme, surface)),
 				`${name} on ${surface}`,
 			).toBeGreaterThanOrEqual(min)
+	})
+
+	it('keeps every code token readable on every code block', () => {
+		const tokens = Object.keys(THEMES[theme]).filter((name) =>
+			name.startsWith('code-token-'),
+		)
+		expect(tokens).toHaveLength(12)
+		for (const surface of ['background', 'card', 'secondary']) {
+			const block = mixed(
+				token(theme, 'foreground'),
+				token(theme, surface),
+				0.08,
+			)
+			for (const name of tokens)
+				expect(
+					ratio(token(theme, name), block),
+					`${name} on ${surface}`,
+				).toBeGreaterThanOrEqual(4.5)
+		}
 	})
 
 	it('keeps destructive button text at 4.5:1', () => {

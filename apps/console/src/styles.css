@@ -82,6 +82,19 @@
   --provider-mistral: #fa520f;
   --provider-google: #4285f4;
 
+  --code-token-keyword: #7134b8;
+  --code-token-string: #0f6532;
+  --code-token-string-expression: #0f6532;
+  --code-token-constant: #93400a;
+  --code-token-function: #2743c4;
+  --code-token-parameter: #74500a;
+  --code-token-comment: #5a5e65;
+  --code-token-punctuation: #4a4f58;
+  --code-token-link: #2743c4;
+  --code-token-inserted: #0f6532;
+  --code-token-deleted: #a8221b;
+  --code-token-changed: #74500a;
+
   /* PixelCrab: fixed pixel colours, the shell follows the agent's hue. */
   --crab-ink: #1f2430;
   --crab-eye: #ffffff;
@@ -153,6 +166,19 @@
   --chart-6: #008300;
   --chart-other: #62666e;
   --violet: #9078f2;
+
+  --code-token-keyword: #c9a8ff;
+  --code-token-string: #7fcf98;
+  --code-token-string-expression: #7fcf98;
+  --code-token-constant: #f2ab7c;
+  --code-token-function: #93abff;
+  --code-token-parameter: #e3bd6b;
+  --code-token-comment: #a5a59e;
+  --code-token-punctuation: #bdbdb6;
+  --code-token-link: #93abff;
+  --code-token-inserted: #7fcf98;
+  --code-token-deleted: #f59ea2;
+  --code-token-changed: #e3bd6b;
 }
 
 @theme inline {
