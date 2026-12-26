@@ -1,9 +1,8 @@
-import { Folder, GitBranch, Paperclip, Plus } from 'lucide-react'
-import { type ReactNode, useRef, useState } from 'react'
+import { Folder, Paperclip, Plus } from 'lucide-react'
+import { useRef, useState } from 'react'
 import { normalize } from '#/components/ui/combobox-model'
 import {
 	DropdownMenu,
-	DropdownMenuCheckboxItem,
 	DropdownMenuContent,
 	DropdownMenuItem,
 	DropdownMenuRadioGroup,
@@ -14,60 +13,23 @@ import {
 	DropdownMenuTrigger,
 } from '#/components/ui/dropdown-menu'
 import { ACCEPT } from '#/domain/tasks/attachments'
+import type { RepositoryOffer } from '#/domain/tasks/repository-offer'
+import { NoResult, Search } from '#/domain/tasks/ui/menu-search'
+import { RepositorySubmenu } from '#/domain/tasks/ui/repository-submenu'
 
-export interface Choice {
+interface Choice {
 	value: string
 	label: string
-	icon?: ReactNode
 }
 
 interface Props {
 	projects: ReadonlyArray<Choice>
 	project: string
 	onProject: (project: string) => void
-	repositories: ReadonlyArray<Choice>
+	repositories: RepositoryOffer
 	repos: ReadonlyArray<string>
 	onRepos: (repos: string[]) => void
-	maxRepos: number
 	onFiles?: (files: File[]) => void
-}
-
-export function Search({
-	value,
-	onChange,
-	label,
-}: {
-	value: string
-	onChange: (value: string) => void
-	label: string
-}) {
-	return (
-		<div className="border-b border-hairline px-3 py-2.5">
-			<input
-				// biome-ignore lint/a11y/noAutofocus: la recherche vient d'être ouverte par l'utilisateur
-				autoFocus
-				type="search"
-				aria-label={label}
-				placeholder="Rechercher"
-				value={value}
-				onChange={(event) => onChange(event.target.value)}
-				onKeyDown={(event) => {
-					if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') {
-						event.stopPropagation()
-					}
-				}}
-				className="w-full bg-transparent text-[13px] outline-none placeholder:text-muted-foreground"
-			/>
-		</div>
-	)
-}
-
-export function NoResult() {
-	return (
-		<output className="block px-2 py-3 text-center text-[13px] text-muted-foreground">
-			Aucun résultat
-		</output>
-	)
 }
 
 const matches = (choice: Choice, query: string) =>
@@ -81,12 +43,10 @@ export function AttachMenu({
 	repositories,
 	repos,
 	onRepos,
-	maxRepos,
 	onFiles,
 }: Props) {
 	const picker = useRef<HTMLInputElement>(null)
 	const [projectQuery, setProjectQuery] = useState('')
-	const [repoQuery, setRepoQuery] = useState('')
 	const selectedProject = projects.find(
 		(choice) => choice.value === project,
 	)?.label
@@ -166,59 +126,11 @@ export function AttachMenu({
 							</div>
 						</DropdownMenuSubContent>
 					</DropdownMenuSub>
-					<DropdownMenuSub onOpenChange={() => setRepoQuery('')}>
-						<DropdownMenuSubTrigger disabled={repositories.length === 0}>
-							<GitBranch aria-hidden="true" />
-							<span className="flex-1">Dépôts</span>
-							{repos.length > 0 ? (
-								<span className="text-xs text-muted-foreground">
-									{repos.length}
-								</span>
-							) : null}
-						</DropdownMenuSubTrigger>
-						<DropdownMenuSubContent className="squircle w-[280px] rounded-xl p-0">
-							<Search
-								label="Rechercher un dépôt"
-								value={repoQuery}
-								onChange={setRepoQuery}
-							/>
-							<div className="max-h-60 overflow-auto p-1">
-								{repositories
-									.filter((choice) => matches(choice, repoQuery))
-									.map((choice) => {
-										const checked = repos.includes(choice.value)
-										return (
-											<DropdownMenuCheckboxItem
-												key={choice.value}
-												checked={checked}
-												disabled={!checked && repos.length >= maxRepos}
-												onSelect={(event) => event.preventDefault()}
-												onCheckedChange={(next) =>
-													onRepos(
-														next
-															? [...repos, choice.value]
-															: repos.filter((name) => name !== choice.value),
-													)
-												}
-											>
-												{choice.icon}
-												<span className="truncate font-mono text-[13px]">
-													{choice.label}
-												</span>
-											</DropdownMenuCheckboxItem>
-										)
-									})}
-								{repositories.some((choice) =>
-									matches(choice, repoQuery),
-								) ? null : (
-									<NoResult />
-								)}
-							</div>
-							<p className="m-0 border-t border-hairline px-3.5 py-2 text-xs text-muted-foreground">
-								{maxRepos} dépôts maximum
-							</p>
-						</DropdownMenuSubContent>
-					</DropdownMenuSub>
+					<RepositorySubmenu
+						offer={repositories}
+						repos={repos}
+						onRepos={onRepos}
+					/>
 				</DropdownMenuContent>
 			</DropdownMenu>
 		</>

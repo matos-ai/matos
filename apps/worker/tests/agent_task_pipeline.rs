@@ -2627,9 +2627,9 @@ async fn a_subtask_keeps_a_connector_its_delegator_holds() {
 }
 
 #[tokio::test]
-async fn delegating_what_the_agent_does_not_hold_or_to_a_stranger_creates_nothing() {
+async fn delegating_what_the_task_does_not_list_or_to_a_stranger_creates_nothing() {
     let oauth = OAuth::new(3600, true);
-    let Some(world) = delegating_world(&oauth, &["acme/web"], &["acme/web", "acme/api"]).await
+    let Some(world) = delegating_world(&oauth, &["acme/web", "acme/api"], &["acme/web"]).await
     else {
         return;
     };

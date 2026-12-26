@@ -5,7 +5,7 @@ use matos_common::{CardId, CoreError, RunId};
 use matos_core::{
     StartedAgentRun,
     domain::{
-        agent_task::{ExtraRepositories, RepositoryTarget, StartAgentRun},
+        agent_task::{ExtraRepositories, MAX_EXTRA_REPOSITORIES, RepositoryTarget, StartAgentRun},
         card::Column,
         crew::CrewAgent,
         execution::RepositoryRef,
@@ -193,6 +193,16 @@ async fn try_hand_off(
                 RunSubject::AgentTask { .. } => Some(Ok(Plan::Connectors)),
                 RunSubject::Card {
                     repository,
+                    extra_repositories,
+                    ..
+                } if !std::iter::once(repository)
+                    .chain(extra_repositories)
+                    .all(|used| agent.repository_grants.allows(used)) =>
+                {
+                    Some(plan_of(&agent, None, Vec::new()))
+                }
+                RunSubject::Card {
+                    repository,
                     base_branch,
                     extra_repositories,
                     ..
@@ -283,8 +293,9 @@ fn card_repositories(
     Ok(parsed.next().map(|first| (first, parsed.collect())))
 }
 
-/// Where the agent works when nothing says otherwise: its connectors, or its
-/// only repository; with several, the one the person named, or none.
+/// Where the agent works when nothing says otherwise: its connectors, or the
+/// repositories it is granted, the first being its primary one. Past what one
+/// run modifies, none: the person names them.
 fn plan_of(
     agent: &CrewAgent,
     requested: Option<RepositoryRef>,
@@ -306,13 +317,17 @@ fn plan_of(
         return Ok(Plan::Connectors);
     }
     match repositories {
-        [only] => with_extras(
+        [primary, granted @ ..] if granted.len() <= MAX_EXTRA_REPOSITORIES => with_extras(
             RepositoryTarget {
-                repository: only.clone(),
+                repository: primary.clone(),
                 base_branch: None,
                 extra_repositories: ExtraRepositories::default(),
             },
-            extras,
+            if granted.is_empty() {
+                extras
+            } else {
+                granted.to_vec()
+            },
         )
         .map(Plan::Repository),
         _ => Ok(Plan::Connectors),

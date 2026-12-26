@@ -39,7 +39,7 @@ describe('initialRunPlan', () => {
 			repository: 'acme/web-admin',
 			baseBranch: '',
 			allowWrites: false,
-			extraRepositories: [],
+			extraRepositories: ['acme/web'],
 		})
 	})
 
@@ -57,10 +57,20 @@ describe('initialRunPlan', () => {
 		})
 		expect(initialRunPlan([], false, '').target).toBe('connectors')
 	})
+
+	it('takes every granted repository a run can hold', () => {
+		const grants = ['o/a', 'o/b', 'o/c', 'o/d', 'o/e']
+		expect(initialRunPlan(grants, false, '').extraRepositories).toEqual(
+			grants.slice(1),
+		)
+		expect(
+			initialRunPlan([...grants, 'o/f'], false, '').extraRepositories,
+		).toEqual([])
+	})
 })
 
 describe('runRequest', () => {
-	const plan = initialRunPlan(GRANTS, false, '')
+	const plan = initialRunPlan(['acme/web'], false, '')
 
 	it('sends the repository and a trimmed base branch only when set', () => {
 		expect(runRequest(plan, 3)).toEqual({

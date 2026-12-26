@@ -35,6 +35,7 @@ import { hueOf } from '#/domain/agent-team/agent-identity'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { useActiveRuns } from '#/domain/dashboard/hooks/use-dashboard-data'
 import { useMe } from '#/domain/identity/hooks/use-me'
+import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
 import { InterveneCardFlow } from '#/domain/integrations/intervene/intervene-card-flow'
 import { CardJournal } from '#/domain/integrations/journal/card-journal'
 import { useMembers } from '#/domain/organization/hooks/use-members'
@@ -82,15 +83,19 @@ import {
 } from '#/domain/tasks/hooks/use-tasks'
 import { childrenOf, toTask } from '#/domain/tasks/model'
 import { cardPullRequest } from '#/domain/tasks/pull-request'
+import {
+	repositoryOffer,
+	sameRepository,
+} from '#/domain/tasks/repository-offer'
 import { changeAgentError, routingLine } from '#/domain/tasks/routing'
 import {
 	canRunAgent,
 	describeRunError,
 	initialRunPlan,
 	isActiveRun,
-	MAX_EXTRA_REPOSITORIES,
 	runIconStatus,
 	runRequest,
+	withPrimary,
 } from '#/domain/tasks/run-agent'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { AgentMenu } from '#/domain/tasks/ui/agent-menu'
@@ -108,7 +113,6 @@ import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { DiffNoteDrafts } from '#/domain/tasks/ui/diff-notes'
 import { EditableTitle } from '#/domain/tasks/ui/editable-title'
 import { FixCiButton } from '#/domain/tasks/ui/fix-ci-button'
-import { RepositoryAvatar } from '#/domain/tasks/ui/repository-label'
 import { RoutingLine } from '#/domain/tasks/ui/routing-line'
 import { StatusPill } from '#/domain/tasks/ui/status-icon'
 import { useStickToBottom } from '#/domain/tasks/ui/stick-to-bottom'
@@ -178,6 +182,7 @@ export function TaskPage({ pathId }: Props) {
 	const clientList = useClients().data?.items
 	const comment = useCommentCard()
 	const files = useAttachmentDrafts()
+	const installation = useGithubRepositoryChoices()
 	const deleteCard = useDeleteCard()
 	const navigate = useNavigate()
 	const [confirmDelete, setConfirmDelete] = useState(false)
@@ -327,6 +332,12 @@ export function TaskPage({ pathId }: Props) {
 	const assignee = team?.find((a) => a.id === task.agentId)
 	const repositories = task.card.repositories ?? []
 	const repositoryGrants = assignee?.repository_grants ?? []
+	const offer = repositoryOffer({
+		state: installation,
+		agent: assignee,
+		chosen: repositories,
+		restricted: task.card.created_by_agent?.startsWith('agent:') ?? false,
+	})
 	const author = speakerOf(
 		{
 			author_subject: task.card.created_by_subject,
@@ -378,16 +389,21 @@ export function TaskPage({ pathId }: Props) {
 			(assignee?.connector_grants.length ?? 0) > 0,
 			`${task.title}\n${task.note ?? ''}`,
 		)
-		const primary = repositories[0] ?? failedRun?.repository ?? ''
+		const [chosen, ...extras] = repositories
+		const last = repositoryGrants.find((name) =>
+			sameRepository(name, failedRun?.repository ?? ''),
+		)
 		const request = runRequest(
-			primary
+			chosen
 				? {
 						...plan,
 						target: 'repository',
-						repository: primary,
-						extraRepositories: repositories.slice(1),
+						repository: chosen,
+						extraRepositories: extras,
 					}
-				: plan,
+				: last
+					? withPrimary(plan, last, repositoryGrants)
+					: plan,
 			task.version,
 		)
 		relaunch.mutate(
@@ -775,14 +791,9 @@ export function TaskPage({ pathId }: Props) {
 									}))}
 									project={task.card.project?.id ?? ''}
 									onProject={changeProject}
-									repositories={repositoryGrants.map((name) => ({
-										value: name,
-										label: name,
-										icon: <RepositoryAvatar name={name} />,
-									}))}
+									repositories={offer}
 									repos={repositories}
 									onRepos={changeRepositories}
-									maxRepos={1 + MAX_EXTRA_REPOSITORIES}
 									onFiles={files.add}
 								/>
 							}

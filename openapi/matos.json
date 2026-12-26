@@ -15813,7 +15813,7 @@
             "items": {
               "type": "string"
             },
-            "description": "`owner/name` of other repositories the agent modifies as well, each\none of its repositories: at most 4, distinct, and not `repository`.\nIgnored when the agent works with its connectors."
+            "description": "`owner/name` of other repositories the agent modifies as well on this\ntask, whatever its `repository_grants`: at most 4, distinct, and not\n`repository`."
           },
           "model": {
             "type": [
@@ -15859,7 +15859,7 @@
               "string",
               "null"
             ],
-            "description": "`owner/name`, one of the agent's repositories: where it works when it\nhas several. Ignored without an agent."
+            "description": "`owner/name`, any repository the GitHub installation reaches: where\nthe agent works on this task, whatever its `repository_grants`. When\nabsent, the agent works on the repositories it is granted."
           },
           "title": {
             "type": "string"
@@ -20202,7 +20202,7 @@
             "items": {
               "type": "string"
             },
-            "description": "`owner/name` of other repositories the run modifies as well, each one\nof the agent's `repository_grants`: at most 4, distinct, and not\n`repository`. Each gets the same branch and its own draft pull\nrequest. Ignored without `repository`."
+            "description": "`owner/name` of other repositories the run modifies as well, each one\nof the agent's `repository_grants` or of the task's `repositories`: at\nmost 4, distinct, and not `repository`. Each gets the same branch and its own draft pull\nrequest. Ignored without `repository`."
           },
           "model": {
             "type": [
@@ -20216,7 +20216,7 @@
               "string",
               "null"
             ],
-            "description": "`owner/name`: runs the agent in the executor on this repository, one\nof the agent's `repository_grants`, instead of with its connectors."
+            "description": "`owner/name`: runs the agent in the executor on this repository, one\nof the agent's `repository_grants` or of the task's `repositories`,\ninstead of with its connectors."
           }
         }
       },

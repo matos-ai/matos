@@ -1,6 +1,6 @@
 use matos_common::CoreError;
 
-use super::delegated_access::{Delegator, delegated};
+use super::delegated_access::{Delegator, delegated, may_work_on};
 use crate::domain::{
     card::{Card, Column},
     crew::CrewAgent,
@@ -81,7 +81,7 @@ pub fn vet_subtask(request: &SubtaskRequest<'_>) -> Result<(), SubtaskRefusal> {
         agent: delegator,
     };
     for repository in *repositories {
-        let held = delegator.repository_grants.allows(repository)
+        let held = may_work_on(delegator, repository, parent)
             || delegated(repository, parent, parents_of_parent);
         let listed = parent
             .attributes
@@ -116,7 +116,7 @@ mod tests {
 
     use super::*;
     use crate::domain::{
-        agent_task::delegated_access::tests::{card, lead},
+        agent_task::delegated_access::tests::{card, lead, subtask},
         crew::AgentConfig,
     };
 
@@ -173,7 +173,8 @@ mod tests {
     #[test]
     fn a_repository_off_the_task_or_not_held_is_not_handable() {
         let boss = lead(&["acme/web"], true);
-        let task = task_of(&boss, &["acme/web", "acme/api"]);
+        let mut task = subtask(&["acme/web", "acme/api"], Column::InProgress);
+        task.attributes.assignee_agent_id = Some(boss.id);
         let helper = helper(&boss);
         for name in ["acme/other", "acme/api"] {
             assert_eq!(
@@ -181,6 +182,17 @@ mod tests {
                 Err(SubtaskRefusal::RepositoryNotHandable(name.into()))
             );
         }
+    }
+
+    #[test]
+    fn a_repository_the_member_put_on_the_task_is_handable_without_a_grant() {
+        let boss = lead(&[], true);
+        let task = task_of(&boss, &["acme/web"]);
+        let helper = helper(&boss);
+        assert_eq!(
+            vet(&boss, &task, Some(&helper), &["acme/web"], 0, 0),
+            Ok(())
+        );
     }
 
     #[test]

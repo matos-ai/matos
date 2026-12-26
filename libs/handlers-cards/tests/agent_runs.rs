@@ -711,33 +711,6 @@ impl Fixture {
             .unwrap();
         (response.status().as_u16(), response.json().await.unwrap())
     }
-
-    async fn agent_with_repositories(&self, slug: &str, repositories: &[&str]) -> CrewAgent {
-        let agent = self
-            .usecase
-            .create_crew_agent(
-                Subject {
-                    is_admin: true,
-                    ..self.subject()
-                },
-                CreateAgent {
-                    slug: slug.into(),
-                    name: slug.into(),
-                    role: String::new(),
-                    description: String::new(),
-                    model: String::new(),
-                    hue: 0,
-                    reports_to: None,
-                    instructions: "Tu aides.".into(),
-                    connector_grants: vec![],
-                    repository_grants: repositories.iter().map(|r| (*r).to_owned()).collect(),
-                },
-            )
-            .await
-            .unwrap();
-        activate_identity(&self.pool, &SecretCipher::new(&[2u8; 32]).unwrap(), &agent).await;
-        agent
-    }
 }
 
 #[tokio::test]
@@ -806,26 +779,6 @@ async fn a_refused_start_keeps_the_card_and_says_why() {
     assert_eq!(created["agent_run"]["skipped"], "not_connected");
     let card_id: Uuid = created["id"].as_str().unwrap().parse().unwrap();
     assert_eq!(fixture.runs(CardId(card_id)).await, 0);
-}
-
-#[tokio::test]
-async fn an_agent_with_several_repositories_starts_without_one_when_none_is_named() {
-    let Some(fixture) = fixture().await else {
-        return;
-    };
-    let agent = fixture
-        .agent_with_repositories("ferris", &["acme/web", "acme/api"])
-        .await;
-
-    let (status, created) = fixture
-        .post(
-            "/api/v1/cards",
-            json!({"title": "Auditer", "assignee_agent_id": agent.id.0}),
-        )
-        .await;
-
-    assert_eq!(status, 201);
-    assert_ne!(created["agent_run"]["skipped"], "choose_repository");
 }
 
 #[tokio::test]

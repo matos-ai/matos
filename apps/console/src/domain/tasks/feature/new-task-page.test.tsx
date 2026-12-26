@@ -15,7 +15,12 @@ import { clearAuth } from '#/store/auth.store'
 import { mockApi, withQueryClient } from '#/test-utils/api-mock'
 import { HARNESS_ROUTES } from '#/test-utils/harnesses'
 
-const EXTRA = ['/tasks', '/tasks/$taskId', '/tasks/nouvelle']
+const EXTRA = [
+	'/tasks',
+	'/tasks/$taskId',
+	'/tasks/nouvelle',
+	'/settings/integrations/github',
+]
 const CREATED = card('44444444-dddd-4000-8000-000000000004')
 
 const BASE = {
@@ -48,6 +53,33 @@ const render = (agentId?: string) =>
 		'/tasks/nouvelle',
 		EXTRA,
 	)
+
+const repository = (name: string) => ({
+	full_name: `acme/${name}`,
+	html_url: `https://github.com/acme/${name}`,
+	name,
+	owner: 'acme',
+	private: false,
+})
+
+const GITHUB = {
+	'GET /api/v1/integrations/github': {
+		app: null,
+		installation: { account_login: 'acme' },
+	},
+	'GET /api/v1/integrations/github/repositories': {
+		repositories: [repository('web'), repository('api')],
+	},
+}
+
+async function openRepositories(user: ReturnType<typeof userEvent.setup>) {
+	await user.click(
+		await screen.findByRole('button', {
+			name: 'Ajouter un fichier, un projet ou des dépôts',
+		}),
+	)
+	await user.click(await screen.findByRole('menuitem', { name: /Dépôts/ }))
+}
 
 async function write(text: string) {
 	fireEvent.change(
@@ -134,13 +166,14 @@ describe('NewTaskPage', () => {
 		).toBeTruthy()
 	})
 
-	it('picks the repositories from the plus menu', async () => {
+	it('picks any repository of the installation, the granted ones first', async () => {
 		const fetchMock = mockApi({
 			...BASE,
+			...GITHUB,
 			'GET /api/v1/team/agents': {
 				items: [
 					agent(AGENT_LEAD, 'Auditeur', {
-						repository_grants: ['acme/web', 'acme/api'],
+						repository_grants: ['acme/api'],
 					}),
 				],
 			},
@@ -148,15 +181,22 @@ describe('NewTaskPage', () => {
 		const user = userEvent.setup()
 		await render()
 		await write('Auditer')
-		await user.click(
-			await screen.findByRole('button', {
-				name: 'Ajouter un fichier, un projet ou des dépôts',
-			}),
-		)
-		await user.click(await screen.findByRole('menuitem', { name: /Dépôts/ }))
+		await openRepositories(user)
+		const granted = await screen.findByRole('group', {
+			name: 'Autorisés pour Auditeur',
+		})
+		expect(granted.textContent).toBe('Autorisés pour Auditeuracme/api')
+		expect(
+			screen.getByText(
+				'Sans choix, Auditeur travaille sur ses dépôts autorisés.',
+			),
+		).toBeTruthy()
 		fireEvent.click(
 			await screen.findByRole('menuitemcheckbox', { name: 'acme/api' }),
 		)
+		expect(
+			await screen.findByText(/Choix valable pour cette tâche seulement/),
+		).toBeTruthy()
 		fireEvent.click(
 			await screen.findByRole('menuitemcheckbox', { name: 'acme/web' }),
 		)
@@ -175,6 +215,40 @@ describe('NewTaskPage', () => {
 				extra_repositories: ['acme/web'],
 			}),
 		)
+	})
+
+	it('offers the repositories to an agent granted none', async () => {
+		const fetchMock = mockApi({ ...ONE_AGENT, ...GITHUB })
+		const user = userEvent.setup()
+		await render()
+		await write('Auditer')
+		await openRepositories(user)
+		fireEvent.click(
+			await screen.findByRole('menuitemcheckbox', { name: 'acme/web' }),
+		)
+		await user.keyboard('{Escape}')
+		fireEvent.click(await screen.findByRole('button', { name: /^Envoyer/ }))
+		await waitFor(() =>
+			expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
+				repository: 'acme/web',
+			}),
+		)
+	})
+
+	it('says GitHub is not connected instead of greying the entry out', async () => {
+		mockApi({
+			...ONE_AGENT,
+			'GET /api/v1/integrations/github': { app: null, installation: null },
+		})
+		const user = userEvent.setup()
+		await render()
+		await openRepositories(user)
+		expect(
+			await screen.findByText("GitHub n'est pas connecté à l'organisation."),
+		).toBeTruthy()
+		expect(
+			screen.getByRole('menuitem', { name: 'Connecter GitHub' }),
+		).toBeTruthy()
 	})
 
 	it('shows the API error when the creation fails', async () => {

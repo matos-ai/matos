@@ -13,7 +13,7 @@ use crate::{
         agent_task::{
             AgentRunError, AgentRunRefusal, AgentTask, ExtraRepositories, RepositoryTarget,
             StartAgentRun, actor_of,
-            delegated_access::{Delegator, delegated, delegated_connectors},
+            delegated_access::{Delegator, delegated, delegated_connectors, may_work_on},
             ports::AgentTaskRepository,
             run_model::{ModelRequest, RunModel},
         },
@@ -834,7 +834,7 @@ impl MatosUseCase {
         for repository in
             std::iter::once(&target.repository).chain(target.extra_repositories.as_slice())
         {
-            if agent.repository_grants.allows(repository) {
+            if may_work_on(&agent, repository, &card) {
                 continue;
             }
             if parents.is_none() {

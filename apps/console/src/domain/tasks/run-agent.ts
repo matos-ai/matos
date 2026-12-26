@@ -114,11 +114,33 @@ export function initialRunPlan(
 			? 'repository'
 			: 'connectors'
 	return {
+		...withPrimary(
+			{
+				target,
+				repository: '',
+				baseBranch: '',
+				allowWrites: false,
+				extraRepositories: [],
+			},
+			mentioned ?? grants[0] ?? '',
+			grants,
+		),
 		target,
-		repository: mentioned ?? grants[0] ?? '',
-		baseBranch: '',
-		allowWrites: false,
-		extraRepositories: [],
+	}
+}
+
+/** Le plan sur un dépôt autorisé, avec les autres dépôts de l'agent s'ils tiennent dans un run. */
+export function withPrimary(
+	plan: RunPlan,
+	repository: string,
+	grants: ReadonlyArray<string>,
+): RunPlan {
+	const others = extraCandidates(grants, repository)
+	return {
+		...plan,
+		target: 'repository',
+		repository,
+		extraRepositories: others.length <= MAX_EXTRA_REPOSITORIES ? others : [],
 	}
 }
 
