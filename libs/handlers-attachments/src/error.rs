@@ -51,7 +51,7 @@ impl IntoResponse for AttachmentApiError {
             Self::Unsupported => (
                 StatusCode::UNSUPPORTED_MEDIA_TYPE,
                 "attachment_type_unsupported",
-                "only PDF, PNG, JPEG and WebP files are accepted".to_owned(),
+                "only PDF, PNG, JPEG, WebP and audio files (mp3, m4a, wav, webm, ogg, aac) are accepted".to_owned(),
             ),
         };
         let body = ApiErrorResponse {

@@ -6,6 +6,7 @@ mod api_token;
 mod approval;
 mod artifact;
 mod attachment;
+mod attachment_reading;
 mod audit;
 mod budget;
 mod card;

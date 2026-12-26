@@ -4,7 +4,7 @@ use axum::{
     http::{HeaderMap, header::AUTHORIZATION},
 };
 use axum_extra::routing::TypedPath;
-use matos_core::domain::{attachment::AttachmentId, document::ports::DocumentReaderFactory};
+use matos_core::domain::attachment::{AttachmentId, ports::FileReaders};
 use matos_handlers::ApiError;
 use serde::{Deserialize, Serialize};
 
@@ -27,7 +27,7 @@ pub struct ExecutorDocumentResponse {
     pub text: String,
 }
 
-pub async fn handler<R: DocumentReaderFactory + 'static>(
+pub async fn handler<R: FileReaders + 'static>(
     ExecutorDocumentPath { id }: ExecutorDocumentPath,
     State(state): State<DocumentsState<R>>,
     Query(query): Query<ExecutorDocumentQuery>,

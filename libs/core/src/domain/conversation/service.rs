@@ -397,6 +397,7 @@ mod tests {
         authorization::{Decision, ports::MockAuthorizer},
         conversation::ports::{MockConversationRepository, MockMessageRepository},
         provider::ProviderKind,
+        transcription::AudioMime,
     };
 
     fn subject(owner: &str) -> Subject {
@@ -831,8 +832,12 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_message_takes_the_files_it_names_and_only_pdfs() {
-        for (media_type, accepted) in [(MediaType::Pdf, true), (MediaType::Png, false)] {
+    async fn a_message_takes_the_files_it_names_when_they_can_be_read() {
+        for (media_type, accepted) in [
+            (MediaType::Pdf, true),
+            (MediaType::Audio(AudioMime::Mpeg), true),
+            (MediaType::Png, false),
+        ] {
             let owner = subject("user-1");
             let conversation = stored(&owner, 0);
             let sent = message(&conversation, 1, MessageRole::User, "Résume");

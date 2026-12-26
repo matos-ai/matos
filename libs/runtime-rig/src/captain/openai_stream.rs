@@ -4,9 +4,8 @@ use base64::{Engine, engine::general_purpose::STANDARD};
 use matos_common::CoreError;
 use matos_core::domain::{
     agent::{SecretToken, Usage},
-    attachment::MediaType,
     conversation::turn::ToolSpec,
-    integration::intervention::ModelAttachment,
+    integration::intervention::{ModelAttachment, ShownAs},
 };
 use rig_reqwest::reqwest;
 use serde_json::{Value, json};
@@ -69,15 +68,15 @@ fn replayed(call: &Call, dialect: ReplayDialect) -> Value {
 fn file_part(file: &ModelAttachment) -> Value {
     let url = format!(
         "data:{};base64,{}",
-        file.media_type.as_str(),
+        file.media_type,
         STANDARD.encode(&file.bytes)
     );
-    match file.media_type {
-        MediaType::Pdf => json!({
+    match file.shown_as {
+        ShownAs::Document => json!({
             "type": "file",
             "file": { "filename": "document.pdf", "file_data": url },
         }),
-        MediaType::Png | MediaType::Jpeg | MediaType::Webp => {
+        ShownAs::Image => {
             json!({ "type": "image_url", "image_url": { "url": url } })
         }
     }
@@ -310,6 +309,7 @@ impl Provider for OpenAiStream {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use bytes::Bytes;
+    use matos_core::domain::attachment::MediaType;
 
     use super::*;
     use crate::captain::driver::ToolResult;
@@ -380,14 +380,8 @@ mod tests {
         let messages = [Msg::UserWithFiles {
             text: "Carte".into(),
             files: vec![
-                ModelAttachment {
-                    media_type: MediaType::Png,
-                    bytes: Bytes::from_static(b"\x89PNG"),
-                },
-                ModelAttachment {
-                    media_type: MediaType::Pdf,
-                    bytes: Bytes::from_static(b"%PDF-"),
-                },
+                ModelAttachment::new(MediaType::Png, Bytes::from_static(b"\x89PNG")).unwrap(),
+                ModelAttachment::new(MediaType::Pdf, Bytes::from_static(b"%PDF-")).unwrap(),
             ],
         }];
         let body = body(

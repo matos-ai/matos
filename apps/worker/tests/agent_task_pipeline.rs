@@ -15,7 +15,7 @@ use matos_core::{
             AgentRunError, AgentRunRefusal, model_choice::ChoiceRefusal, ports::TaskRuntime,
         },
         approval::{Approval, Verdict, envelope::ToolPattern, service::NewEnvelope},
-        attachment::{MediaType, Upload},
+        attachment::Upload,
         authorization::Subject,
         budget::{BudgetSettings, Limit, prices::PriceBook},
         card::{
@@ -50,6 +50,10 @@ use matos_core::{
         },
         run::step::Pricing,
         skill::service::CreateSkill,
+        transcription::{
+            AudioClip, SpeakerTurn, TranscriptionText,
+            ports::{Transcriber, TranscriberFactory},
+        },
         user_provider::service::PutUserProvider,
     },
     infrastructure::{
@@ -315,6 +319,37 @@ impl DocumentReader for Reader {
     }
 }
 
+impl TranscriberFactory for Readers {
+    type Bound = Reader;
+
+    fn bind(&self, access: &ProviderAccess) -> Reader {
+        DocumentReaderFactory::bind(self, access)
+    }
+}
+
+impl Transcriber for Reader {
+    async fn transcribe(
+        &self,
+        _: &ModelRef,
+        audio: AudioClip,
+    ) -> Result<TranscriptionText, CoreError> {
+        self.readers
+            .reads
+            .lock()
+            .unwrap()
+            .push((audio.file_name, self.secret.clone()));
+        Ok(TranscriptionText {
+            text: "Bonjour. Salut.".into(),
+            turns: [("a", "Bonjour."), ("b", "Salut.")]
+                .map(|(speaker, text)| SpeakerTurn {
+                    speaker: speaker.into(),
+                    text: text.into(),
+                })
+                .into(),
+        })
+    }
+}
+
 async fn assign_reader(world: &World) {
     world
         .usecase
@@ -333,6 +368,11 @@ async fn assign_reader(world: &World) {
     assignments.reader = Some(ModelRef {
         provider: ProviderKind::Mistral,
         model: "mistral-ocr-latest".into(),
+        key: None,
+    });
+    assignments.transcriber = Some(ModelRef {
+        provider: ProviderKind::Mistral,
+        model: "voxtral-mini-latest".into(),
         key: None,
     });
     sqlx::query(
@@ -599,14 +639,14 @@ fn pipeline(
     script: &Script,
     oauth: &OAuth,
     gateway: &Gateway,
-) -> AgentTaskPipeline<Script, OAuth, Gateway, GithubApps, Readers> {
+) -> AgentTaskPipeline<Script, OAuth, Gateway, GithubApps, (Readers, Readers)> {
     AgentTaskPipeline::new(
         world.usecase.clone(),
         script.clone(),
         oauth.clone(),
         gateway.clone(),
         None,
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -622,7 +662,7 @@ async fn run_with_readers(world: &World, script: &Script, oauth: &OAuth, readers
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
-        readers.clone(),
+        (readers.clone(), readers.clone()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -969,6 +1009,7 @@ async fn an_unknown_tool_is_an_error_for_the_model_and_calls_nothing() {
 }
 
 const PDF: &[u8] = b"%PDF-1.4 un devis de vingt octets";
+const MP3: &[u8] = b"ID3 un point de cinq minutes";
 const PNG: &[u8] = b"\x89PNG\r\n\x1a\n une maquette";
 
 #[tokio::test]
@@ -995,9 +1036,9 @@ async fn the_files_of_the_card_and_its_replies_reach_the_model_and_the_prompt() 
     assert_eq!(run_row(&world).await, ("succeeded".into(), None));
     let sent = script.seen.attachments.lock().unwrap().clone();
     assert_eq!(sent.len(), 2);
-    assert_eq!(sent[0].media_type, MediaType::Pdf);
+    assert_eq!(sent[0].media_type, "application/pdf");
     assert_eq!(sent[0].bytes.as_ref(), PDF);
-    assert_eq!(sent[1].media_type, MediaType::Png);
+    assert_eq!(sent[1].media_type, "image/png");
     assert_eq!(sent[1].bytes.as_ref(), PNG);
     let prompt = script.seen.prompt.lock().unwrap().clone();
     assert!(prompt.contains("<attachments>\n- devis.pdf (application/pdf"));
@@ -1043,7 +1084,7 @@ async fn with_a_reader_the_agent_only_learns_that_a_pdf_exists() {
     assert_eq!(run_row(&world).await, ("succeeded".into(), None));
     let sent = script.seen.attachments.lock().unwrap().clone();
     assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0].media_type, MediaType::Png);
+    assert_eq!(sent[0].media_type, "image/png");
     let prompt = script.seen.prompt.lock().unwrap().clone();
     assert!(
         prompt.contains("<documents>\n1. devis.pdf (application/pdf"),
@@ -1100,6 +1141,74 @@ async fn a_document_is_read_when_the_agent_asks_and_paid_once() {
     assert_eq!(
         *readers.reads.lock().unwrap(),
         [("devis.pdf".to_owned(), "mistral-org-key-0000".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_recording_is_never_shown_to_the_model_but_transcribed_on_demand() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(
+        Options {
+            files: &[("point.mp3", MP3), ("devis.pdf", PDF)],
+            ..Options::default()
+        },
+        &oauth,
+    )
+    .await
+    else {
+        return;
+    };
+    let script = script(vec![("read_document", json!({"document": 1}))], "Vu.");
+    let readers = Readers::default();
+
+    run_with_readers(&world, &script, &oauth, &readers).await;
+
+    assert_eq!(run_row(&world).await, ("succeeded".into(), None));
+    let sent = script.seen.attachments.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].media_type, "application/pdf");
+    let prompt = script.seen.prompt.lock().unwrap().clone();
+    assert!(
+        prompt.contains("<documents>\n1. point.mp3 (audio/mpeg"),
+        "{prompt}"
+    );
+    let answers = script.seen.answers.lock().unwrap().clone();
+    assert!(!answers[0].succeeded && answers[0].text.contains("« Transcripteur »"));
+    assert!(readers.reads.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_transcriber_gives_the_agent_who_said_what() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(
+        Options {
+            files: &[("point.mp3", MP3)],
+            ..Options::default()
+        },
+        &oauth,
+    )
+    .await
+    else {
+        return;
+    };
+    assign_reader(&world).await;
+    let call = ("read_document", json!({"document": 1}));
+    let script = script(vec![call.clone(), call], "Vu.");
+    let readers = Readers::default();
+
+    run_with_readers(&world, &script, &oauth, &readers).await;
+
+    let answers = script.seen.answers.lock().unwrap().clone();
+    assert!(
+        answers[0]
+            .text
+            .contains("Voix 1 : Bonjour.\nVoix 2 : Salut."),
+        "{answers:?}"
+    );
+    assert_eq!(answers[0], answers[1]);
+    assert_eq!(
+        *readers.reads.lock().unwrap(),
+        [("point.mp3".to_owned(), "mistral-org-key-0000".to_owned())]
     );
 }
 
@@ -1224,7 +1333,7 @@ async fn a_provider_refusal_about_a_file_is_shown_on_the_card() {
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -1533,7 +1642,7 @@ async fn run_refusing_first_key(
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -2424,7 +2533,7 @@ async fn cancelled_while_parked<R: TaskRuntime, G: McpGateway>(
         oauth.clone(),
         gateway,
         None::<GithubApps>,
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -2788,7 +2897,7 @@ async fn delegating_with_a_repository_the_agent_holds_runs_the_subtask_on_it_alo
         oauth.clone(),
         Gateway::default(),
         Some(FakeHost),
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -3007,7 +3116,7 @@ async fn a_rate_limited_key_hands_the_agent_task_to_the_next_key_and_the_step_sa
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -3114,7 +3223,7 @@ async fn a_run_over_the_budget_pauses_without_calling_the_model_and_resumes_afte
         oauth.clone(),
         gateway.clone(),
         None::<GithubApps>,
-        Readers::default(),
+        (Readers::default(), Readers::default()),
         AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None, prices),
     );
 

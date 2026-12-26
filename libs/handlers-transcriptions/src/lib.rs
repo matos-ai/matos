@@ -9,6 +9,7 @@ use axum_extra::routing::RouterExt;
 use matos_core::{
     MatosUseCase,
     domain::{
+        attachment::ports::FileReaders,
         document::{MAX_PDF_BYTES, ports::DocumentReaderFactory},
         transcription::{MAX_AUDIO_BYTES, ports::TranscriberFactory},
     },
@@ -52,7 +53,7 @@ where
 pub fn executor_router<S, R>(usecase: MatosUseCase, readers: R) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
-    R: DocumentReaderFactory + 'static,
+    R: FileReaders + 'static,
 {
     Router::<DocumentsState<R>>::new()
         .typed_get(executor_document::handler::<R>)

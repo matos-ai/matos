@@ -1,4 +1,5 @@
 pub mod ports;
+pub mod reading;
 pub mod service;
 
 use bytes::Bytes;
@@ -6,6 +7,8 @@ use chrono::{DateTime, Utc};
 use matos_common::{CardCommentId, CardId, ConversationMessageId, CoreError, OrganizationId};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+
+use crate::domain::transcription::AudioMime;
 
 pub const DEFAULT_MAX_BYTES: u64 = 10 * 1024 * 1024;
 pub const MAX_PER_MESSAGE: usize = 5;
@@ -40,6 +43,7 @@ pub enum MediaType {
     Png,
     Jpeg,
     Webp,
+    Audio(AudioMime),
 }
 
 impl MediaType {
@@ -49,6 +53,7 @@ impl MediaType {
             Self::Png => "image/png",
             Self::Jpeg => "image/jpeg",
             Self::Webp => "image/webp",
+            Self::Audio(mime) => mime.as_str(),
         }
     }
 
@@ -62,7 +67,7 @@ impl MediaType {
         } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
             Some(Self::Webp)
         } else {
-            None
+            AudioMime::sniff(bytes).map(Self::Audio)
         }
     }
 }
@@ -76,7 +81,9 @@ impl TryFrom<&str> for MediaType {
             "image/png" => Ok(Self::Png),
             "image/jpeg" => Ok(Self::Jpeg),
             "image/webp" => Ok(Self::Webp),
-            other => Err(CoreError::Internal(format!("unknown media type {other}"))),
+            other => AudioMime::from_content_type(other)
+                .map(Self::Audio)
+                .ok_or_else(|| CoreError::Internal(format!("unknown media type {other}"))),
         }
     }
 }
@@ -251,7 +258,10 @@ mod tests {
             MediaType::sniff(b"RIFF\x24\x00\x00\x00WEBPVP8 "),
             Some(MediaType::Webp)
         );
-        assert_eq!(MediaType::sniff(b"RIFF\x24\x00\x00\x00WAVEfmt "), None);
+        assert_eq!(
+            MediaType::sniff(b"RIFF\x24\x00\x00\x00WAVEfmt "),
+            Some(MediaType::Audio(AudioMime::Wav))
+        );
         assert_eq!(MediaType::sniff(b"GIF89a"), None);
         assert_eq!(MediaType::sniff(b"MZ\x90\x00"), None);
         assert_eq!(MediaType::sniff(b""), None);
@@ -264,6 +274,12 @@ mod tests {
             MediaType::Png,
             MediaType::Jpeg,
             MediaType::Webp,
+            MediaType::Audio(AudioMime::Mpeg),
+            MediaType::Audio(AudioMime::Mp4),
+            MediaType::Audio(AudioMime::Wav),
+            MediaType::Audio(AudioMime::Webm),
+            MediaType::Audio(AudioMime::Ogg),
+            MediaType::Audio(AudioMime::Aac),
         ] {
             assert_eq!(MediaType::try_from(media.as_str()).unwrap(), media);
         }

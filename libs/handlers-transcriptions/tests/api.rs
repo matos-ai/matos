@@ -921,18 +921,29 @@ struct Execution {
     organization: Organization,
     url: String,
     readers: FakeReaders,
+    transcribers: FakeFactory,
 }
 
 const TASK_TOKEN: &str = "tt-of-the-run";
 
 async fn execution(pool: &PgPool, readers: FakeReaders) -> Execution {
+    execution_with(pool, readers, FakeFactory::default()).await
+}
+
+async fn execution_with(
+    pool: &PgPool,
+    readers: FakeReaders,
+    transcribers: FakeFactory,
+) -> Execution {
     let organization = organization(pool).await;
     let usecase = usecase(pool).with_attachments(
         AttachmentStorage::Memory(MemoryAttachmentStore::default()),
         100 * 1024 * 1024,
     );
-    let app =
-        matos_handlers_transcriptions::executor_router::<(), _>(usecase.clone(), readers.clone());
+    let app = matos_handlers_transcriptions::executor_router::<(), _>(
+        usecase.clone(),
+        (readers.clone(), transcribers.clone()),
+    );
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -941,6 +952,7 @@ async fn execution(pool: &PgPool, readers: FakeReaders) -> Execution {
         organization,
         url: format!("http://{address}/executor/documents"),
         readers,
+        transcribers,
     }
 }
 
@@ -1046,6 +1058,45 @@ async fn an_execution_reads_its_document_with_the_reader_and_pays_once() {
 }
 
 #[tokio::test]
+async fn an_execution_hears_a_recording_with_the_transcriber_and_pays_once() {
+    let Some(pool) = pool().await else { return };
+    let mut transcribers = FakeFactory::answering("Bonjour. Salut.");
+    transcribers.turns = [("a", "Bonjour."), ("b", "Salut.")]
+        .map(|(speaker, text)| SpeakerTurn {
+            speaker: speaker.into(),
+            text: text.into(),
+        })
+        .into();
+    let run = execution_with(&pool, FakeReaders::default(), transcribers).await;
+    let memo = run.upload("memo", b"\x00\x00\x00\x1cftypM4A son").await;
+    let (token, _) = run.grant(&pool, &[&memo]).await;
+
+    let unassigned = run.read(&token, &memo, "").await;
+    configure_transcriber(&pool, &run.organization).await;
+    let first = run.read(&token, &memo, "").await;
+    let second = run.read(&token, &memo, "").await;
+
+    assert_eq!(unassigned.1["succeeded"], false);
+    assert!(
+        unassigned.1["text"]
+            .as_str()
+            .unwrap()
+            .contains("« Transcripteur »")
+    );
+    let text = first.1["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("memo, 2 voice(s), part 1 of 1."),
+        "{first:?}"
+    );
+    assert!(text.contains("Voix 1 : Bonjour.\nVoix 2 : Salut."));
+    assert_eq!(first, second);
+    let calls = run.transcribers.calls();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].file_name, "memo.m4a");
+    assert_eq!(calls[0].model, "voxtral-mini-latest");
+}
+
+#[tokio::test]
 async fn an_execution_learns_why_a_file_was_not_read() {
     let Some(pool) = pool().await else { return };
     let run = execution(&pool, FakeReaders::failing("402 Payment Required")).await;
@@ -1061,7 +1112,7 @@ async fn an_execution_learns_why_a_file_was_not_read() {
     for (answer, reason) in [
         (unassigned, "no document reader"),
         (refused, "402 Payment Required"),
-        (image, "not a PDF"),
+        (image, "neither a PDF nor an audio recording"),
     ] {
         assert_eq!(answer.0, 200);
         assert_eq!(answer.1["succeeded"], false);

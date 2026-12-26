@@ -7,8 +7,11 @@ use uuid::Uuid;
 
 use crate::{
     domain::{
-        attachment::{Attachment, AttachmentId, Home, MediaType, ports::AttachmentRepository},
-        document::DocumentReading,
+        attachment::{
+            Attachment, AttachmentId, Home, MediaType,
+            ports::AttachmentRepository,
+            reading::{AttachmentReading, Extent},
+        },
         provider::{ModelRef, ProviderKind},
     },
     infrastructure::postgres::{SharedTx, map_sqlx_error},
@@ -60,6 +63,20 @@ impl TryFrom<AttachmentRow> for Attachment {
             created_at: row.created_at,
         })
     }
+}
+
+fn stored_count(count: usize) -> Result<i32, CoreError> {
+    i32::try_from(count).map_err(|_| CoreError::Invalid("the file is too long to be kept".into()))
+}
+
+fn stored_extent(pages: Option<i32>, voices: Option<i32>) -> Result<Extent, CoreError> {
+    let counted = |count: i32| usize::try_from(count).ok();
+    match (pages, voices) {
+        (Some(pages), None) => counted(pages).map(Extent::Pages),
+        (None, Some(voices)) => counted(voices).map(Extent::Voices),
+        _ => None,
+    }
+    .ok_or_else(|| CoreError::Internal("a stored reading has no valid extent".into()))
 }
 
 impl AttachmentRepository for PgAttachmentRepository<'_> {
@@ -229,11 +246,11 @@ impl AttachmentRepository for PgAttachmentRepository<'_> {
         &mut self,
         organization_id: OrganizationId,
         id: AttachmentId,
-    ) -> Result<Option<DocumentReading>, CoreError> {
+    ) -> Result<Option<AttachmentReading>, CoreError> {
         let mut tx = self.tx.lock().await;
         sqlx::query!(
             r#"
-            SELECT r.text, r.pages, r.provider, r.model
+            SELECT r.text, r.pages, r.voices, r.provider, r.model
             FROM attachment_readings r
             JOIN card_attachments a ON a.id = r.attachment_id
             WHERE a.organization_id = $1 AND a.id = $2
@@ -245,10 +262,9 @@ impl AttachmentRepository for PgAttachmentRepository<'_> {
         .await
         .map_err(map_sqlx_error)?
         .map(|row| {
-            Ok(DocumentReading {
+            Ok(AttachmentReading {
                 text: row.text,
-                pages: usize::try_from(row.pages)
-                    .map_err(|_| CoreError::Internal("stored page count is negative".into()))?,
+                extent: stored_extent(row.pages, row.voices)?,
                 model: ModelRef {
                     provider: ProviderKind::try_from(row.provider.as_str())?,
                     model: row.model,
@@ -262,20 +278,23 @@ impl AttachmentRepository for PgAttachmentRepository<'_> {
     async fn keep_reading(
         &mut self,
         id: AttachmentId,
-        reading: &DocumentReading,
+        reading: &AttachmentReading,
     ) -> Result<(), CoreError> {
-        let pages = i32::try_from(reading.pages)
-            .map_err(|_| CoreError::Invalid("the document has too many pages".into()))?;
+        let (pages, voices) = match reading.extent {
+            Extent::Pages(pages) => (Some(stored_count(pages)?), None),
+            Extent::Voices(voices) => (None, Some(stored_count(voices)?)),
+        };
         let mut tx = self.tx.lock().await;
         sqlx::query!(
             r#"
-            INSERT INTO attachment_readings (attachment_id, text, pages, provider, model)
-            VALUES ($1, $2, $3, $4, $5)
+            INSERT INTO attachment_readings (attachment_id, text, pages, voices, provider, model)
+            VALUES ($1, $2, $3, $4, $5, $6)
             ON CONFLICT (attachment_id) DO NOTHING
             "#,
             id.0,
             reading.text.replace('\0', ""),
             pages,
+            voices,
             reading.model.provider.as_str(),
             reading.model.model,
         )

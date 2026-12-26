@@ -5,8 +5,8 @@ use matos_core::{
     domain::{
         agent::ports::AgentRuntime,
         agent_task::ports::TaskRuntime,
+        attachment::ports::FileReaders,
         delegation::ports::TokenExchanger,
-        document::ports::DocumentReaderFactory,
         execution::ports::{CodeHost, TaskRunner},
         integration::{intervention::IntegratorRuntime, ports::IntegrationConnector},
         mcp::ports::{McpGateway, McpOAuth},
@@ -105,7 +105,7 @@ where
     O: McpOAuth + 'static,
     G: McpGateway + 'static,
     H: CodeHost + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: FileReaders + 'static,
 {
     fn usecase(&self) -> &MatosUseCase {
         AgentTaskPipeline::usecase(self)
