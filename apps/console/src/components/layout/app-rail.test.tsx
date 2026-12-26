@@ -32,6 +32,7 @@ const DESTINATIONS = [
 	'Tableau de bord',
 	'Boîte de réception',
 	'Conversations',
+	'Transcripts',
 	'Tâches',
 	'Clients',
 	'Projets',
@@ -98,6 +99,17 @@ describe('AppRail', () => {
 		expect(
 			screen.getByRole('link', { name: 'Agents' }).getAttribute('aria-current'),
 		).toBe('page')
+	})
+
+	it('opens the transcript drop from the work section', async () => {
+		await renderRail('/transcripts/nouveau')
+
+		const link = screen.getByRole('link', { name: 'Transcripts' })
+		expect(link.getAttribute('href')).toBe('/transcripts/nouveau')
+		expect(link.getAttribute('aria-current')).toBe('page')
+		expect(
+			screen.getByRole('list', { name: 'Travailler' }).contains(link),
+		).toBe(true)
 	})
 
 	it('keeps the agent pages marked under Agents', async () => {
