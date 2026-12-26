@@ -13,6 +13,14 @@ import {
 } from '#/domain/tasks/ui/attachment-chips'
 import { clearAuth, setAuth } from '#/store/auth.store'
 
+const pdf = vi.hoisted(() => ({
+	pages: 2,
+	ratio: 1.4,
+	paint: vi.fn(() => () => {}),
+	close: vi.fn(),
+}))
+vi.mock('#/lib/pdf-document', () => ({ openPdf: vi.fn(async () => pdf) }))
+
 const att = (id: string, name: string, media_type: string) => ({
 	id,
 	name,
@@ -132,15 +140,13 @@ describe('MessageAttachments', () => {
 		expect(
 			await screen.findByRole('dialog', { name: 'rapport.pdf' }),
 		).toBeTruthy()
-		const frame = await screen.findByTitle('rapport.pdf')
-		expect(frame.getAttribute('src')).toBe('blob:content#navpanes=0&view=FitH')
 		expect(
-			screen
-				.getByRole('link', { name: 'Ouvrir dans un nouvel onglet' })
-				.getAttribute('href'),
-		).toBe('blob:content')
+			await screen.findAllByRole('img', { name: /^Page \d/ }),
+		).toHaveLength(2)
+		expect(screen.getByRole('img', { name: 'Page 1 sur 2' })).toBeTruthy()
 		fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
 		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		expect(pdf.close).toHaveBeenCalledOnce()
 	})
 
 	it('says when a PDF cannot be loaded', async () => {
@@ -155,7 +161,7 @@ describe('MessageAttachments', () => {
 		)
 		fireEvent.click(screen.getByRole('button', { name: 'Ouvrir rapport.pdf' }))
 		expect(
-			await screen.findByText('Impossible de charger ce document.'),
+			await screen.findByText("Impossible d'afficher ce document."),
 		).toBeTruthy()
 	})
 

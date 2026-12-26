@@ -67,6 +67,15 @@ const card = (column: Schemas.ColumnDto, version = 7) => ({
 
 type Route = (init: RequestInit) => Response | Promise<Response>
 
+vi.mock('#/lib/pdf-document', () => ({
+	openPdf: vi.fn(async () => ({
+		pages: 1,
+		ratio: 1.4,
+		paint: () => () => {},
+		close: () => {},
+	})),
+}))
+
 describe('ChatPage', () => {
 	const fetchMock = vi.fn()
 	let harness: ReturnType<typeof createTestClient>
@@ -140,8 +149,6 @@ describe('ChatPage', () => {
 			addEventListener: vi.fn(),
 			removeEventListener: vi.fn(),
 		}))
-		URL.createObjectURL = vi.fn(() => 'blob:content')
-		URL.revokeObjectURL = vi.fn()
 		const devis = {
 			id: 'f1',
 			name: 'devis.pdf',
@@ -169,7 +176,9 @@ describe('ChatPage', () => {
 				}),
 			]),
 			'GET /api/v1/attachments/f1/content': () =>
-				new Response(new Blob(['%PDF-'], { type: 'application/pdf' })),
+				new Response('%PDF-', {
+					headers: { 'Content-Type': 'application/pdf' },
+				}),
 		})
 		await renderPage()
 		const user = userEvent.setup()
@@ -181,7 +190,9 @@ describe('ChatPage', () => {
 		const panel = await screen.findByRole('complementary', {
 			name: 'Aperçu de devis.pdf',
 		})
-		expect(await within(panel).findByTitle('devis.pdf')).toBeTruthy()
+		expect(
+			await within(panel).findByRole('img', { name: 'Page 1 sur 1' }),
+		).toBeTruthy()
 		expect(screen.queryByRole('dialog')).toBeNull()
 		expect(screen.getByLabelText('Message au Capitaine')).toBeTruthy()
 
