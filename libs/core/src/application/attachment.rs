@@ -67,7 +67,7 @@ async fn task_attachments<S: AttachmentStore>(
 }
 
 impl MatosUseCase {
-    fn attachment_setup(&self) -> Result<&AttachmentSetup, CoreError> {
+    pub(super) fn attachment_setup(&self) -> Result<&AttachmentSetup, CoreError> {
         self.attachments
             .as_deref()
             .ok_or_else(|| CoreError::Internal("attachment storage is not configured".into()))

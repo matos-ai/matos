@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO attachment_readings (attachment_id, text, pages, provider, model)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (attachment_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d57902cee19c735cc4b7908e8c45c97ee98dcd9a35c3ef178ab75f844a75105f"
+}

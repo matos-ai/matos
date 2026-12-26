@@ -4,7 +4,11 @@ use matos_macros::repository;
 use uuid::Uuid;
 
 use crate::{
-    domain::attachment::{Attachment, AttachmentId, MediaType, ports::AttachmentRepository},
+    domain::{
+        attachment::{Attachment, AttachmentId, MediaType, ports::AttachmentRepository},
+        document::DocumentReading,
+        provider::{ModelRef, ProviderKind},
+    },
     infrastructure::postgres::{SharedTx, map_sqlx_error},
 };
 
@@ -182,6 +186,65 @@ impl AttachmentRepository for PgAttachmentRepository<'_> {
         .await
         .map_err(map_sqlx_error)?;
         Ok(deleted.rows_affected() == 1)
+    }
+
+    async fn reading(
+        &mut self,
+        organization_id: OrganizationId,
+        id: AttachmentId,
+    ) -> Result<Option<DocumentReading>, CoreError> {
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            SELECT r.text, r.pages, r.provider, r.model
+            FROM attachment_readings r
+            JOIN card_attachments a ON a.id = r.attachment_id
+            WHERE a.organization_id = $1 AND a.id = $2
+            "#,
+            organization_id.0,
+            id.0,
+        )
+        .fetch_optional(&mut ***tx)
+        .await
+        .map_err(map_sqlx_error)?
+        .map(|row| {
+            Ok(DocumentReading {
+                text: row.text,
+                pages: usize::try_from(row.pages)
+                    .map_err(|_| CoreError::Internal("stored page count is negative".into()))?,
+                model: ModelRef {
+                    provider: ProviderKind::try_from(row.provider.as_str())?,
+                    model: row.model,
+                },
+            })
+        })
+        .transpose()
+    }
+
+    async fn keep_reading(
+        &mut self,
+        id: AttachmentId,
+        reading: &DocumentReading,
+    ) -> Result<(), CoreError> {
+        let pages = i32::try_from(reading.pages)
+            .map_err(|_| CoreError::Invalid("the document has too many pages".into()))?;
+        let mut tx = self.tx.lock().await;
+        sqlx::query!(
+            r#"
+            INSERT INTO attachment_readings (attachment_id, text, pages, provider, model)
+            VALUES ($1, $2, $3, $4, $5)
+            ON CONFLICT (attachment_id) DO NOTHING
+            "#,
+            id.0,
+            reading.text.replace('\0', ""),
+            pages,
+            reading.model.provider.as_str(),
+            reading.model.model,
+        )
+        .execute(&mut ***tx)
+        .await
+        .map(|_| ())
+        .map_err(map_sqlx_error)
     }
 
     async fn free_before(

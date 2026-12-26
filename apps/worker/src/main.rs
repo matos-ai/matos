@@ -43,8 +43,8 @@ use matos_github::{GithubApps, GithubBases};
 use matos_integrations::{HttpConnector, McpHttp, NetworkPolicy};
 use matos_runner_kube::{CacheConfig, KubeRunnerConfig, KubeTaskRunner};
 use matos_runtime_rig::{
-    EmbeddingArgs, LlmArgs, RigAgentRuntime, RigEmbedder, RigIntegrator, executor_prices,
-    price_book,
+    EmbeddingArgs, LlmArgs, RigAgentRuntime, RigDocumentReaders, RigEmbedder, RigIntegrator,
+    executor_prices, price_book,
 };
 use matos_vector_lancedb::LanceVectorStore;
 use tokio::{net::TcpListener, sync::watch};
@@ -278,6 +278,7 @@ async fn main() -> anyhow::Result<()> {
         mcp_http.clone(),
         mcp_http,
         code_host,
+        RigDocumentReaders::new()?,
         AgentTaskConfig::new(
             default_models.clone(),
             args.console_url.clone(),

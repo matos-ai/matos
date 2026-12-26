@@ -26,6 +26,10 @@ use matos_core::{
         client::links::Change,
         conversation::ToolRecord,
         crew::service::{CreateAgent, UpdateAgent},
+        document::{
+            DocumentText, PdfDocument,
+            ports::{DocumentReader, DocumentReaderFactory},
+        },
         execution::{
             DraftPullRequest, ExecutorStatus, GithubAppCredentials, PullRequestUrl,
             RepositoryIssue, RepositoryListing, RepositoryRef,
@@ -40,7 +44,7 @@ use matos_core::{
             service::CreateConnector,
         },
         provider::{
-            KeyPriority, ModelAssignments, ProviderKind,
+            KeyPriority, ModelAssignments, ModelRef, ProviderAccess, ProviderKind,
             keys::{AddKey, KeyOwner},
             service::PutProvider,
         },
@@ -268,6 +272,76 @@ impl TaskRuntime for Script {
             stopped: None,
         })
     }
+}
+
+const DEVIS: &str = "Délai de paiement : 45 jours.";
+
+#[derive(Clone, Default)]
+struct Readers {
+    failing: bool,
+    reads: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+struct Reader {
+    secret: String,
+    readers: Readers,
+}
+
+impl DocumentReaderFactory for Readers {
+    type Bound = Reader;
+
+    fn bind(&self, access: &ProviderAccess) -> Reader {
+        Reader {
+            secret: access.secret.expose().to_owned(),
+            readers: self.clone(),
+        }
+    }
+}
+
+impl DocumentReader for Reader {
+    async fn read(&self, _: &ModelRef, document: PdfDocument) -> Result<DocumentText, CoreError> {
+        self.readers
+            .reads
+            .lock()
+            .unwrap()
+            .push((document.file_name, self.secret.clone()));
+        if self.readers.failing {
+            return Err(CoreError::Internal("402 Payment Required".into()));
+        }
+        Ok(DocumentText {
+            text: DEVIS.into(),
+            pages: 2,
+        })
+    }
+}
+
+async fn assign_reader(world: &World) {
+    world
+        .usecase
+        .put_provider(PutProvider {
+            subject: Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
+            kind: ProviderKind::Mistral,
+            secret: SecretToken::new("mistral-org-key-0000"),
+            base_url: None,
+        })
+        .await
+        .unwrap();
+    let mut assignments = ModelAssignments::defaults("chat", "embed");
+    assignments.reader = Some(ModelRef {
+        provider: ProviderKind::Mistral,
+        model: "mistral-ocr-latest".into(),
+    });
+    sqlx::query(
+        "INSERT INTO model_assignments (organization_id, assignments, updated_by, updated_at) VALUES ($1, $2, 'u', now())",
+    )
+    .bind(world.organization_id.0)
+    .bind(serde_json::to_value(assignments).unwrap())
+    .execute(&world.pool)
+    .await
+    .unwrap();
 }
 
 struct World {
@@ -524,19 +598,39 @@ fn pipeline(
     script: &Script,
     oauth: &OAuth,
     gateway: &Gateway,
-) -> AgentTaskPipeline<Script, OAuth, Gateway, GithubApps> {
+) -> AgentTaskPipeline<Script, OAuth, Gateway, GithubApps, Readers> {
     AgentTaskPipeline::new(
         world.usecase.clone(),
         script.clone(),
         oauth.clone(),
         gateway.clone(),
         None,
+        Readers::default(),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
             PriceBook::default(),
         ),
     )
+}
+
+async fn run_with_readers(world: &World, script: &Script, oauth: &OAuth, readers: &Readers) {
+    AgentTaskPipeline::new(
+        world.usecase.clone(),
+        script.clone(),
+        oauth.clone(),
+        Gateway::default(),
+        None::<GithubApps>,
+        readers.clone(),
+        AgentTaskConfig::new(
+            ModelAssignments::defaults("chat", "embed"),
+            None,
+            PriceBook::default(),
+        ),
+    )
+    .execute(world.run_id, None)
+    .await
+    .unwrap();
 }
 
 fn script(calls: Vec<(&'static str, Value)>, text: &'static str) -> Script {
@@ -908,6 +1002,14 @@ async fn the_files_of_the_card_and_its_replies_reach_the_model_and_the_prompt() 
     assert!(prompt.contains("<attachments>\n- devis.pdf (application/pdf"));
     assert!(prompt.contains("- maquette.png (image/png"));
     assert!(
+        !script
+            .seen
+            .specs
+            .lock()
+            .unwrap()
+            .contains(&"read_document".to_owned())
+    );
+    assert!(
         script
             .seen
             .system
@@ -915,6 +1017,124 @@ async fn the_files_of_the_card_and_its_replies_reach_the_model_and_the_prompt() 
             .unwrap()
             .contains("fichiers joints")
     );
+}
+
+#[tokio::test]
+async fn with_a_reader_the_agent_only_learns_that_a_pdf_exists() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(
+        Options {
+            files: &[("maquette.png", PNG), ("devis.pdf", PDF)],
+            ..Options::default()
+        },
+        &oauth,
+    )
+    .await
+    else {
+        return;
+    };
+    assign_reader(&world).await;
+    let script = script(vec![], "Rien à lire.");
+    let readers = Readers::default();
+
+    run_with_readers(&world, &script, &oauth, &readers).await;
+
+    assert_eq!(run_row(&world).await, ("succeeded".into(), None));
+    let sent = script.seen.attachments.lock().unwrap().clone();
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0].media_type, MediaType::Png);
+    let prompt = script.seen.prompt.lock().unwrap().clone();
+    assert!(
+        prompt.contains("<documents>\n1. devis.pdf (application/pdf"),
+        "{prompt}"
+    );
+    assert!(!prompt.contains(DEVIS));
+    assert!(
+        script
+            .seen
+            .specs
+            .lock()
+            .unwrap()
+            .contains(&"read_document".to_owned())
+    );
+    assert!(readers.reads.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_document_is_read_when_the_agent_asks_and_paid_once() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(
+        Options {
+            files: &[("devis.pdf", PDF)],
+            ..Options::default()
+        },
+        &oauth,
+    )
+    .await
+    else {
+        return;
+    };
+    assign_reader(&world).await;
+    let script = script(
+        vec![
+            ("read_document", json!({"document": 1})),
+            ("read_document", json!({"document": 1, "part": 1})),
+            ("read_document", json!({"document": 2})),
+            ("read_document", json!({"document": "devis"})),
+        ],
+        "45 jours.",
+    );
+    let readers = Readers::default();
+
+    run_with_readers(&world, &script, &oauth, &readers).await;
+
+    let answers = script.seen.answers.lock().unwrap().clone();
+    assert!(
+        answers[0].succeeded && answers[0].text.contains(DEVIS),
+        "{answers:?}"
+    );
+    assert_eq!(answers[0], answers[1]);
+    assert!(answers[0].summary.contains("mistral-ocr-latest"));
+    assert!(!answers[2].succeeded && !answers[3].succeeded);
+    assert_eq!(
+        *readers.reads.lock().unwrap(),
+        [("devis.pdf".to_owned(), "mistral-org-key-0000".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn a_reader_that_fails_tells_the_agent_why_without_failing_the_run() {
+    let oauth = OAuth::new(3600, true);
+    let Some(world) = world(
+        Options {
+            files: &[("devis.pdf", PDF)],
+            ..Options::default()
+        },
+        &oauth,
+    )
+    .await
+    else {
+        return;
+    };
+    assign_reader(&world).await;
+    let script = script(
+        vec![
+            ("read_document", json!({"document": 1})),
+            ("read_document", json!({"document": 1})),
+        ],
+        "Je n'ai pas pu lire le devis.",
+    );
+    let readers = Readers {
+        failing: true,
+        ..Readers::default()
+    };
+
+    run_with_readers(&world, &script, &oauth, &readers).await;
+
+    assert_eq!(run_row(&world).await, ("succeeded".into(), None));
+    let answers = script.seen.answers.lock().unwrap().clone();
+    assert!(!answers[0].succeeded && answers[0].text.contains("402 Payment Required"));
+    assert_eq!(readers.reads.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -1003,6 +1223,7 @@ async fn a_provider_refusal_about_a_file_is_shown_on_the_card() {
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
+        Readers::default(),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -1311,6 +1532,7 @@ async fn run_refusing_first_key(
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
+        Readers::default(),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -2155,6 +2377,7 @@ async fn cancelled_while_parked<R: TaskRuntime, G: McpGateway>(
         oauth.clone(),
         gateway,
         None::<GithubApps>,
+        Readers::default(),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -2518,6 +2741,7 @@ async fn delegating_with_a_repository_the_agent_holds_runs_the_subtask_on_it_alo
         oauth.clone(),
         Gateway::default(),
         Some(FakeHost),
+        Readers::default(),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -2736,6 +2960,7 @@ async fn a_rate_limited_key_hands_the_agent_task_to_the_next_key_and_the_step_sa
         oauth.clone(),
         Gateway::default(),
         None::<GithubApps>,
+        Readers::default(),
         AgentTaskConfig::new(
             ModelAssignments::defaults("chat", "embed"),
             None,
@@ -2842,6 +3067,7 @@ async fn a_run_over_the_budget_pauses_without_calling_the_model_and_resumes_afte
         oauth.clone(),
         gateway.clone(),
         None::<GithubApps>,
+        Readers::default(),
         AgentTaskConfig::new(ModelAssignments::defaults("chat", "embed"), None, prices),
     );
 
