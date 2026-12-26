@@ -331,7 +331,7 @@ describe('NewTaskPage', () => {
 			expect(
 				screen.getByLabelText('Choisir des fichiers').getAttribute('accept'),
 			).toBe(
-				'application/pdf,.mp3,.m4a,.wav,.webm,.ogg,.aac,image/png,image/jpeg,image/webp',
+				'application/pdf,.mp3,.m4a,.wav,.webm,.ogg,.aac,.mp4,image/png,image/jpeg,image/webp',
 			)
 		})
 
@@ -421,7 +421,7 @@ describe('NewTaskPage', () => {
 			await pick([new File(['x'], 'anim.gif', { type: 'image/gif' })])
 			expect(
 				await screen.findByText(
-					'anim.gif : Format non pris en charge : PDF, PNG, JPEG, WebP, MP3, M4A, WAV, WebM, OGG ou AAC.',
+					'anim.gif : Format non pris en charge : PDF, PNG, JPEG, WebP, MP3, M4A, WAV, OGG, AAC, MP4 ou WebM.',
 				),
 			).toBeTruthy()
 		})

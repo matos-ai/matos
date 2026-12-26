@@ -194,7 +194,7 @@ pub async fn claim_documents<R: AttachmentRepository>(
         .any(|file| file.media_type.readable().is_none())
     {
         return Err(CoreError::Invalid(
-            "a conversation takes PDF and audio files only".into(),
+            "a conversation takes PDF, audio and video files only".into(),
         ));
     }
     Ok(())

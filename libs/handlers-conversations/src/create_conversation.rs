@@ -22,7 +22,7 @@ pub struct ConversationsPath;
         (status = 201, description = "The conversation exists with the member's first message; open the stream of the first turn with sendConversationMessage", body = CreatedConversationResponse),
         (status = 401, description = "Missing or invalid token", body = matos_handlers::errors::ApiErrorResponse),
         (status = 403, description = "Agents may not open conversations", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "Empty or oversized message, an invalid repository name, more than 5 repositories, or files that are not free PDF or audio uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "Empty or oversized message, an invalid repository name, more than 5 repositories, or files that are not free PDF, audio or video uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]

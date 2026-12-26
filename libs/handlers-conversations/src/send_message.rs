@@ -171,7 +171,7 @@ fn refusal(error: TurnError) -> ApiError {
         (status = 403, description = "Agents may not use conversations", body = matos_handlers::errors::ApiErrorResponse),
         (status = 404, description = "No such conversation for the caller", body = matos_handlers::errors::ApiErrorResponse),
         (status = 409, description = "turn_in_progress, conversation_full, captain_not_configured, captain_needs_api_key (its provider is only connected with a Claude Code token), captain_account_unusable (the account chosen for it was removed, disabled or belongs to someone else) or captain_unavailable", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF or audio uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF, audio or video uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]

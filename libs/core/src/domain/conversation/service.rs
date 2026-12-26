@@ -393,7 +393,9 @@ mod tests {
 
     use super::*;
     use crate::domain::{
-        attachment::{Home, MediaType, ports::MockAttachmentRepository, store_key},
+        attachment::{
+            Home, MediaType, ports::MockAttachmentRepository, store_key, video::VideoMime,
+        },
         authorization::{Decision, ports::MockAuthorizer},
         conversation::ports::{MockConversationRepository, MockMessageRepository},
         provider::ProviderKind,
@@ -836,6 +838,7 @@ mod tests {
         for (media_type, accepted) in [
             (MediaType::Pdf, true),
             (MediaType::Audio(AudioMime::Mpeg), true),
+            (MediaType::Video(VideoMime::Webm), true),
             (MediaType::Png, false),
         ] {
             let owner = subject("user-1");

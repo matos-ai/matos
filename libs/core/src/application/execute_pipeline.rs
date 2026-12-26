@@ -3059,11 +3059,11 @@ impl ReadingOffer {
     fn what_it_prints(self) -> Option<&'static str> {
         match (self.documents, self.recordings) {
             (true, true) => Some(
-                "the text of an attached PDF, scanned ones included, or the transcript of an attached audio recording, one line per speaker turn when several voices are told apart",
+                "the text of an attached PDF, scanned ones included, or the transcript of an attached audio or video recording (what is said, never what is shown), one line per speaker turn when several voices are told apart",
             ),
             (true, false) => Some("the text of an attached PDF, scanned ones included"),
             (false, true) => Some(
-                "the transcript of an attached audio recording, one line per speaker turn when several voices are told apart",
+                "the transcript of an attached audio or video recording (what is said, never what is shown), one line per speaker turn when several voices are told apart",
             ),
             (false, false) => None,
         }
@@ -3104,7 +3104,7 @@ fn with_task_attachments(
     }
     if reading.unheard {
         prompt.push_str(
-            "\n\nNo transcriber is configured for the attached audio recordings: you cannot listen to them. Do not guess what they say. If your work depends on one, say so in your summary.",
+            "\n\nNo transcriber is configured for the attached audio and video recordings: you cannot listen to them. Do not guess what they say. If your work depends on one, say so in your summary.",
         );
     }
     prompt
@@ -3440,9 +3440,9 @@ mod tests {
             },
         );
 
-        assert!(heard.contains(READ_DOCUMENT_TOOL) && heard.contains("audio recording"));
+        assert!(heard.contains(READ_DOCUMENT_TOOL) && heard.contains("audio or video recording"));
         assert!(!heard.contains("PDF"));
-        assert!(both.contains("PDF") && both.contains("audio recording"));
+        assert!(both.contains("PDF") && both.contains("audio or video recording"));
         assert!(!unheard.contains(READ_DOCUMENT_TOOL));
         assert!(unheard.contains("No transcriber is configured"));
     }

@@ -1,6 +1,7 @@
 pub mod ports;
 pub mod reading;
 pub mod service;
+pub mod video;
 
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
@@ -8,6 +9,7 @@ use matos_common::{CardCommentId, CardId, ConversationMessageId, CoreError, Orga
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use self::video::VideoMime;
 use crate::domain::transcription::AudioMime;
 
 pub const DEFAULT_MAX_BYTES: u64 = 10 * 1024 * 1024;
@@ -44,6 +46,7 @@ pub enum MediaType {
     Jpeg,
     Webp,
     Audio(AudioMime),
+    Video(VideoMime),
 }
 
 impl MediaType {
@@ -54,6 +57,7 @@ impl MediaType {
             Self::Jpeg => "image/jpeg",
             Self::Webp => "image/webp",
             Self::Audio(mime) => mime.as_str(),
+            Self::Video(mime) => mime.as_str(),
         }
     }
 
@@ -67,7 +71,9 @@ impl MediaType {
         } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
             Some(Self::Webp)
         } else {
-            AudioMime::sniff(bytes).map(Self::Audio)
+            VideoMime::sniff(bytes)
+                .map(Self::Video)
+                .or_else(|| AudioMime::sniff(bytes).map(Self::Audio))
         }
     }
 }
@@ -81,8 +87,9 @@ impl TryFrom<&str> for MediaType {
             "image/png" => Ok(Self::Png),
             "image/jpeg" => Ok(Self::Jpeg),
             "image/webp" => Ok(Self::Webp),
-            other => AudioMime::from_content_type(other)
-                .map(Self::Audio)
+            other => VideoMime::from_content_type(other)
+                .map(Self::Video)
+                .or_else(|| AudioMime::from_content_type(other).map(Self::Audio))
                 .ok_or_else(|| CoreError::Internal(format!("unknown media type {other}"))),
         }
     }
@@ -280,6 +287,8 @@ mod tests {
             MediaType::Audio(AudioMime::Webm),
             MediaType::Audio(AudioMime::Ogg),
             MediaType::Audio(AudioMime::Aac),
+            MediaType::Video(VideoMime::Mp4),
+            MediaType::Video(VideoMime::Webm),
         ] {
             assert_eq!(MediaType::try_from(media.as_str()).unwrap(), media);
         }

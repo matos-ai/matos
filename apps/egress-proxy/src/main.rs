@@ -26,7 +26,7 @@ async fn main() -> anyhow::Result<()> {
 
     if args.documents.api_base.is_none() {
         tracing::warn!(
-            "EGRESS_API_BASE is unset: executor pods cannot read PDF and audio attachments"
+            "EGRESS_API_BASE is unset: executor pods cannot read PDF, audio and video attachments"
         );
     }
 

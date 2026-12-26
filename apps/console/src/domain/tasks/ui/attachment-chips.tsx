@@ -6,7 +6,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '#/components/ui/dialog'
-import { isAudio, isImage } from '#/domain/tasks/attachments'
+import { isAudio, isImage, isVideo } from '#/domain/tasks/attachments'
 import { useAttachmentBlobUrl } from '#/domain/tasks/hooks/use-attachment-blob'
 import type {
 	AttachmentDraft,
@@ -15,6 +15,7 @@ import type {
 import { AudioAttachment } from '#/domain/tasks/ui/audio-attachment'
 import { FileIcon } from '#/domain/tasks/ui/file-icon'
 import { PdfSheet } from '#/domain/tasks/ui/pdf-preview'
+import { VideoAttachment } from '#/domain/tasks/ui/video-attachment'
 import { cn } from '#/lib/utils'
 
 const TILE =
@@ -121,7 +122,7 @@ function ImageAttachment({ attachment }: { attachment: MessageFile }) {
 	const blob = useAttachmentBlobUrl(attachment.id, true)
 	const [open, setOpen] = useState(false)
 	return (
-		<li>
+		<>
 			<button
 				type="button"
 				aria-label={`Agrandir ${attachment.name}`}
@@ -161,7 +162,7 @@ function ImageAttachment({ attachment }: { attachment: MessageFile }) {
 					) : null}
 				</DialogContent>
 			</Dialog>
-		</li>
+		</>
 	)
 }
 
@@ -175,21 +176,19 @@ function PdfAttachment({
 	onOpen: (file: MessageFile) => void
 }) {
 	return (
-		<li>
-			<button
-				type="button"
-				aria-label={`Ouvrir ${attachment.name}`}
-				aria-expanded={opened}
-				onClick={() => onOpen(attachment)}
-				className="flex h-14 max-w-56 cursor-pointer items-center gap-2.5 rounded-xl border bg-secondary pr-3.5 pl-3 text-left text-[13px] hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-ring"
-			>
-				<FileText
-					aria-hidden="true"
-					className="size-5 shrink-0 text-muted-foreground"
-				/>
-				<span className="truncate font-medium">{attachment.name}</span>
-			</button>
-		</li>
+		<button
+			type="button"
+			aria-label={`Ouvrir ${attachment.name}`}
+			aria-expanded={opened}
+			onClick={() => onOpen(attachment)}
+			className="flex h-14 max-w-56 cursor-pointer items-center gap-2.5 rounded-xl border bg-secondary pr-3.5 pl-3 text-left text-[13px] hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-ring"
+		>
+			<FileText
+				aria-hidden="true"
+				className="size-5 shrink-0 text-muted-foreground"
+			/>
+			<span className="truncate font-medium">{attachment.name}</span>
+		</button>
 	)
 }
 
@@ -216,24 +215,33 @@ export function MessageAttachments({
 			<ul
 				aria-label="Pièces jointes"
 				className={cn(
-					'm-0 mt-1 mb-1 flex list-none flex-wrap gap-2 p-0',
+					'm-0 mt-1 mb-1 flex max-w-full list-none flex-wrap gap-2 p-0',
 					end && 'justify-end',
 				)}
 			>
-				{attachments.map((attachment) =>
-					isImage(attachment.media_type) ? (
-						<ImageAttachment key={attachment.id} attachment={attachment} />
-					) : isAudio(attachment.media_type) ? (
-						<AudioAttachment key={attachment.id} attachment={attachment} />
-					) : (
-						<PdfAttachment
-							key={attachment.id}
-							attachment={attachment}
-							opened={(pdf ? pdf.openId : sheet?.id) === attachment.id}
-							onOpen={pdf?.open ?? setSheet}
-						/>
-					),
-				)}
+				{attachments.map((attachment) => (
+					<li
+						key={attachment.id}
+						className={cn(
+							!isImage(attachment.media_type) && 'flex w-full',
+							end && 'justify-end',
+						)}
+					>
+						{isImage(attachment.media_type) ? (
+							<ImageAttachment attachment={attachment} />
+						) : isAudio(attachment.media_type) ? (
+							<AudioAttachment attachment={attachment} />
+						) : isVideo(attachment.media_type) ? (
+							<VideoAttachment attachment={attachment} />
+						) : (
+							<PdfAttachment
+								attachment={attachment}
+								opened={(pdf ? pdf.openId : sheet?.id) === attachment.id}
+								onOpen={pdf?.open ?? setSheet}
+							/>
+						)}
+					</li>
+				))}
 			</ul>
 			{pdf ? null : <PdfSheet file={sheet} onClose={() => setSheet(null)} />}
 		</>

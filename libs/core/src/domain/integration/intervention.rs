@@ -154,7 +154,7 @@ impl ModelAttachment {
         let shown_as = match media_type {
             MediaType::Pdf => ShownAs::Document,
             MediaType::Png | MediaType::Jpeg | MediaType::Webp => ShownAs::Image,
-            MediaType::Audio(_) => return None,
+            MediaType::Audio(_) | MediaType::Video(_) => return None,
         };
         Some(Self {
             shown_as,

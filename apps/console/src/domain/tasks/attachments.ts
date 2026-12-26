@@ -9,7 +9,9 @@ export const MAX_ATTACHMENTS = 5
 
 const PDF = 'application/pdf'
 
-const READABLE = [PDF, ...AUDIO_EXTENSIONS].join(',')
+const VIDEO = ['video/mp4', 'video/webm']
+
+const READABLE = [PDF, ...AUDIO_EXTENSIONS, '.mp4'].join(',')
 
 /** Les fichiers qu'une zone de saisie accepte : tout, ou ceux dont Matos tire un texte. */
 export type FileKind = 'any' | 'readable'
@@ -23,7 +25,9 @@ export function isReadable(file: File): boolean {
 	return (
 		isPdf(file.type) ||
 		file.name.toLowerCase().endsWith('.pdf') ||
+		file.name.toLowerCase().endsWith('.mp4') ||
 		isAudio(file.type) ||
+		isVideo(file.type) ||
 		isAudioFile(file.name)
 	)
 }
@@ -34,6 +38,10 @@ export function isPdf(mediaType: string): boolean {
 
 export function isAudio(mediaType: string): boolean {
 	return mediaType.startsWith('audio/')
+}
+
+export function isVideo(mediaType: string): boolean {
+	return VIDEO.includes(mediaType)
 }
 
 const MIB = 1024 * 1024
@@ -59,7 +67,7 @@ export function uploadErrorMessage(
 				: `Fichier trop volumineux : ${formatSize(maxBytes)} au maximum.`
 		}
 		if (error.status === 415 || error.code === 'attachment_type_unsupported') {
-			return 'Format non pris en charge : PDF, PNG, JPEG, WebP, MP3, M4A, WAV, WebM, OGG ou AAC.'
+			return 'Format non pris en charge : PDF, PNG, JPEG, WebP, MP3, M4A, WAV, OGG, AAC, MP4 ou WebM.'
 		}
 	}
 	return "L'envoi du fichier a échoué."

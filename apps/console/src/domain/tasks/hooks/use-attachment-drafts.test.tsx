@@ -62,7 +62,7 @@ describe('useAttachmentDrafts', () => {
 			'point.m4a',
 		])
 		expect(result.current.notice).toBe(
-			'Une conversation accepte les PDF et les fichiers audio.',
+			'Une conversation accepte les PDF, les fichiers audio et les vidéos MP4 ou WebM.',
 		)
 		await waitFor(() => expect(result.current.ids).toHaveLength(2))
 	})
@@ -117,7 +117,7 @@ describe('useAttachmentDrafts', () => {
 		act(() => result.current.add([file('a.gif', 'image/gif')]))
 		await waitFor(() =>
 			expect(result.current.drafts[0]?.message).toBe(
-				'Format non pris en charge : PDF, PNG, JPEG, WebP, MP3, M4A, WAV, WebM, OGG ou AAC.',
+				'Format non pris en charge : PDF, PNG, JPEG, WebP, MP3, M4A, WAV, OGG, AAC, MP4 ou WebM.',
 			),
 		)
 		expect(result.current.ids).toEqual([])
