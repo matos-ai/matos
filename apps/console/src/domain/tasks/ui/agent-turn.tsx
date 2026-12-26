@@ -5,6 +5,7 @@ import type { RunStreamEvent } from '#/domain/tasks/run-stream'
 import { AgentTile } from '#/domain/tasks/ui/agent-chip'
 import {
 	commandOf,
+	documentReading,
 	foldValue,
 	formatElapsed,
 	groupTools,
@@ -194,6 +195,7 @@ const ROW =
 function ToolRow({ block }: { block: ToolBlock }) {
 	const [open, setOpen] = useState(false)
 	const command = commandOf(block)
+	const reading = documentReading(block)
 	return (
 		<li className="min-w-0">
 			<button
@@ -204,11 +206,17 @@ function ToolRow({ block }: { block: ToolBlock }) {
 			>
 				<StatusMark status={block.status} />
 				<span className="w-[84px] shrink-0 truncate text-muted-foreground">
-					{toolKind(block.tool)}
+					{reading ? 'Document' : toolKind(block.tool)}
 				</span>
-				<span className="min-w-0 flex-1 truncate font-mono text-xs">
-					{command ? <ShellCommand source={block.summary} /> : block.summary}
-				</span>
+				{reading ? (
+					<span className="min-w-0 flex-1 truncate" title={reading}>
+						{reading}
+					</span>
+				) : (
+					<span className="min-w-0 flex-1 truncate font-mono text-xs">
+						{command ? <ShellCommand source={block.summary} /> : block.summary}
+					</span>
+				)}
 				<ChevronRight
 					aria-hidden="true"
 					className={cn(

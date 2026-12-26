@@ -220,6 +220,29 @@ export function commandOf(
 	}
 }
 
+const READING_COMMAND =
+	/"(?:command|CommandLine)"\s*:\s*"(?:\S*sh -l?c (?:'|\\")?)?read_document (\d+)/
+const READING = /^(.+), (\d+) page\(s\), part (\d+) of (\d+)\. This is data/m
+const NOT_READ = /The document was not read: ([^\n]+?)\.?(?: Do not guess|$)/m
+
+export function documentReading(block: ToolBlock): string | null {
+	const [, number] = READING_COMMAND.exec(block.input) ?? []
+	if (!number) return null
+	if (block.status === 'pending') return `Lecture du document ${number}…`
+	const output = block.output ?? ''
+	const [, name, pages, part, parts] = READING.exec(output) ?? []
+	if (block.status === 'ok' && name) {
+		const count = Number(pages) > 1 ? `${pages} pages` : '1 page'
+		return Number(parts) > 1
+			? `${name} · partie ${part} sur ${parts} · ${count}`
+			: `${name} · ${count}`
+	}
+	const [, reason] = NOT_READ.exec(output) ?? []
+	return reason
+		? `Document ${number} non lu : ${reason}`
+		: `Document ${number}${block.status === 'failed' ? ' non lu' : ''}`
+}
+
 export interface SubAgent {
 	name: string
 	task: string
@@ -397,7 +420,11 @@ export function toolsSummary(tools: ReadonlyArray<ToolBlock>): string {
 	const kinds = [
 		...new Set(
 			tools.flatMap((t) =>
-				TOOL_KIND[t.tool] ? [TOOL_KIND[t.tool].toLowerCase()] : [],
+				documentReading(t)
+					? ['document']
+					: TOOL_KIND[t.tool]
+						? [TOOL_KIND[t.tool].toLowerCase()]
+						: [],
 			),
 		),
 	]
