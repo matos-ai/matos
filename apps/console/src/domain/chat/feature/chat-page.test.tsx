@@ -67,6 +67,15 @@ const card = (column: Schemas.ColumnDto, version = 7) => ({
 
 type Route = (init: RequestInit) => Response | Promise<Response>
 
+vi.mock('#/lib/pdf-document', () => ({
+	openPdf: vi.fn(async () => ({
+		pages: 1,
+		ratio: 1.4,
+		paint: () => () => {},
+		close: () => {},
+	})),
+}))
+
 describe('ChatPage', () => {
 	const fetchMock = vi.fn()
 	let harness: ReturnType<typeof createTestClient>
@@ -132,6 +141,67 @@ describe('ChatPage', () => {
 		expect(screen.getByText('Format').tagName).toBe('STRONG')
 		expect(screen.getByText('1 jour').closest('ul')).toBeTruthy()
 		expect(screen.queryByText(/\*\*Format/)).toBeNull()
+	})
+
+	it('previews a document beside the conversation, from the reading or the attachment', async () => {
+		vi.stubGlobal('matchMedia', (query: string) => ({
+			matches: query === '(min-width: 1024px)',
+			addEventListener: vi.fn(),
+			removeEventListener: vi.fn(),
+		}))
+		const devis = {
+			id: 'f1',
+			name: 'devis.pdf',
+			media_type: 'application/pdf',
+			size_bytes: 10,
+			created_at: NOW,
+		}
+		serve({
+			...conversation([
+				message({ id: 'm1', seq: 1, text: 'Résume', attachments: [devis] }),
+				message({
+					id: 'm2',
+					seq: 2,
+					role: 'assistant',
+					text: 'Voilà',
+					tool_calls: [
+						{
+							name: 'read_document',
+							arguments: '{"document":1}',
+							succeeded: true,
+							latency_ms: 900,
+							summary: 'devis.pdf, 2 page(s), partie 1/1, lu par mistral-ocr',
+						},
+					],
+				}),
+			]),
+			'GET /api/v1/attachments/f1/content': () =>
+				new Response('%PDF-', {
+					headers: { 'Content-Type': 'application/pdf' },
+				}),
+		})
+		await renderPage()
+		const user = userEvent.setup()
+		const reading = await screen.findByRole('button', {
+			name: /2 pages lues/,
+		})
+
+		await user.click(reading)
+		const panel = await screen.findByRole('complementary', {
+			name: 'Aperçu de devis.pdf',
+		})
+		expect(
+			await within(panel).findByRole('img', { name: 'Page 1 sur 1' }),
+		).toBeTruthy()
+		expect(screen.queryByRole('dialog')).toBeNull()
+		expect(screen.getByLabelText('Message au Capitaine')).toBeTruthy()
+
+		await user.keyboard('{Escape}')
+		expect(screen.queryByRole('complementary')).toBeNull()
+		expect(document.activeElement).toBe(reading)
+
+		await user.click(screen.getByRole('button', { name: 'Ouvrir devis.pdf' }))
+		expect(await screen.findByRole('complementary')).toBeTruthy()
 	})
 
 	it('takes a repository out of the conversation', async () => {

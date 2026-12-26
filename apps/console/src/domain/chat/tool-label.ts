@@ -1,5 +1,6 @@
 import { modelLabel } from '#/domain/agent-team/model-choice'
 import type { ToolView } from '#/domain/chat/chat-state'
+import type { MessageFile } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { formatDurationTrimmed } from '#/lib/format'
 
 const FOUND = /^(\d+) cartes? trouvées?$/
@@ -24,6 +25,20 @@ const UNREAD = /^(.+?\.pdf) : (.+)$/i
 export interface DocumentRead {
 	name: string
 	detail: string
+}
+
+/** Le fichier qu'un appel a lu : son rang dans la discussion, sinon son nom. */
+export function fileOf(
+	tool: ToolView,
+	files: ReadonlyArray<MessageFile>,
+): MessageFile | undefined {
+	if (tool.status === 'running') return undefined
+	const { name } = documentRead(tool)
+	const rank = Number(/"document"\s*:\s*(\d+)/.exec(tool.arguments)?.[1])
+	const ranked = files[rank - 1]
+	return ranked?.name === name
+		? ranked
+		: files.find((file) => file.name === name)
 }
 
 function readingTime(ms: number | undefined): string | undefined {

@@ -28,6 +28,7 @@
 		"clsx": "2.1.1",
 		"lucide-react": "1.94.0",
 		"oidc-client-ts": "3.5.0",
+		"pdfjs-dist": "6.5.438",
 		"radix-ui": "1.9.1",
 		"react": "19.3.1",
 		"react-dom": "19.3.1",
@@ -54,7 +55,8 @@
 	},
 	"pnpm": {
 		"overrides": {
-			"vite": "8.4.4"
+			"vite": "8.4.4",
+			"pdfjs-dist>@napi-rs/canvas": "-"
 		},
 		"onlyBuiltDependencies": [
 			"esbuild",

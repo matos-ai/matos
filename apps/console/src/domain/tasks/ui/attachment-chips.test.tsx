@@ -13,6 +13,14 @@ import {
 } from '#/domain/tasks/ui/attachment-chips'
 import { clearAuth, setAuth } from '#/store/auth.store'
 
+const pdf = vi.hoisted(() => ({
+	pages: 2,
+	ratio: 1.4,
+	paint: vi.fn(() => () => {}),
+	close: vi.fn(),
+}))
+vi.mock('#/lib/pdf-document', () => ({ openPdf: vi.fn(async () => pdf) }))
+
 const att = (id: string, name: string, media_type: string) => ({
 	id,
 	name,
@@ -119,12 +127,9 @@ describe('MessageAttachments', () => {
 		).toBeTruthy()
 	})
 
-	it('opens a PDF in a new tab only when clicked', async () => {
+	it('previews a PDF in a side panel only when clicked', async () => {
 		const fetchMock = content('application/pdf')
 		vi.stubGlobal('fetch', fetchMock)
-		const tab = { location: { href: '' }, close: vi.fn() }
-		const open = vi.fn(() => tab)
-		vi.stubGlobal('open', open)
 		render(
 			<MessageAttachments
 				attachments={[att('att-2', 'rapport.pdf', 'application/pdf')]}
@@ -132,8 +137,32 @@ describe('MessageAttachments', () => {
 		)
 		expect(fetchMock).not.toHaveBeenCalled()
 		fireEvent.click(screen.getByRole('button', { name: 'Ouvrir rapport.pdf' }))
-		await waitFor(() => expect(tab.location.href).toBe('blob:content'))
-		expect(open).toHaveBeenCalledWith('', '_blank')
+		expect(
+			await screen.findByRole('dialog', { name: 'rapport.pdf' }),
+		).toBeTruthy()
+		expect(
+			await screen.findAllByRole('img', { name: /^Page \d/ }),
+		).toHaveLength(2)
+		expect(screen.getByRole('img', { name: 'Page 1 sur 2' })).toBeTruthy()
+		fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+		expect(pdf.close).toHaveBeenCalledOnce()
+	})
+
+	it('says when a PDF cannot be loaded', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{}', { status: 404 })),
+		)
+		render(
+			<MessageAttachments
+				attachments={[att('att-2', 'rapport.pdf', 'application/pdf')]}
+			/>,
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Ouvrir rapport.pdf' }))
+		expect(
+			await screen.findByText("Impossible d'afficher ce document."),
+		).toBeTruthy()
 	})
 
 	it('revokes the blob URL when unmounted', async () => {

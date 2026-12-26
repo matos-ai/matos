@@ -2,21 +2,40 @@ import { ChevronRight, FileText, Loader2 } from 'lucide-react'
 import type { ToolView } from '#/domain/chat/chat-state'
 import {
 	documentRead,
+	fileOf,
 	READ_DOCUMENT,
 	toolHeadline,
 } from '#/domain/chat/tool-label'
+import type { MessageFile } from '#/domain/tasks/hooks/use-attachment-drafts'
+import type { PdfOpener } from '#/domain/tasks/ui/attachment-chips'
 import { formatCount } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
-interface Props {
-	tools: ReadonlyArray<ToolView>
+export interface DocumentPreview extends PdfOpener {
+	files: ReadonlyArray<MessageFile>
 }
 
-function DocumentRow({ tool }: { tool: ToolView }) {
+interface Props {
+	tools: ReadonlyArray<ToolView>
+	preview: DocumentPreview
+}
+
+const DOCUMENT_CARD =
+	'flex w-fit max-w-full items-center gap-3 rounded-lg border bg-card py-2 pr-4 pl-2 text-left'
+
+function DocumentRow({
+	tool,
+	preview,
+}: {
+	tool: ToolView
+	preview: DocumentPreview
+}) {
+	const file = fileOf(tool, preview.files)
+
 	const { name, detail } = documentRead(tool)
 	const Icon = tool.status === 'running' ? Loader2 : FileText
-	return (
-		<li className="flex w-fit max-w-full items-center gap-3 rounded-lg border bg-card py-2 pr-4 pl-2">
+	const content = (
+		<>
 			<span
 				aria-hidden="true"
 				className="grid size-9 shrink-0 place-items-center rounded-md bg-tile text-muted-foreground"
@@ -43,6 +62,25 @@ function DocumentRow({ tool }: { tool: ToolView }) {
 					</span>
 				) : null}
 			</span>
+		</>
+	)
+	return (
+		<li>
+			{file ? (
+				<button
+					type="button"
+					aria-expanded={preview.openId === file.id}
+					onClick={() => preview.open(file)}
+					className={cn(
+						DOCUMENT_CARD,
+						'cursor-pointer hover:bg-secondary focus-visible:outline-2 focus-visible:outline-ring aria-expanded:bg-secondary',
+					)}
+				>
+					{content}
+				</button>
+			) : (
+				<div className={DOCUMENT_CARD}>{content}</div>
+			)}
 		</li>
 	)
 }
@@ -96,13 +134,13 @@ function ToolRow({ tool }: { tool: ToolView }) {
 	)
 }
 
-export function ToolCalls({ tools }: Props) {
+export function ToolCalls({ tools, preview }: Props) {
 	if (tools.length === 0) return null
 	return (
 		<ul aria-label="Appels d’outils" className="flex flex-col gap-1.5">
 			{tools.map((tool) =>
 				tool.name === READ_DOCUMENT ? (
-					<DocumentRow key={tool.id} tool={tool} />
+					<DocumentRow key={tool.id} tool={tool} preview={preview} />
 				) : (
 					<ToolRow key={tool.id} tool={tool} />
 				),

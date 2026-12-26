@@ -6,7 +6,7 @@ import {
 	messageViews,
 	needsAnswer,
 } from '#/domain/chat/chat-state'
-import { documentRead, toolHeadline } from '#/domain/chat/tool-label'
+import { documentRead, fileOf, toolHeadline } from '#/domain/chat/tool-label'
 
 describe('applyTurnEvent', () => {
 	it('builds the draft from the events of a turn', () => {
@@ -173,6 +173,28 @@ describe('documentRead', () => {
 			name: 'Document',
 			detail: 'Non lu : document inconnu',
 		})
+	})
+})
+
+describe('fileOf', () => {
+	const file = (id: string, name: string) => ({
+		id,
+		name,
+		media_type: 'application/pdf',
+	})
+	const read = (rank: number, summary: string) => ({
+		id: 'x',
+		name: 'read_document',
+		arguments: `{"document": ${rank}}`,
+		status: 'done' as const,
+		summary: `${summary}, 1 page(s), partie 1/1, lu par mistral-ocr`,
+	})
+	const files = [file('a', 'devis.pdf'), file('b', 'devis.pdf')]
+
+	it('finds the file by its rank, then by its name', () => {
+		expect(fileOf(read(2, 'devis.pdf'), files)?.id).toBe('b')
+		expect(fileOf(read(9, 'devis.pdf'), files)?.id).toBe('a')
+		expect(fileOf(read(1, 'autre.pdf'), files)).toBeUndefined()
 	})
 })
 
