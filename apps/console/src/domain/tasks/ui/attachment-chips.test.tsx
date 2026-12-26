@@ -222,6 +222,27 @@ describe('MessageAttachments', () => {
 		).toBeTruthy()
 	})
 
+	it('plays a video in its own card, fetched on the first click', async () => {
+		const fetchMock = content('video/mp4')
+		vi.stubGlobal('fetch', fetchMock)
+		render(
+			<MessageAttachments
+				attachments={[att('att-4', 'démo.mp4', 'video/mp4')]}
+			/>,
+		)
+		expect(screen.getByText('démo.mp4')).toBeTruthy()
+		expect(fetchMock).not.toHaveBeenCalled()
+		fireEvent.click(screen.getByRole('button', { name: 'Lire démo.mp4' }))
+		const player = await screen.findByLabelText('démo.mp4')
+		expect(player.tagName).toBe('VIDEO')
+		expect(player.getAttribute('src')).toBe('blob:content')
+		expect(player.hasAttribute('controls')).toBe(true)
+		expect(screen.queryByRole('dialog')).toBeNull()
+
+		fireEvent.error(player)
+		expect(screen.getByText('Impossible de lire cette vidéo.')).toBeTruthy()
+	})
+
 	it('says when a PDF cannot be loaded', async () => {
 		vi.stubGlobal(
 			'fetch',

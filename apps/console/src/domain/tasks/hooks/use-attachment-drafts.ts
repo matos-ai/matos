@@ -33,7 +33,7 @@ export interface AttachmentDraft {
 
 const NOTICE = `${MAX_ATTACHMENTS} pièces jointes au plus par message.`
 const READABLE_NOTICE =
-	'Une conversation accepte les PDF et les fichiers audio.'
+	'Une conversation accepte les PDF, les fichiers audio et les vidéos MP4 ou WebM.'
 
 function previewOf(file: File): string | null {
 	return file.type.startsWith('image/') ? URL.createObjectURL(file) : null

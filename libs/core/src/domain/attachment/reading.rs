@@ -29,6 +29,7 @@ impl MediaType {
         match self {
             Self::Pdf => Some(Readable::Document),
             Self::Audio(mime) => Some(Readable::Recording(mime)),
+            Self::Video(mime) => Some(Readable::Recording(mime.sound())),
             Self::Png | Self::Jpeg | Self::Webp => None,
         }
     }

@@ -6,7 +6,7 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '#/components/ui/dialog'
-import { isAudio, isImage } from '#/domain/tasks/attachments'
+import { isAudio, isImage, isVideo } from '#/domain/tasks/attachments'
 import { useAttachmentBlobUrl } from '#/domain/tasks/hooks/use-attachment-blob'
 import type {
 	AttachmentDraft,
@@ -15,6 +15,7 @@ import type {
 import { AudioAttachment } from '#/domain/tasks/ui/audio-attachment'
 import { FileIcon } from '#/domain/tasks/ui/file-icon'
 import { PdfSheet } from '#/domain/tasks/ui/pdf-preview'
+import { VideoAttachment } from '#/domain/tasks/ui/video-attachment'
 import { cn } from '#/lib/utils'
 
 const TILE =
@@ -216,7 +217,7 @@ export function MessageAttachments({
 			<ul
 				aria-label="Pièces jointes"
 				className={cn(
-					'm-0 mt-1 mb-1 flex list-none flex-wrap gap-2 p-0',
+					'm-0 mt-1 mb-1 flex max-w-full list-none flex-wrap gap-2 p-0',
 					end && 'justify-end',
 				)}
 			>
@@ -225,6 +226,8 @@ export function MessageAttachments({
 						<ImageAttachment key={attachment.id} attachment={attachment} />
 					) : isAudio(attachment.media_type) ? (
 						<AudioAttachment key={attachment.id} attachment={attachment} />
+					) : isVideo(attachment.media_type) ? (
+						<VideoAttachment key={attachment.id} attachment={attachment} />
 					) : (
 						<PdfAttachment
 							key={attachment.id}

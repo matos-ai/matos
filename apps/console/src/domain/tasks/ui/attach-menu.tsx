@@ -91,7 +91,7 @@ export function AttachMenu({
 						<DropdownMenuItem onSelect={() => picker.current?.click()}>
 							<Paperclip aria-hidden="true" />
 							{fileKind === 'readable'
-								? 'Ajouter un PDF ou un audio'
+								? 'PDF, audio ou vidéo'
 								: 'Ajouter des fichiers'}
 						</DropdownMenuItem>
 					) : null}

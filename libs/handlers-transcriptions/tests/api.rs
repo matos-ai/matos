@@ -1146,7 +1146,7 @@ async fn an_execution_learns_why_a_file_was_not_read() {
     for (answer, reason) in [
         (unassigned, "no document reader"),
         (refused, "402 Payment Required"),
-        (image, "neither a PDF nor an audio recording"),
+        (image, "neither a PDF nor a recording"),
     ] {
         assert_eq!(answer.0, 200);
         assert_eq!(answer.1["succeeded"], false);

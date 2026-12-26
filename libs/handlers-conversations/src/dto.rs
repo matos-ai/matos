@@ -55,7 +55,7 @@ pub struct MessageResponse {
     /// The cards the Captain proposed in this message; their current state
     /// comes from the card endpoints.
     pub cards: Vec<ProposedCardResponse>,
-    /// The PDF and audio files the member sent with this message; the Captain reads one
+    /// The PDF, audio and video files the member sent with this message; the Captain reads one
     /// only when the discussion calls for it.
     pub attachments: Vec<AttachmentResponse>,
     pub status: MessageStatusDto,
@@ -104,7 +104,7 @@ pub struct CreateConversationRequest {
     /// conversation, whatever the grants of the agent that takes it.
     #[serde(default)]
     pub repositories: Vec<String>,
-    /// Free uploads of the caller to attach to the message: at most 5 PDF or audio files.
+    /// Free uploads of the caller to attach to the message: at most 5 PDF, audio or video files.
     #[serde(default)]
     pub attachment_ids: Vec<Uuid>,
 }
@@ -123,7 +123,7 @@ pub struct SendMessageRequest {
     /// The member's message. Absent, the last message that has no answer yet
     /// is answered: that is how the first turn of a new conversation starts.
     pub message: Option<String>,
-    /// Free uploads of the caller to attach to the message: at most 5 PDF or audio files.
+    /// Free uploads of the caller to attach to the message: at most 5 PDF, audio or video files.
     #[serde(default)]
     pub attachment_ids: Vec<Uuid>,
 }
