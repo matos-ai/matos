@@ -4,8 +4,10 @@ use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use matos_common::{CardId, ConversationId, CoreError, OrganizationId};
 
-use super::{Attachment, AttachmentId, Home};
-use crate::domain::document::DocumentReading;
+use super::{Attachment, AttachmentId, Home, reading::AttachmentReading};
+use crate::domain::{
+    document::ports::DocumentReaderFactory, transcription::ports::TranscriberFactory,
+};
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
 pub trait AttachmentRepository: Send {
@@ -50,12 +52,12 @@ pub trait AttachmentRepository: Send {
         &mut self,
         organization_id: OrganizationId,
         id: AttachmentId,
-    ) -> impl Future<Output = Result<Option<DocumentReading>, CoreError>> + Send;
+    ) -> impl Future<Output = Result<Option<AttachmentReading>, CoreError>> + Send;
 
     fn keep_reading(
         &mut self,
         id: AttachmentId,
-        reading: &DocumentReading,
+        reading: &AttachmentReading,
     ) -> impl Future<Output = Result<(), CoreError>> + Send;
 
     fn free_before(
@@ -82,4 +84,26 @@ pub trait AttachmentStore: Send + Sync {
         key: &str,
         ttl: Duration,
     ) -> impl Future<Output = Result<String, CoreError>> + Send;
+}
+
+pub trait FileReaders: Send + Sync {
+    type Documents: DocumentReaderFactory;
+    type Recordings: TranscriberFactory;
+
+    fn documents(&self) -> &Self::Documents;
+
+    fn recordings(&self) -> &Self::Recordings;
+}
+
+impl<D: DocumentReaderFactory, T: TranscriberFactory> FileReaders for (D, T) {
+    type Documents = D;
+    type Recordings = T;
+
+    fn documents(&self) -> &D {
+        &self.0
+    }
+
+    fn recordings(&self) -> &T {
+        &self.1
+    }
 }

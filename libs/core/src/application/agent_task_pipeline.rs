@@ -30,13 +30,12 @@ use crate::domain::{
     },
     approval::{Approval, ApprovedCall, service::EnvelopedCall},
     artifact::{Artifact, ReportOrigin},
-    attachment::{Attachment, MediaType},
+    attachment::{Attachment, ports::FileReaders},
     authorization::{Decision, Subject},
     budget::prices::PriceBook,
     card::{Card, CardComment},
     conversation::{ToolRecord, turn::ToolSpec},
     crew::{Autonomy, CrewAgent},
-    document::ports::DocumentReaderFactory,
     event::ports::EventEmitter,
     execution::ports::CodeHost,
     integration::intervention::{
@@ -255,7 +254,7 @@ struct Outcome<'a> {
     agent_slug: Option<&'a str>,
 }
 
-impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory>
+impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders>
     AgentTaskPipeline<R, O, G, H, D>
 {
     pub fn new(
@@ -699,19 +698,11 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
             .usecase
             .card_files(run.organization_id, context.card_id)
             .await?;
-        let reader = self
+        let readers = self
             .usecase
-            .reader_for_run(run.organization_id, Some(&run.initiated_by))
+            .readers_for_run(run.organization_id, Some(&run.initiated_by))
             .await?;
-        let (files, shelf) = match reader {
-            Some(reader) => {
-                let (documents, files) = files
-                    .into_iter()
-                    .partition(|file| file.media_type == MediaType::Pdf);
-                (files, DocumentShelf::new(documents, reader))
-            }
-            None => (files, DocumentShelf::default()),
-        };
+        let (files, shelf) = DocumentShelf::sort(files, readers);
         let attachments = self
             .usecase
             .files_for_model(run.organization_id, &files)
@@ -1147,7 +1138,7 @@ fn failed(text: impl Into<String>, summary: impl Into<String>) -> ToolAnswer {
     }
 }
 
-impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory> McpTools<'_, O, G, H, D> {
+impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders> McpTools<'_, O, G, H, D> {
     fn task(&self) -> &AgentTask {
         &self.source.task
     }
@@ -1374,7 +1365,7 @@ impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory> McpTools
     }
 }
 
-impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderFactory> IntegratorTools
+impl<O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders> IntegratorTools
     for McpTools<'_, O, G, H, D>
 {
     fn specs(&self) -> Vec<ToolSpec> {

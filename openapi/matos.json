@@ -1560,7 +1560,7 @@
             }
           },
           "415": {
-            "description": "The content is not a PDF, PNG, JPEG or WebP (code attachment_type_unsupported)",
+            "description": "The content is not a PDF, PNG, JPEG, WebP or audio file (code attachment_type_unsupported)",
             "content": {
               "application/json": {
                 "schema": {
@@ -4596,7 +4596,7 @@
             }
           },
           "422": {
-            "description": "Empty or oversized message, an invalid repository name, more than 5 repositories, or files that are not free PDF uploads of the caller",
+            "description": "Empty or oversized message, an invalid repository name, more than 5 repositories, or files that are not free PDF or audio uploads of the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -4864,7 +4864,7 @@
             }
           },
           "422": {
-            "description": "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF uploads of the caller",
+            "description": "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF or audio uploads of the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -15929,7 +15929,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Free uploads of the caller to attach to the message: at most 5 PDF files."
+            "description": "Free uploads of the caller to attach to the message: at most 5 PDF or audio files."
           },
           "message": {
             "type": "string",
@@ -18730,7 +18730,7 @@
             "items": {
               "$ref": "#/components/schemas/AttachmentResponse"
             },
-            "description": "The PDF files the member sent with this message; the Captain reads one\nonly when the discussion calls for it."
+            "description": "The PDF and audio files the member sent with this message; the Captain reads one\nonly when the discussion calls for it."
           },
           "cards": {
             "type": "array",
@@ -20710,7 +20710,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "Free uploads of the caller to attach to the message: at most 5 PDF files."
+            "description": "Free uploads of the caller to attach to the message: at most 5 PDF or audio files."
           },
           "message": {
             "type": [

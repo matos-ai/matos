@@ -42,10 +42,8 @@ async fn model_attachments<S: AttachmentStore>(
     }
     let mut loaded = Vec::with_capacity(files.len());
     for file in files {
-        loaded.push(ModelAttachment {
-            media_type: file.media_type,
-            bytes: store.get(&file.storage_key).await?,
-        });
+        let bytes = store.get(&file.storage_key).await?;
+        loaded.extend(ModelAttachment::new(file.media_type, bytes));
     }
     Ok(loaded)
 }
@@ -326,9 +324,9 @@ mod tests {
         let loaded = model_attachments(&store, &[png, pdf], 100).await.unwrap();
 
         assert_eq!(loaded.len(), 2);
-        assert_eq!(loaded[0].media_type, MediaType::Png);
+        assert_eq!(loaded[0].media_type, "image/png");
         assert_eq!(loaded[0].bytes, Bytes::from_static(b"\x89PNG"));
-        assert_eq!(loaded[1].media_type, MediaType::Pdf);
+        assert_eq!(loaded[1].media_type, "application/pdf");
     }
 
     #[tokio::test]

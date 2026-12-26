@@ -3,7 +3,8 @@ use std::collections::BTreeMap;
 use base64::{Engine, engine::general_purpose::STANDARD};
 use matos_common::CoreError;
 use matos_core::domain::{
-    attachment::MediaType, conversation::turn::ToolSpec, integration::intervention::ModelAttachment,
+    conversation::turn::ToolSpec,
+    integration::intervention::{ModelAttachment, ShownAs},
 };
 use serde_json::{Value, json};
 
@@ -52,15 +53,15 @@ fn tool(spec: &ToolSpec) -> Value {
 }
 
 fn file_block(file: &ModelAttachment) -> Value {
-    let kind = match file.media_type {
-        MediaType::Pdf => "document",
-        MediaType::Png | MediaType::Jpeg | MediaType::Webp => "image",
+    let kind = match file.shown_as {
+        ShownAs::Document => "document",
+        ShownAs::Image => "image",
     };
     json!({
         "type": kind,
         "source": {
             "type": "base64",
-            "media_type": file.media_type.as_str(),
+            "media_type": file.media_type,
             "data": STANDARD.encode(&file.bytes),
         },
     })
@@ -277,7 +278,7 @@ impl Provider for AnthropicStream {
 #[allow(clippy::unwrap_used)]
 mod tests {
     use bytes::Bytes;
-    use matos_core::domain::agent::SecretToken;
+    use matos_core::domain::{agent::SecretToken, attachment::MediaType};
 
     use super::*;
     use crate::captain::driver::ToolResult;
@@ -477,10 +478,9 @@ mod tests {
 
     #[test]
     fn an_image_goes_to_the_model_as_a_base64_image_block() {
-        let body = with_files(vec![ModelAttachment {
-            media_type: MediaType::Png,
-            bytes: Bytes::from_static(b"\x89PNG"),
-        }]);
+        let body = with_files(vec![
+            ModelAttachment::new(MediaType::Png, Bytes::from_static(b"\x89PNG")).unwrap(),
+        ]);
 
         let content = &body["messages"][0]["content"];
         assert_eq!(
@@ -499,14 +499,8 @@ mod tests {
     #[test]
     fn a_pdf_goes_to_the_model_as_a_base64_document_block() {
         let body = with_files(vec![
-            ModelAttachment {
-                media_type: MediaType::Pdf,
-                bytes: Bytes::from_static(b"%PDF-"),
-            },
-            ModelAttachment {
-                media_type: MediaType::Webp,
-                bytes: Bytes::from_static(b"RIFF"),
-            },
+            ModelAttachment::new(MediaType::Pdf, Bytes::from_static(b"%PDF-")).unwrap(),
+            ModelAttachment::new(MediaType::Webp, Bytes::from_static(b"RIFF")).unwrap(),
         ]);
 
         let content = &body["messages"][0]["content"];
@@ -561,10 +555,9 @@ mod tests {
         };
         let messages = [Msg::UserWithFiles {
             text: "t".into(),
-            files: vec![ModelAttachment {
-                media_type: MediaType::Pdf,
-                bytes: Bytes::from_static(b"%PDF-broken"),
-            }],
+            files: vec![
+                ModelAttachment::new(MediaType::Pdf, Bytes::from_static(b"%PDF-broken")).unwrap(),
+            ],
         }];
 
         let error = provider

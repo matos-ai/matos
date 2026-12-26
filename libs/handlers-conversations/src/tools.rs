@@ -4,10 +4,9 @@ use matos_core::{
     MatosUseCase,
     application::{READ_DOCUMENT_TOOL, read_document_spec},
     domain::{
-        attachment::Attachment,
+        attachment::{Attachment, ports::FileReaders},
         authorization::Subject,
         conversation::turn::{LocalTools, ToolSpec},
-        document::ports::DocumentReaderFactory,
         execution::ports::CodeHost,
         integration::intervention::ToolAnswer,
     },
@@ -30,7 +29,7 @@ pub struct ApiTools<H, D> {
     pub readers: Arc<D>,
 }
 
-impl<H: CodeHost, D: DocumentReaderFactory> LocalTools for ApiTools<H, D> {
+impl<H: CodeHost, D: FileReaders> LocalTools for ApiTools<H, D> {
     fn definitions(&self) -> Vec<ToolSpec> {
         let mut tools = vec![ToolSpec {
             name: LIST_REPOSITORIES.to_owned(),

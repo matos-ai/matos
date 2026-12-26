@@ -10,8 +10,8 @@ pub mod update_conversation;
 use axum::Router;
 use axum_extra::routing::RouterExt;
 use matos_core::domain::{
-    conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
-    document::ports::DocumentReaderFactory, execution::ports::CodeHost,
+    attachment::ports::FileReaders, conversation::turn::CaptainRuntime,
+    delegation::ports::TokenExchanger, execution::ports::CodeHost,
 };
 
 pub use state::ConversationsState;
@@ -24,7 +24,7 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: FileReaders + 'static,
 {
     Router::<ConversationsState<R, H, X, D>>::new()
         .typed_post(create_conversation::handler::<R, H, X, D>)

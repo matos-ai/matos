@@ -12,6 +12,7 @@ use matos_common::{CardId, ConversationId, CoreError};
 use matos_core::{
     MatosUseCase,
     domain::{
+        attachment::ports::FileReaders,
         authorization::Subject,
         budget::{ReservationStatus, reservation::estimate},
         card::edit::EditCard,
@@ -25,7 +26,6 @@ use matos_core::{
             },
         },
         delegation::{delegate_to_mcp, ports::TokenExchanger},
-        document::ports::DocumentReaderFactory,
         execution::ports::CodeHost,
         provider::KeyRefusal,
     },
@@ -171,7 +171,7 @@ fn refusal(error: TurnError) -> ApiError {
         (status = 403, description = "Agents may not use conversations", body = matos_handlers::errors::ApiErrorResponse),
         (status = 404, description = "No such conversation for the caller", body = matos_handlers::errors::ApiErrorResponse),
         (status = 409, description = "turn_in_progress, conversation_full, captain_not_configured, captain_needs_api_key (its provider is only connected with a Claude Code token), captain_account_unusable (the account chosen for it was removed, disabled or belongs to someone else) or captain_unavailable", body = matos_handlers::errors::ApiErrorResponse),
-        (status = 422, description = "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
+        (status = 422, description = "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF or audio uploads of the caller", body = matos_handlers::errors::ApiErrorResponse),
     ),
     security(("bearer_auth" = []))
 )]
@@ -185,7 +185,7 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: FileReaders + 'static,
 {
     let subject = caller.subject();
     let message = request.into_message()?;
@@ -280,7 +280,7 @@ async fn run_turn<R, H, X, D>(
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: FileReaders + 'static,
 {
     let history_bytes: usize = turn.history.iter().map(|message| message.text.len()).sum();
     let estimate = estimate(
@@ -342,7 +342,7 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: FileReaders + 'static,
 {
     let worker = tokio::spawn(execute(
         state.clone(),
@@ -415,7 +415,7 @@ where
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
-    D: DocumentReaderFactory + 'static,
+    D: FileReaders + 'static,
 {
     let sink = ChannelSink {
         sender,

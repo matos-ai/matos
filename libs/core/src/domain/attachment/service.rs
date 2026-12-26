@@ -2,7 +2,7 @@ use bytes::Bytes;
 use matos_common::{CardId, ConversationMessageId, CoreError, OrganizationId};
 
 use super::{
-    Attachment, AttachmentId, Home, MAX_PER_MESSAGE, MediaType, checked_limit, effective_limit,
+    Attachment, AttachmentId, Home, MAX_PER_MESSAGE, checked_limit, effective_limit,
     ports::{AttachmentRepository, AttachmentStore},
 };
 use crate::domain::{
@@ -189,9 +189,12 @@ pub async fn claim_documents<R: AttachmentRepository>(
     message_id: ConversationMessageId,
 ) -> Result<(), CoreError> {
     let claimed = claim(attachments, subject, ids, Home::Message(message_id)).await?;
-    if claimed.iter().any(|file| file.media_type != MediaType::Pdf) {
+    if claimed
+        .iter()
+        .any(|file| file.media_type.readable().is_none())
+    {
         return Err(CoreError::Invalid(
-            "a conversation takes PDF files only".into(),
+            "a conversation takes PDF and audio files only".into(),
         ));
     }
     Ok(())

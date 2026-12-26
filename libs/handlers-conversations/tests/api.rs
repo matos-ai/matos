@@ -38,6 +38,10 @@ use matos_core::{
             ports::{CatalogModel, ModelCatalog},
             service::PutProvider,
         },
+        transcription::{
+            AudioClip, SpeakerTurn, TranscriptionText,
+            ports::{Transcriber, TranscriberFactory},
+        },
     },
     infrastructure::{
         attachment::{AttachmentStorage, MemoryAttachmentStore},
@@ -302,6 +306,33 @@ impl DocumentReader for FakeReaders {
     }
 }
 
+impl TranscriberFactory for FakeReaders {
+    type Bound = Self;
+
+    fn bind(&self, _: &ProviderAccess) -> Self {
+        self.clone()
+    }
+}
+
+impl Transcriber for FakeReaders {
+    async fn transcribe(
+        &self,
+        _: &ModelRef,
+        audio: AudioClip,
+    ) -> Result<TranscriptionText, CoreError> {
+        self.reads.lock().unwrap().push(audio.file_name);
+        Ok(TranscriptionText {
+            text: "Bonjour. Salut.".into(),
+            turns: [("a", "Bonjour."), ("b", "Salut.")]
+                .map(|(speaker, text)| SpeakerTurn {
+                    speaker: speaker.into(),
+                    text: text.into(),
+                })
+                .into(),
+        })
+    }
+}
+
 static FILES: LazyLock<MemoryAttachmentStore> = LazyLock::new(MemoryAttachmentStore::default);
 
 struct FakeCatalog;
@@ -457,7 +488,7 @@ async fn serve_with_deadline(
         Arc::new(FakeHost),
         exchanger,
         PriceBook::default(),
-        readers.clone(),
+        (readers.clone(), readers.clone()),
     )
     .with_deadline(deadline);
     let app: Router = router::<(), _, _, _, _>(state).layer(Extension(caller));
@@ -1658,7 +1689,7 @@ async fn upload(pool: &PgPool, organization: &Organization, name: &str, bytes: &
 async fn assign_reader(pool: &PgPool, organization: &Organization) {
     sqlx::query(
         r#"UPDATE model_assignments
-           SET assignments = jsonb_set(assignments, '{reader}', '{"provider": "mistral", "model": "mistral-ocr-latest"}')
+           SET assignments = assignments || '{"reader": {"provider": "mistral", "model": "mistral-ocr-latest"}, "transcriber": {"provider": "mistral", "model": "voxtral-mini-latest"}}'
            WHERE organization_id = $1"#,
     )
     .bind(organization.id.0)
@@ -1769,7 +1800,57 @@ async fn without_a_reader_the_captain_is_told_which_role_is_missing() {
 }
 
 #[tokio::test]
-async fn files_need_a_message_and_must_be_pdfs() {
+async fn a_recording_is_transcribed_with_its_voices_apart_and_once_for_all() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    let file = upload(&pool, &organization, "point.mp3", b"ID3 un point").await;
+    let runtime = FakeRuntime::scripted(
+        &pool,
+        vec![
+            vec![Act::ReadDocument(1)],
+            vec![Act::ReadDocument(1), Act::ReadDocument(1)],
+        ],
+    );
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let created = post(
+        &server,
+        json!({"message": "Résume ce point", "attachment_ids": [file]}),
+    )
+    .await;
+    assert_eq!(created.status(), 201);
+    let created: Value = created.json().await.unwrap();
+    let id = created["id"].as_str().unwrap();
+
+    server.turn(id, json!({})).await.text().await.unwrap();
+    assign_reader(&pool, &organization).await;
+    let turn = server.turn(id, json!({"message": "Et là ?"})).await;
+    turn.text().await.unwrap();
+
+    let locals = server.runtime.locals.lock().unwrap().clone();
+    assert!(!locals[0].succeeded && locals[0].text.contains("« Transcripteur »"));
+    assert_eq!(locals[0].summary, "point.mp3 : aucun Transcripteur choisi");
+    assert!(
+        locals[1]
+            .text
+            .contains("Voix 1 : Bonjour.\nVoix 2 : Salut.")
+    );
+    assert_eq!(
+        locals[1].summary,
+        "point.mp3, 2 voix, partie 1/1, transcrit par voxtral-mini-latest"
+    );
+    assert_eq!(locals[1], locals[2]);
+    assert_eq!(*server.readers.reads.lock().unwrap(), ["point.mp3"]);
+}
+
+#[tokio::test]
+async fn files_need_a_message_and_must_be_readable() {
     let Some(pool) = pool().await else { return };
     let organization = organization(&pool).await;
     configure_captain(&pool, &organization).await;

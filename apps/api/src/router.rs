@@ -89,7 +89,7 @@ pub struct SignIn {
 pub fn router<
     A: Analytics + 'static,
     C: ModelCatalog + 'static,
-    T: TranscriberFactory + 'static,
+    T: TranscriberFactory + Clone + 'static,
     D: DocumentReaderFactory + Clone + 'static,
     R: CaptainRuntime + 'static,
     X: TokenExchanger + 'static,
@@ -114,10 +114,12 @@ pub fn router<
     let github_hook =
         matos_handlers_cards::hooks_router(github.apps.clone(), adapters.github_hook.secret);
     let github_apps = github.apps.clone();
-    let executor_documents = matos_handlers_transcriptions::executor_router(
-        state.usecase.clone(),
+    let file_readers = (
         adapters.intake.document_readers.clone(),
+        adapters.intake.transcribers.clone(),
     );
+    let executor_documents =
+        matos_handlers_transcriptions::executor_router(state.usecase.clone(), file_readers.clone());
     let protected = Router::new()
         .merge(matos_handlers_identity::router())
         .merge(matos_handlers_runs::router())
@@ -149,7 +151,7 @@ pub fn router<
         .merge(matos_handlers_transcriptions::router(
             state.usecase.clone(),
             adapters.intake.transcribers,
-            adapters.intake.document_readers.clone(),
+            adapters.intake.document_readers,
         ))
         .merge(matos_handlers_conversations::router(
             ConversationsState::new(
@@ -158,7 +160,7 @@ pub fn router<
                 github.apps.clone(),
                 adapters.captain.exchanger,
                 matos_runtime_rig::price_book(),
-                adapters.intake.document_readers,
+                file_readers,
             ),
         ))
         .merge(matos_handlers_integrations::router(

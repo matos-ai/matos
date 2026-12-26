@@ -1,4 +1,4 @@
-use matos_common::CoreError;
+use matos_common::{CoreError, OrganizationId};
 use matos_macros::transactional;
 
 use super::MatosUseCase;
@@ -63,6 +63,26 @@ impl MatosUseCase {
                 other => TranscribeError::Core(other),
             })?;
         Ok(Transcription { text, turns, model })
+    }
+
+    pub(super) async fn transcriber_for_run(
+        &self,
+        organization_id: OrganizationId,
+        initiated_by: Option<&str>,
+    ) -> Result<Option<PreparedTranscription>, CoreError> {
+        let Some(model) = self
+            .model_assignments_for(organization_id)
+            .await?
+            .and_then(|assignments| assignments.transcriber)
+        else {
+            return Ok(None);
+        };
+        let ModelTarget { model, access, .. } = self
+            .model_target(organization_id, initiated_by, model)
+            .await?;
+        Ok(access
+            .filter(usable)
+            .map(|access| PreparedTranscription { model, access }))
     }
 
     #[transactional(model_assignment, authz)]

@@ -355,10 +355,7 @@ mod tests {
             vec![Step::Text("Vu.")],
         ]);
         let backend = Backend::new(Duration::ZERO);
-        let file = ModelAttachment {
-            media_type: MediaType::Png,
-            bytes: Bytes::from_static(b"\x89PNG"),
-        };
+        let file = ModelAttachment::new(MediaType::Png, Bytes::from_static(b"\x89PNG")).unwrap();
         let mut with_file = roomy();
         with_file.attachments = vec![file.clone()];
 
