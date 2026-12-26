@@ -1,4 +1,10 @@
 import type { Schemas } from '#/api/api.client'
+import {
+	type ModelChoice,
+	type ModelChoiceGroup,
+	type ModelSource,
+	NO_CHOICE,
+} from '#/domain/agent-team/model-choice'
 import type { ProviderKind } from '#/domain/providers/model'
 
 export type Assignments = Schemas.ModelAssignmentsDto
@@ -329,74 +335,72 @@ export function assignmentsOf(
 	}
 }
 
-export interface ModelOption {
-	value: string
-	model: string
-}
-
-export interface ModelGroup {
-	label: string
-	options: ReadonlyArray<ModelOption>
-}
-
 /** Modèles du catalogue qui savent tenir le rôle, groupés par fournisseur. */
 export function catalogGroups(
 	spec: RoleSpec,
 	models: ReadonlyArray<Schemas.ModelResponse>,
-	providerName: (kind: ProviderKind) => string,
+	source: (kind: ProviderKind) => ModelSource,
 	usable: (kind: ProviderKind) => boolean,
-): ModelGroup[] {
+): ModelChoiceGroup[] {
 	if (spec.capability === 'harness') return []
 	const capability = spec.capability
-	const groups = new Map<ProviderKind, ModelOption[]>()
+	const groups = new Map<ProviderKind, string[]>()
 	for (const model of models) {
 		if (!model.capabilities[capability] || !usable(model.provider)) continue
 		if (spec.key === 'reader' && model.provider !== 'mistral') continue
 		if (spec.key === 'transcriber' && model.provider === 'anthropic') continue
-		const options = groups.get(model.provider) ?? []
-		options.push({
-			value: encodeRef({ provider: model.provider, model: model.id }),
-			model: model.id,
-		})
-		groups.set(model.provider, options)
+		groups.set(model.provider, [
+			...(groups.get(model.provider) ?? []),
+			model.id,
+		])
 	}
-	return [...groups].map(([kind, options]) => ({
-		label: providerName(kind),
-		options,
+	return [...groups].map(([kind, ids]) => ({
+		...source(kind),
+		providerKey: kind,
+		models: ids,
 	}))
 }
 
 export function harnessGroups(
 	harnesses: ReadonlyArray<Schemas.HarnessResponse>,
+	source: (kind: ProviderKind, name: string) => ModelSource,
 	usable: (kind: ProviderKind) => boolean,
-): ModelGroup[] {
+): ModelChoiceGroup[] {
 	return harnesses
 		.filter((harness) => usable(harness.provider))
 		.map((harness) => ({
-			label: harness.name,
-			options: harness.models.map((model) => ({ value: model, model })),
+			...source(harness.provider, harness.name),
+			providerKey: harness.id,
+			models: harness.models,
 		}))
 }
 
-/** Le modèle choisi s'il manque au catalogue, pour ne jamais l'effacer en silence. */
+export function choiceOf(value: string): ModelChoice {
+	const ref = decodeRef(value)
+	return ref ? { model: ref.model, providerKey: ref.provider } : NO_CHOICE
+}
+
+export function refValue({ model, providerKey }: ModelChoice): string {
+	return model
+		? encodeRef({ provider: providerKey as ProviderKind, model })
+		: ''
+}
+
+/** Ajoute le modèle choisi s'il manque aux groupes, pour ne jamais l'effacer en silence. */
 export function withCurrent(
-	groups: ReadonlyArray<ModelGroup>,
-	current: string,
-	unavailable = false,
-): ReadonlyArray<ModelGroup> {
-	if (!current) return groups
-	if (groups.some((g) => g.options.some((o) => o.value === current)))
-		return groups
-	const model = decodeRef(current)?.model ?? current
-	return [
-		unavailable
-			? {
-					label: 'Indisponible : aucune clé',
-					options: [{ value: current, model: `${model} (indisponible)` }],
-				}
-			: { label: 'Choix actuel', options: [{ value: current, model }] },
-		...groups,
-	]
+	groups: ReadonlyArray<ModelChoiceGroup>,
+	{ model, providerKey }: ModelChoice,
+	source: ModelSource | undefined,
+): ReadonlyArray<ModelChoiceGroup> {
+	const own = groups.find((group) => group.providerKey === providerKey)
+	if (!model || own?.models.includes(model)) return groups
+	if (own)
+		return groups.map((group) =>
+			group === own ? { ...own, models: [model, ...own.models] } : group,
+		)
+	return source
+		? [{ ...source, providerKey, models: [model] }, ...groups]
+		: groups
 }
 
 export function describeAssignmentsError(error: unknown): string {

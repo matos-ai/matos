@@ -3,6 +3,7 @@ import {
 	currentProviderLabel,
 	firstChoice,
 	initialsOf,
+	kindSource,
 	lacksProvider,
 	modelChoiceGroups,
 	modelLabel,
@@ -45,6 +46,26 @@ describe('model choice', () => {
 		])
 		expect(groups[0]?.models).toEqual(harnesses[0]?.models)
 		expect(modelChoiceGroups(harnesses, [])).toEqual([])
+	})
+
+	it('names a kind after its only provider, and counts them otherwise', () => {
+		expect(kindSource('anthropic', [PERSO, OFF, LOCAL])).toEqual({
+			type: 'claude_code',
+			name: 'Perso',
+			detail: 'Claude Code · Personnel',
+			label: 'Perso · Claude Code (personnel)',
+		})
+		expect(kindSource('anthropic', [PERSO, TEAM])).toMatchObject({
+			type: 'anthropic',
+			name: 'Anthropic',
+			detail: '2 fournisseurs',
+		})
+		expect(kindSource('openai', [PERSO], 'Codex')).toEqual({
+			type: 'openai',
+			name: 'Codex',
+			detail: undefined,
+			label: 'Codex',
+		})
 	})
 
 	it('starts on the default model of the first usable provider', () => {

@@ -2,17 +2,24 @@ import { useState } from 'react'
 import { useNotice } from '#/components/layout/notice'
 import { harnessOfModel, hasUsableKey } from '#/domain/agent-team/harness'
 import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
+import {
+	kindSource,
+	type ModelChoice,
+	type ModelSource,
+} from '#/domain/agent-team/model-choice'
 import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import {
 	useModelAssignments,
 	useModelCatalog,
 	usePutModelAssignments,
 } from '#/domain/providers/hooks/use-model-assignments'
+import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 import { useOrgProviders } from '#/domain/providers/hooks/use-providers'
 import { kindName, type ProviderKind } from '#/domain/providers/model'
 import {
 	assignmentsOf,
 	catalogGroups,
+	choiceOf,
 	decodeRef,
 	describeAssignmentsError,
 	draftOf,
@@ -27,6 +34,7 @@ import {
 	ROLE_SPECS,
 	type RoleDraft,
 	type RoleKey,
+	refValue,
 	sameFallbacks,
 	suggestedDraft,
 	withCurrent,
@@ -44,6 +52,7 @@ export function ModelRolesSection({ canManage }: Props) {
 	const harnesses = useHarnesses().data?.harnesses ?? []
 	const keySource = useKeySources()
 	const organization = useOrgProviders().data?.providers
+	const { providers } = useProviderList()
 	const put = usePutModelAssignments()
 	const [edits, setEdits] = useState<Partial<RoleDraft>>({})
 	const [fallbackEdits, setFallbackEdits] = useState<FallbackDraft | null>(null)
@@ -81,83 +90,68 @@ export function ModelRolesSection({ canManage }: Props) {
 	const dirty =
 		ROLE_SPECS.some(({ key }) => draft[key] !== saved[key]) ||
 		!sameFallbacks(fallbacks, savedFallbacks)
-	const providerName = kindName
+
+	const unusableSource = (kind: ProviderKind): ModelSource => ({
+		type: kind,
+		name: 'Indisponible',
+		detail: `${kindName(kind)}, aucune clé`,
+		label: `${kindName(kind)} · indisponible`,
+	})
 
 	const rows: RoleRow[] = ROLE_SPECS.map((spec) => {
 		const value = draft[spec.key]
 		const suggested =
 			edits[spec.key] === undefined && prefill[spec.key] !== undefined
-		const offered =
-			spec.capability === 'harness'
-				? harnessGroups(harnesses, usable)
-				: catalogGroups(
-						spec,
-						models,
-						providerName,
-						spec.key === 'embeddings' ? shared : usable,
-					)
-		const unavailable = withoutKey(
-			spec.capability === 'harness'
-				? harnessOfModel(harnesses, value)?.provider
-				: decodeRef(value)?.provider,
-		)
-		const personal = personalOnly(
-			spec.capability === 'harness'
-				? harnessOfModel(harnesses, value)?.provider
-				: decodeRef(value)?.provider,
-		)
-		const groups = withCurrent(offered, value, unavailable)
-		const chosen = isFallbackRole(spec.key)
-			? firstFallback(fallbacks, spec.key)
-			: null
-		const fallback =
-			chosen === null
-				? undefined
-				: {
-						value: chosen,
-						model: decodeRef(chosen)?.model ?? null,
-						groups: withCurrent(
-							offered,
-							chosen,
-							withoutKey(decodeRef(chosen)?.provider),
-						),
-					}
-		if (!value)
-			return {
-				spec,
-				value,
-				model: null,
-				provider: null,
-				where: null,
-				groups,
-				fallback,
-				suggested,
-			}
-		if (spec.capability === 'harness') {
-			return {
-				spec,
-				value,
-				model: value,
-				provider: harnessOfModel(harnesses, value)?.name ?? null,
-				where: 'Cloud',
-				groups,
-				suggested,
-				unavailable,
-				personal,
-			}
+		const inHarness = spec.capability === 'harness'
+		const harness = inHarness ? harnessOfModel(harnesses, value) : undefined
+		const ref = inHarness ? null : decodeRef(value)
+		const kind = harness?.provider ?? ref?.provider
+		const serving =
+			spec.key === 'embeddings'
+				? providers.filter((provider) => provider.scope === 'organization')
+				: providers
+		const source = (of: ProviderKind, name?: string) =>
+			kindSource(of, serving, name)
+		const offered = inHarness
+			? harnessGroups(harnesses, source, usable)
+			: catalogGroups(
+					spec,
+					models,
+					source,
+					spec.key === 'embeddings' ? shared : usable,
+				)
+		const currentSource = (of: ProviderKind | undefined, name?: string) => {
+			if (!of) return undefined
+			return withoutKey(of) ? unusableSource(of) : source(of, name)
 		}
-		const ref = decodeRef(value)
+		const choice = inHarness
+			? { model: value, providerKey: harness?.id ?? '' }
+			: choiceOf(value)
+		const fallbackChoice = isFallbackRole(spec.key)
+			? choiceOf(firstFallback(fallbacks, spec.key))
+			: undefined
 		return {
 			spec,
-			value,
-			model: ref?.model ?? value,
-			provider: ref ? providerName(ref.provider) : null,
-			where: ref?.provider === 'openai_compatible' ? 'Local' : 'Cloud',
-			groups,
-			fallback,
+			choice,
+			model: value ? (ref?.model ?? value) : null,
+			provider: harness?.name ?? (ref ? kindName(ref.provider) : null),
+			where: !value
+				? null
+				: ref?.provider === 'openai_compatible'
+					? 'Local'
+					: 'Cloud',
+			groups: withCurrent(offered, choice, currentSource(kind, harness?.name)),
+			fallback: fallbackChoice && {
+				choice: fallbackChoice,
+				groups: withCurrent(
+					offered,
+					fallbackChoice,
+					currentSource(decodeRef(refValue(fallbackChoice))?.provider),
+				),
+			},
 			suggested,
-			unavailable,
-			personal,
+			unavailable: withoutKey(kind),
+			personal: personalOnly(kind),
 		}
 	})
 
@@ -189,11 +183,14 @@ export function ModelRolesSection({ canManage }: Props) {
 			missing={missingRoles(draft).map((spec) => spec.label)}
 			saveError={saveError}
 			notice={notice}
-			onChange={(key: RoleKey, value: string) =>
-				setEdits((prev) => ({ ...prev, [key]: value }))
+			onChange={(key: RoleKey, choice: ModelChoice) =>
+				setEdits((prev) => ({
+					...prev,
+					[key]: key === 'executor' ? choice.model : refValue(choice),
+				}))
 			}
-			onFallback={(role: FallbackRole, value: string) =>
-				setFallbackEdits(withFirstFallback(fallbacks, role, value))
+			onFallback={(role: FallbackRole, choice: ModelChoice) =>
+				setFallbackEdits(withFirstFallback(fallbacks, role, refValue(choice)))
 			}
 			onSave={save}
 			onReset={() => {

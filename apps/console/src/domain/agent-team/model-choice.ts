@@ -1,23 +1,65 @@
 import type { Harness } from '#/domain/agent-team/harness'
 import type { ProviderList } from '#/domain/providers/hooks/use-provider-list'
-import { type Provider, providerLabel } from '#/domain/providers/model'
+import {
+	kindName,
+	type Provider,
+	type ProviderKind,
+	type ProviderTypeId,
+	providerLabel,
+	providerType,
+	SCOPE_NAMES,
+} from '#/domain/providers/model'
 
 export interface ModelChoice {
 	model: string
 	providerKey: string
 }
 
-export interface ModelChoiceGroup {
-	providerKey: string
+export interface ModelSource {
+	type: ProviderTypeId
+	name: string
+	detail?: string
 	label: string
-	provider: Provider
+}
+
+export interface ModelChoiceGroup extends ModelSource {
+	providerKey: string
 	models: ReadonlyArray<string>
 }
+
+export const NO_CHOICE: ModelChoice = { model: '', providerKey: '' }
 
 export const NO_PROVIDER_LABEL = 'Aucun fournisseur choisi'
 
 export function choiceValue({ model, providerKey }: ModelChoice): string {
 	return providerKey ? `${providerKey}|${model}` : model
+}
+
+export function providerSource(provider: Provider): ModelSource {
+	return {
+		type: provider.type,
+		name: provider.name,
+		detail: `${providerType(provider.type).name} · ${SCOPE_NAMES[provider.scope]}`,
+		label: providerLabel(provider),
+	}
+}
+
+export function kindSource(
+	kind: ProviderKind,
+	providers: ReadonlyArray<Provider>,
+	name = kindName(kind),
+): ModelSource {
+	const serving = providers.filter(
+		(provider) => provider.enabled && provider.kind === kind,
+	)
+	const [only] = serving
+	if (only && serving.length === 1) return providerSource(only)
+	return {
+		type: kind,
+		name,
+		detail: serving.length > 1 ? `${serving.length} fournisseurs` : undefined,
+		label: name,
+	}
 }
 
 export function modelChoiceGroups(
@@ -27,9 +69,8 @@ export function modelChoiceGroups(
 	return providers
 		.filter((provider) => provider.enabled)
 		.map((provider) => ({
+			...providerSource(provider),
 			providerKey: provider.id,
-			label: providerLabel(provider),
-			provider,
 			models: harnesses
 				.filter((harness) => harness.provider === provider.kind)
 				.flatMap((harness) => harness.models),
@@ -47,7 +88,7 @@ export function firstChoice(
 			return { model: harness.default_model, providerKey: provider.id }
 		}
 	}
-	return { model: '', providerKey: '' }
+	return NO_CHOICE
 }
 
 export function currentProviderLabel(

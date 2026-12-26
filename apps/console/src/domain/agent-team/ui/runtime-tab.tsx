@@ -244,7 +244,10 @@ export function RuntimeTab({
 								fallbackProviderKey: choice.providerKey,
 							})
 						}
-						onClear={() => onChange(NO_FALLBACK)}
+						clear={{
+							label: 'Retirer le modèle de repli',
+							onClear: () => onChange(NO_FALLBACK),
+						}}
 					/>
 				</FieldRow>
 				<p className="m-0 border-t px-4 py-2.5 text-muted-foreground">

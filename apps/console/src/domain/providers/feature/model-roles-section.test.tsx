@@ -127,12 +127,10 @@ describe('suggested role models', () => {
 		) as HTMLElement
 		expect(await within(judge).findByText('Suggéré')).toBeTruthy()
 		expect(
-			(
-				within(judge).getByRole('combobox', {
-					name: 'Modèle : Juge',
-				}) as HTMLSelectElement
-			).value,
-		).toBe('anthropic|claude-haiku-5-5')
+			within(judge).getByRole('button', {
+				name: 'Juge, modèle : Claude Haiku 5.5, Principale',
+			}),
+		).toBeTruthy()
 
 		await user.click(
 			within(section).getByRole('button', { name: 'Enregistrer' }),
