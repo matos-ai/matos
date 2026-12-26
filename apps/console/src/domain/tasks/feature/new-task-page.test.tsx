@@ -561,19 +561,24 @@ describe('NewTaskPage', () => {
 			'GET /api/v1/team/agents': {
 				items: [
 					agent(AGENT_LEAD, 'Veille légale (lead)'),
-					agent(GENERALIST, 'Généraliste', { generalist: true, model: '' }),
+					agent(GENERALIST, 'Généraliste', {
+						generalist: true,
+						model: 'claude-sonnet-5-5',
+					}),
 				],
 			},
 		}
 
-		const pickModel = async (model: string) => {
+		const pickModel = async (model: string | RegExp) => {
 			const user = userEvent.setup()
 			await user.click(await screen.findByRole('button', { name: /^Agent : / }))
 			expect(
 				screen.queryByRole('menuitemradio', { name: /Généraliste/ }),
 			).toBeNull()
 			await user.click(
-				await screen.findByRole('menuitem', { name: 'Sans agent spécialisé' }),
+				await screen.findByRole('menuitem', {
+					name: /Généraliste.*Sans agent spécialisé/,
+				}),
 			)
 			fireEvent.click(await screen.findByRole('menuitemradio', { name: model }))
 		}
@@ -609,13 +614,48 @@ describe('NewTaskPage', () => {
 			)
 		})
 
+		it('keeps the own model of the Généraliste with Auto', async () => {
+			const fetchMock = mockApi(WITH_GENERALIST)
+			await render()
+			await write('Résume ce ticket')
+			await pickModel('gpt-6-sol')
+			await pickModel(/^Auto.*claude-sonnet-5-5/)
+
+			expect(
+				screen.queryByRole('button', { name: /^Retirer Modèle/ }),
+			).toBeNull()
+			await send()
+			await waitFor(() =>
+				expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).toMatchObject({
+					assignee_agent_id: GENERALIST,
+				}),
+			)
+			expect(jsonBody(fetchMock, 'POST', '/api/v1/cards')).not.toHaveProperty(
+				'model',
+			)
+		})
+
+		it('finds the Généraliste with the search', async () => {
+			mockApi(WITH_GENERALIST)
+			const user = userEvent.setup()
+			await render()
+			await user.click(await screen.findByRole('button', { name: /^Agent : / }))
+			await user.type(screen.getByLabelText('Rechercher un agent'), 'general')
+			expect(
+				await screen.findByRole('menuitem', { name: /Généraliste/ }),
+			).toBeTruthy()
+			expect(screen.queryAllByRole('menuitemradio')).toHaveLength(0)
+		})
+
 		it('offers only the models of a connected provider', async () => {
 			mockApi(WITH_GENERALIST)
 			const user = userEvent.setup()
 			await render()
 			await user.click(await screen.findByRole('button', { name: /^Agent : / }))
 			await user.click(
-				await screen.findByRole('menuitem', { name: 'Sans agent spécialisé' }),
+				await screen.findByRole('menuitem', {
+					name: /Généraliste.*Sans agent spécialisé/,
+				}),
 			)
 			expect(
 				await screen.findByRole('menuitemradio', { name: 'gpt-6-mini' }),

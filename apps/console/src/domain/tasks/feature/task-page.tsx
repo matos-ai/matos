@@ -69,6 +69,7 @@ import {
 	useIsCancelling,
 } from '#/domain/tasks/hooks/use-cancel-run'
 import { cardDetailFilters } from '#/domain/tasks/hooks/use-comment-thread'
+import { useRunModels } from '#/domain/tasks/hooks/use-run-models'
 import { useRunningCardIds } from '#/domain/tasks/hooks/use-running-cards'
 import {
 	discardFailedComment,
@@ -192,6 +193,7 @@ export function TaskPage({ pathId }: Props) {
 	const changeAgent = useChangeCardAgent()
 	const refresh = useRefreshCard()
 	const agentOf = useAgentOf()
+	const models = useRunModels()
 	const [message, notify] = useNotice()
 	const consents = useTaskConsents(id)
 	const activeRuns = useActiveRuns().data?.items
@@ -306,7 +308,9 @@ export function TaskPage({ pathId }: Props) {
 
 	const task = toTask(detail.data.card)
 	const comments: PendingComment[] = detail.data.comments
-	const agent = agentOf(task.agentId)
+	const assigned = agentOf(task.agentId)
+	const agent = { ...assigned, model: task.card.model ?? assigned.model }
+	const generalist = team?.find((a) => a.generalist)
 	const parent = task.parentId
 		? tasks.find((t) => t.id === task.parentId)
 		: undefined
@@ -517,6 +521,35 @@ export function TaskPage({ pathId }: Props) {
 				onError: conflictOr("Le changement d'assignation a échoué"),
 			},
 		)
+
+	const changeModel = (model: string | null) => {
+		if (!generalist) return
+		const kept = task.agentId === generalist.id
+		update.mutate(
+			{
+				path: { card_id: task.id },
+				body: {
+					...(kept ? {} : { assignee_agent_id: generalist.id }),
+					model,
+					expected_version: task.version,
+				},
+			},
+			{
+				onSuccess: (patched) => {
+					notify(
+						kept
+							? 'Modèle modifié, à partir du prochain message'
+							: `Assignée à ${agentOf(generalist.id).name}`,
+					)
+					adopt(patched.agent_run)
+				},
+				onError: (error) =>
+					(error as { code?: string } | null)?.code === 'model_not_available'
+						? notify("Ce modèle n'est servi par aucun fournisseur connecté")
+						: conflictOr('Le changement de modèle a échoué')(error),
+			},
+		)
+	}
 
 	return (
 		<>
@@ -793,6 +826,9 @@ export function TaskPage({ pathId }: Props) {
 									agents={team ?? []}
 									value={task.agentId ?? ''}
 									onChange={changeAssignee}
+									models={generalist ? models : undefined}
+									runModel={task.card.model}
+									onRunModel={changeModel}
 								/>
 							}
 							model={agent.model}

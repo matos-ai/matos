@@ -1314,3 +1314,137 @@ async fn a_model_no_connected_provider_serves_is_a_422_and_starts_nothing() {
         .unwrap();
     assert_eq!(runs, 0);
 }
+
+impl Fixture {
+    async fn patch(&self, card_id: &str, body: Value) -> (u16, Value) {
+        let response = reqwest::Client::new()
+            .patch(format!("{}/api/v1/cards/{card_id}", self.base))
+            .json(&body)
+            .send()
+            .await
+            .unwrap();
+        (response.status().as_u16(), response.json().await.unwrap())
+    }
+
+    async fn version(&self, card_id: &str) -> i32 {
+        sqlx::query_scalar("SELECT version FROM cards WHERE id = $1::uuid")
+            .bind(card_id)
+            .fetch_one(&self.pool)
+            .await
+            .unwrap()
+    }
+
+    async fn reply(&self, card_id: &str) -> Option<String> {
+        let (status, posted) = self
+            .post(
+                &format!("/api/v1/cards/{card_id}/comments"),
+                json!({"body": "Continue", "interrupt": true}),
+            )
+            .await;
+        assert_eq!(status, 201, "{posted}");
+        let run_id = posted["agent_run"]["run_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{posted}"))
+            .parse()
+            .unwrap();
+        self.task_model(run_id).await.2
+    }
+}
+
+#[tokio::test]
+async fn the_model_of_a_task_serves_every_reply_until_a_member_goes_back_to_the_agents() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.openai().await;
+    let generalist = fixture.generalist().await;
+    let created: Value = fixture
+        .create_card(json!({"title": "Résumer le ticket", "model": "gpt-6.1-sol"}))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let card = created["id"].as_str().unwrap();
+    assert_eq!(created["model"], "gpt-6.1-sol");
+
+    assert_eq!(fixture.reply(card).await.as_deref(), Some("gpt-6.1-sol"));
+
+    let version = fixture.version(card).await;
+    let (status, patched) = fixture
+        .patch(
+            card,
+            json!({"expected_version": version, "model": "gpt-6-luna"}),
+        )
+        .await;
+    assert_eq!(status, 200, "{patched}");
+    assert_eq!(patched["model"], "gpt-6-luna");
+    assert_eq!(patched["assignee_agent_id"], generalist.id.0.to_string());
+    assert_eq!(fixture.reply(card).await.as_deref(), Some("gpt-6-luna"));
+
+    let version = fixture.version(card).await;
+    let (status, patched) = fixture
+        .patch(card, json!({"expected_version": version, "model": null}))
+        .await;
+    assert_eq!(status, 200, "{patched}");
+    assert_eq!(patched["model"], Value::Null);
+    assert_ne!(fixture.reply(card).await.as_deref(), Some("gpt-6-luna"));
+}
+
+#[tokio::test]
+async fn another_agent_does_not_inherit_the_model_of_the_task_unless_it_is_given_with_it() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    fixture.openai().await;
+    fixture.generalist().await;
+    let first = fixture.agent("darnold", &[]).await;
+    let second = fixture.agent("garrick", &[]).await;
+    let created: Value = fixture
+        .create_card(json!({"title": "Résumer le ticket", "model": "gpt-6.1-sol"}))
+        .await
+        .json()
+        .await
+        .unwrap();
+    let card = created["id"].as_str().unwrap();
+
+    let version = fixture.version(card).await;
+    let (status, patched) = fixture
+        .patch(
+            card,
+            json!({"expected_version": version, "assignee_agent_id": first.id, "model": "gpt-6-luna"}),
+        )
+        .await;
+    assert_eq!(status, 200, "{patched}");
+    assert_eq!(patched["model"], "gpt-6-luna");
+
+    let version = fixture.version(card).await;
+    let (status, patched) = fixture
+        .patch(
+            card,
+            json!({"expected_version": version, "assignee_agent_id": second.id}),
+        )
+        .await;
+    assert_eq!(status, 200, "{patched}");
+    assert_eq!(patched["model"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_task_model_no_connected_provider_serves_is_a_422_and_changes_nothing() {
+    let Some(fixture) = fixture().await else {
+        return;
+    };
+    let agent = fixture.agent("darnold", &[]).await;
+    let card = fixture.card(Some(&agent)).await;
+    let id = card.id.to_string();
+
+    let (status, refused) = fixture
+        .patch(
+            &id,
+            json!({"expected_version": card.version, "model": "gpt-6.1-sol"}),
+        )
+        .await;
+
+    assert_eq!(status, 422);
+    assert_eq!(refused["code"], "model_not_available", "{refused}");
+    assert_eq!(fixture.version(&id).await, card.version);
+}

@@ -245,6 +245,7 @@ export namespace Schemas {
     estimate?: (EstimateDto | null) | undefined;
     id: CardId;
     labels: Array<string>;
+    model?: (string | null) | undefined;
     parent_id?: (CardId | null) | undefined;
     priority: PriorityDto;
     project?: (ProjectRefResponse | null) | undefined;
@@ -963,6 +964,7 @@ export namespace Schemas {
     estimate?: (EstimateDto | null) | undefined;
     expected_version: number;
     labels?: (Array<string> | null) | undefined;
+    model?: (string | null) | undefined;
     parent_id?: (CardId | null) | undefined;
     priority?: (PriorityDto | null) | undefined;
     project_id?: (ProjectId | null) | undefined;

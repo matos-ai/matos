@@ -3,17 +3,15 @@ import { Cpu, Folder } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import type { Schemas } from '#/api/api.client'
 import { useDefaultAgent } from '#/domain/agent-team/hooks/use-default-agent'
-import { useHarnesses } from '#/domain/agent-team/hooks/use-harnesses'
 import { useTeamAgents } from '#/domain/agent-team/hooks/use-team-agents'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
 import { useProjects } from '#/domain/projects/hooks/use-projects'
-import { useKeySources } from '#/domain/providers/hooks/use-key-sources'
 import { rememberHandoff } from '#/domain/tasks/handoff'
 import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
+import { useRunModels } from '#/domain/tasks/hooks/use-run-models'
 import { useCreateCard } from '#/domain/tasks/hooks/use-tasks'
 import { repositoryOffer } from '#/domain/tasks/repository-offer'
 import { AUTO, initialChoice, usableSpecialists } from '#/domain/tasks/routing'
-import { runModelGroups } from '#/domain/tasks/run-model'
 import { taskPathId } from '#/domain/tasks/task-ids'
 import { AgentMenu } from '#/domain/tasks/ui/agent-menu'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
@@ -60,8 +58,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 	const agents = useTeamAgents().data?.items ?? []
 	const projects = useProjects(false).data?.items ?? []
 	const defaultAgent = useDefaultAgent().data?.agent_id ?? undefined
-	const harnesses = useHarnesses().data?.harnesses ?? []
-	const keySource = useKeySources()
+	const models = useRunModels()
 	const create = useCreateCard()
 	const files = useAttachmentDrafts()
 	const navigate = useNavigate()
@@ -73,7 +70,6 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 
 	const generalist = agents.find((a) => a.generalist)
 	const routable = usableSpecialists(agents).length >= 2
-	const models = runModelGroups(harnesses, keySource)
 	const chosenId = picked ?? initialChoice(agents, agentId, defaultAgent)
 	const automatic = chosenId === AUTO && routable
 	const agent = agents.find((a) => a.id === chosenId)
@@ -198,7 +194,7 @@ export function TaskComposer({ agentId, autoFocus = false, heading }: Props) {
 							setRunModel(null)
 						}}
 						models={generalist ? models : undefined}
-						runModel={runModel ?? ''}
+						runModel={runModel}
 						onRunModel={(model) => {
 							if (!generalist) return
 							setPicked(generalist.id)

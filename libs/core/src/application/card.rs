@@ -8,7 +8,7 @@ use crate::{
         authorization::Subject,
         card::{
             Card, CardComment, Column,
-            attributes::{Attributes, CardFilter, Repositories},
+            attributes::{Attributes, CardFilter, Repositories, TaskModel},
             detail::{CardDetail, CardDetailService},
             edit::{CardEditService, EditCard},
             link::{CardLinkService, LinkCard},
@@ -227,6 +227,7 @@ impl MatosUseCase {
                     assignee_agent_id: command.assignee_agent,
                     parent_id: command.parent,
                     repositories: Repositories::try_from(command.repositories)?,
+                    model: command.model.map(TaskModel::try_from).transpose()?,
                     ..Attributes::default()
                 },
                 ..CreateCard::default()

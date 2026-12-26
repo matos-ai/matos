@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT c.id, c.organization_id, c.title, c.description, c.\"column\",\n                   c.provenance_transcript_id, c.provenance_start, c.provenance_end, c.provenance_quote,\n                   c.created_by_run, c.created_by_subject, c.created_by_actor, c.version, c.created_at, c.updated_at,\n                   COALESCE(t.repository, p.repository) AS \"repository_hint?\",\n                   c.client_id, cl.name AS \"client_name?\", c.project_id, p.name AS \"project_name?\",\n                   c.acceptance_criteria, c.priority, c.due_date, c.assignee_subject, c.labels, c.repositories, c.estimate,\n                   c.assignee_agent_id, c.parent_id\n            FROM cards c\n            LEFT JOIN transcripts t ON t.id = c.provenance_transcript_id\n            LEFT JOIN clients cl ON cl.id = c.client_id\n            LEFT JOIN projects p ON p.id = c.project_id\n            WHERE c.organization_id = $1 AND c.id = $2\n            FOR UPDATE OF c\n            ",
+  "query": "\n            SELECT c.id, c.organization_id, c.title, c.description, c.\"column\",\n                   c.provenance_transcript_id, c.provenance_start, c.provenance_end, c.provenance_quote,\n                   c.created_by_run, c.created_by_subject, c.created_by_actor, c.version, c.created_at, c.updated_at,\n                   COALESCE(t.repository, p.repository) AS \"repository_hint?\",\n                   c.client_id, cl.name AS \"client_name?\", c.project_id, p.name AS \"project_name?\",\n                   c.acceptance_criteria, c.priority, c.due_date, c.assignee_subject, c.labels, c.repositories, c.estimate,\n                   c.assignee_agent_id, c.parent_id, c.model\n            FROM cards c\n            LEFT JOIN transcripts t ON t.id = c.provenance_transcript_id\n            LEFT JOIN clients cl ON cl.id = c.client_id\n            LEFT JOIN projects p ON p.id = c.project_id\n            WHERE c.organization_id = $1 AND c.id = $2\n            FOR UPDATE OF c\n            ",
   "describe": {
     "columns": [
       {
@@ -147,6 +147,11 @@
         "ordinal": 28,
         "name": "parent_id",
         "type_info": "Uuid"
+      },
+      {
+        "ordinal": 29,
+        "name": "model",
+        "type_info": "Text"
       }
     ],
     "parameters": {
@@ -184,8 +189,9 @@
       false,
       true,
       true,
+      true,
       true
     ]
   },
-  "hash": "ff2a3ac500f7113f91c57eb70c5ea859e43e1b0a63364b7502c294447de8502b"
+  "hash": "76de93229b01a399f935f8bd46e29ee76468a2c775064b016a9e1f362faad294"
 }

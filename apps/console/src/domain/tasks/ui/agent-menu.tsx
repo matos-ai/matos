@@ -25,21 +25,25 @@ export interface MenuAgent {
 	hue: number
 	description: string
 	generalist: boolean
+	model: string
 }
 
 interface Props {
 	agents: ReadonlyArray<MenuAgent>
 	value: string
 	onChange: (agentId: string) => void
-	/** Les modèles proposés sous « Sans agent spécialisé » ; absent, l'entrée n'apparaît pas. */
+	/** Les modèles proposés avec le Généraliste ; absent, il est un agent comme les autres. */
 	models?: ReadonlyArray<ModelGroup>
-	runModel?: string
-	onRunModel?: (model: string) => void
+	/** Le modèle qui remplace celui du Généraliste ; null garde le sien. */
+	runModel?: string | null
+	onRunModel?: (model: string | null) => void
 	/** Propose « Automatique » en tête : le Routeur choisit l'agent à l'envoi. */
 	auto?: boolean
 }
 
 const AUTO_LABEL = 'Automatique'
+const OWN_MODEL = 'auto'
+const GENERALIST_HINT = 'Sans agent spécialisé'
 
 function AutoIcon() {
 	return (
@@ -58,22 +62,22 @@ export function AgentMenu({
 	value,
 	onChange,
 	models,
-	runModel = '',
+	runModel = null,
 	onRunModel,
 	auto = false,
 }: Props) {
 	const [query, setQuery] = useState('')
 	const selected = agents.find((agent) => agent.id === value)
 	const automatic = auto && value === AUTO
-	const showsAuto =
-		auto && normalize(`${AUTO_LABEL} routeur`).includes(normalize(query))
-	const offersModels = models !== undefined && onRunModel !== undefined
+	const matches = (text: string) => normalize(text).includes(normalize(query))
+	const generalist =
+		models && onRunModel ? agents.find((agent) => agent.generalist) : undefined
+	const showsGeneralist =
+		generalist !== undefined && matches(`${generalist.name} ${GENERALIST_HINT}`)
+	const showsAuto = auto && matches(`${AUTO_LABEL} routeur`)
 	const shown = agents.filter(
 		(agent) =>
-			!(offersModels && agent.generalist) &&
-			normalize(`${agent.name} ${agent.description}`).includes(
-				normalize(query),
-			),
+			agent !== generalist && matches(`${agent.name} ${agent.description}`),
 	)
 	return (
 		<DropdownMenu onOpenChange={() => setQuery('')}>
@@ -141,44 +145,69 @@ export function AgentMenu({
 							</DropdownMenuRadioItem>
 						))}
 					</DropdownMenuRadioGroup>
-					{shown.length === 0 && !showsAuto ? <NoResult /> : null}
+					{shown.length === 0 && !showsAuto && !showsGeneralist ? (
+						<NoResult />
+					) : null}
 				</div>
-				{offersModels ? (
+				{generalist && showsGeneralist ? (
 					<>
 						<DropdownMenuSeparator className="my-0" />
 						<div className="p-1">
 							<DropdownMenuSub>
 								<DropdownMenuSubTrigger>
-									Sans agent spécialisé
+									<PixelCrab hue={generalist.hue} />
+									<span className="grid min-w-0">
+										<span className="truncate text-[13px] font-medium">
+											{generalist.name}
+										</span>
+										<span className="truncate text-xs text-muted-foreground">
+											{GENERALIST_HINT}
+										</span>
+									</span>
 								</DropdownMenuSubTrigger>
-								<DropdownMenuSubContent className="squircle max-h-80 w-60 overflow-auto rounded-xl">
-									{models.length === 0 ? (
+								<DropdownMenuSubContent className="squircle max-h-80 w-60 overflow-auto rounded-xl max-sm:translate-x-43">
+									<DropdownMenuRadioGroup
+										value={
+											value === generalist.id ? (runModel ?? OWN_MODEL) : ''
+										}
+										onValueChange={(model) =>
+											onRunModel?.(model === OWN_MODEL ? null : model)
+										}
+									>
+										<DropdownMenuRadioItem value={OWN_MODEL}>
+											<span className="grid min-w-0">
+												<span className="truncate text-[13px] font-medium">
+													Auto
+												</span>
+												<span className="truncate text-xs text-muted-foreground">
+													{generalist.model
+														? `Son modèle : ${generalist.model}`
+														: 'Le modèle par défaut'}
+												</span>
+											</span>
+										</DropdownMenuRadioItem>
+										{models?.map((group) => (
+											<DropdownMenuSection
+												key={group.harness}
+												label={group.harness}
+											>
+												{group.models.map((model) => (
+													<DropdownMenuRadioItem
+														key={model}
+														value={model}
+														className="font-mono text-[12.5px]"
+													>
+														{model}
+													</DropdownMenuRadioItem>
+												))}
+											</DropdownMenuSection>
+										))}
+									</DropdownMenuRadioGroup>
+									{models?.length === 0 ? (
 										<DropdownMenuItem disabled>
 											Aucun fournisseur connecté
 										</DropdownMenuItem>
-									) : (
-										<DropdownMenuRadioGroup
-											value={runModel}
-											onValueChange={onRunModel}
-										>
-											{models.map((group) => (
-												<DropdownMenuSection
-													key={group.harness}
-													label={group.harness}
-												>
-													{group.models.map((model) => (
-														<DropdownMenuRadioItem
-															key={model}
-															value={model}
-															className="font-mono text-[12.5px]"
-														>
-															{model}
-														</DropdownMenuRadioItem>
-													))}
-												</DropdownMenuSection>
-											))}
-										</DropdownMenuRadioGroup>
-									)}
+									) : null}
 								</DropdownMenuSubContent>
 							</DropdownMenuSub>
 						</div>
