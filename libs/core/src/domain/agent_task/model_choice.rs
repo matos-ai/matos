@@ -4,7 +4,7 @@ use matos_common::ProviderKeyId;
 use crate::domain::{
     crew::ModelChoice,
     execution::harness::Harness,
-    provider::{KeyUse, ModelRef, ModelTarget, ProviderAccess, ProviderKey},
+    provider::{KeyUse, ModelRef, ModelTarget, ProviderAccess, ProviderKey, effort::Effort},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -35,6 +35,7 @@ pub struct ServedChoice {
     pub key: ProviderKeyId,
     pub access: ProviderAccess,
     pub paused: bool,
+    pub effort: Option<Effort>,
 }
 
 impl ServedChoice {
@@ -64,12 +65,18 @@ impl ServedChoice {
                 model: choice.model.clone(),
             });
         };
+        let model = ModelRef {
+            provider: key.kind,
+            model: choice.model.clone(),
+            key: None,
+        };
         Ok(Self {
             harness,
             model: choice.model.clone(),
             provider,
             key: key.id,
             paused: key.paused_at(now),
+            effort: choice.effort.filter(|effort| effort.accepted_by(&model)),
             access: ProviderAccess::from(key),
         })
     }
@@ -91,6 +98,7 @@ impl ServedChoice {
             },
             access: Some(self.access.clone()),
             fallbacks: Vec::new(),
+            effort: self.effort,
         }
     }
 }
@@ -136,6 +144,7 @@ pub fn for_run(declared: &[ModelChoice], served: Served, requested: Option<&str>
         .take(1)
         .map(|choice| ServedChoice {
             model: requested.to_owned(),
+            effort: None,
             ..choice
         })
         .collect())
@@ -193,6 +202,7 @@ mod tests {
         ModelChoice {
             key: key.id,
             model: model.into(),
+            effort: Some(Effort::Medium),
         }
     }
 
@@ -235,6 +245,9 @@ mod tests {
         assert_eq!(target.model.model, "gemini-3.1-pro-preview");
         assert_eq!(target.access.and_then(|access| access.key), Some(google.id));
         assert!(target.fallbacks.is_empty());
+        assert_eq!(target.effort, None);
+        let sonnet = serve(&shared(ProviderKind::Anthropic), SONNET).unwrap();
+        assert_eq!(sonnet.target().effort, Some(Effort::Medium));
     }
 
     #[test]
@@ -324,6 +337,8 @@ mod tests {
             run(Some("claude-opus-5-5")),
             [(anthropic.id, "claude-opus-5-5".into())]
         );
+        let undeclared = for_run(&declared, served(), Some("claude-opus-5-5")).unwrap();
+        assert_eq!(undeclared[0].effort, None);
         assert_eq!(run(Some("gpt-6-luna")), []);
         assert_eq!(
             for_run(&declared, Err(ChoiceRefusal::Gone), Some(SONNET)),

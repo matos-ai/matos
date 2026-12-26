@@ -312,6 +312,7 @@ mod tests {
                 base_url: base_url.map(str::to_owned),
             }),
             fallbacks: Vec::new(),
+            effort: None,
         }
     }
 
@@ -377,6 +378,7 @@ mod tests {
                     },
                     access: None,
                     fallbacks: Vec::new(),
+                    effort: None,
                 })
                 .is_err()
         );
@@ -437,6 +439,7 @@ mod tests {
             },
             access: None,
             fallbacks: Vec::new(),
+            effort: None,
         };
         let resolved = clients.resolve(&local).unwrap();
         assert_eq!(resolved.provider, "openai");
@@ -449,6 +452,7 @@ mod tests {
             },
             access: None,
             fallbacks: Vec::new(),
+            effort: None,
         };
         assert!(matches!(
             clients.resolve(&anthropic),

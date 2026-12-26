@@ -63,7 +63,7 @@ use crate::{
         },
         github_user::GitIdentity,
         member::Member,
-        provider::{KeyUse, ModelAssignments, ModelRef},
+        provider::{KeyUse, ModelAssignments, effort::Effort},
         run::{
             Run, RunStatus, RunSubject, StepKind,
             event::{EVENTS_MAX_PER_RUN, RunEventDraft, SequencedRunEvent},
@@ -990,16 +990,18 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             .usecase
             .card_replies(organization_id, context.card_id)
             .await?;
-        let (mode, model, provider_keys, prompt) = match &agent {
+        let (mode, model, effort, provider_keys, prompt) = match &agent {
             None => (
                 ExecutionMode::Change,
                 model.clone(),
+                None,
                 Vec::new(),
                 build_prompt(&context.repository, &context.base_branch, &card, &replies),
             ),
             Some(source) => {
                 let mode = ExecutionMode::of_writes(source.task.allow_writes);
-                let (model, provider_keys) = self.agent_model(context, source, model).await?;
+                let (model, effort, provider_keys) =
+                    self.agent_model(context, source, model).await?;
                 let prompt = build_agent_prompt(
                     &context.repository,
                     &context.base_branch,
@@ -1008,7 +1010,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                     source,
                     mode,
                 );
-                (mode, model, provider_keys, prompt)
+                (mode, model, effort, provider_keys, prompt)
             }
         };
         let mut identifiers = vec![run_id.0, card.id.0, organization_id.0];
@@ -1095,6 +1097,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             branch,
             prompt,
             model,
+            effort,
             max_turns: self.config.max_turns,
             deadline: self.config.deadline,
             mode,
@@ -1403,7 +1406,7 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         context: &ExecutionContext,
         source: &ExecutionAgentSource,
         fallback: &ExecutorModel,
-    ) -> Result<(ExecutorModel, Vec<ProviderKeyId>), CoreError> {
+    ) -> Result<(ExecutorModel, Option<Effort>, Vec<ProviderKeyId>), CoreError> {
         let run = &context.run;
         let requested = source.task.model.as_ref().map(|model| model.model.as_str());
         let declared = source.agent.model_choices();
@@ -1424,13 +1427,14 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
                 self.usecase
                     .freeze_agent_task_model(run.organization_id, run.id, &first.model_ref())
                     .await?;
-                return Ok((model, keys_of(&choices)));
+                return Ok((model, first.effort, keys_of(&choices)));
             }
         }
         if let Some(frozen) = requested
             && let Ok(model) = ExecutorModel::try_from(frozen.to_owned())
         {
-            return Ok((model, Vec::new()));
+            let effort = source.agent.effort_on(&model.model_ref());
+            return Ok((model, effort, Vec::new()));
         }
         let harness = agent_harness(&source.agent.model, fallback);
         let user_default = match self
@@ -1451,20 +1455,11 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
         let chosen = agent_executor_model(&source.agent.model, user_default.as_deref(), fallback);
         let frozen = self
             .usecase
-            .freeze_agent_task_model(
-                run.organization_id,
-                run.id,
-                &ModelRef {
-                    provider: chosen.harness().provider(),
-                    model: chosen.as_str().to_owned(),
-                    key: None,
-                },
-            )
+            .freeze_agent_task_model(run.organization_id, run.id, &chosen.model_ref())
             .await?;
-        Ok((
-            ExecutorModel::try_from(frozen.model).unwrap_or(chosen),
-            Vec::new(),
-        ))
+        let model = ExecutorModel::try_from(frozen.model).unwrap_or(chosen);
+        let effort = source.agent.effort_on(&model.model_ref());
+        Ok((model, effort, Vec::new()))
     }
 
     async fn task_token(

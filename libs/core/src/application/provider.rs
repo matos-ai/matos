@@ -348,6 +348,7 @@ impl MatosUseCase {
         Ok(ModelTarget {
             access: keys.next(),
             fallbacks: keys.collect(),
+            effort: None,
             model,
         })
     }

@@ -573,6 +573,7 @@ impl<'a, T> Failover<'a, T> {
                 model: target.model.clone(),
                 access: Some(access.clone()),
                 fallbacks: Vec::new(),
+                effort: target.effort,
             };
             match call(single).await {
                 Ok(value) => {
@@ -772,11 +773,13 @@ pub fn target_of(
             model: model.clone(),
             access: Some(access),
             fallbacks: Vec::new(),
+            effort: None,
         }),
         (ProviderKind::OpenAiCompatible, None) => Ok(ModelTarget {
             model: model.clone(),
             access: None,
             fallbacks: Vec::new(),
+            effort: None,
         }),
         (kind, None) => Err(CoreError::Invalid(format!(
             "no {} key configured for this organization",
@@ -1738,6 +1741,7 @@ mod tests {
             },
             access: None,
             fallbacks: Vec::new(),
+            effort: None,
         }
     }
 

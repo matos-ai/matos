@@ -35,6 +35,7 @@ fn spec(deadline: Duration) -> TaskSpec {
         branch: "change/test-000000".into(),
         prompt: "test".into(),
         model: ExecutorModel::default(),
+        effort: None,
         max_turns: 1,
         deadline,
         mode: ExecutionMode::Change,

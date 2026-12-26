@@ -84,6 +84,7 @@ write_codex_config() {
     if [ "$mode" = change ]; then
       checkpoint_codex_notify
     fi
+    harness_effort_toml model_reasoning_effort
     cat <<CODEX_CONFIG
 model_provider = "matos"
 web_search = "disabled"
@@ -159,6 +160,7 @@ provider = "matos"
 alias = "matos"
 max_context_length = 262144
 VIBE_CONFIG
+  harness_effort_toml thinking >>"$VIBE_HOME/config.toml"
   if compress_available; then
     compress_vibe_hooks >"$VIBE_HOME/hooks.toml"
   fi
@@ -189,6 +191,7 @@ run_agent() {
           --include-partial-messages \
           --model "$MODEL" \
           --max-turns "$MAX_TURNS" \
+          ${MATOS_EFFORT:+--effort "$MATOS_EFFORT"} \
           --allowedTools "Read,Glob,Grep,Bash,Write,Agent" \
           --disallowedTools "Edit,MultiEdit,NotebookEdit"
       else
@@ -198,6 +201,7 @@ run_agent() {
           --include-partial-messages \
           --model "$MODEL" \
           --max-turns "$MAX_TURNS" \
+          ${MATOS_EFFORT:+--effort "$MATOS_EFFORT"} \
           --allowedTools "Read,Edit,Write,Glob,Grep,Bash,Agent"
       fi
       ;;
@@ -208,7 +212,8 @@ run_agent() {
     antigravity)
       export AGY_CLI_DISABLE_AUTO_UPDATE=true
       agy -p "$PROMPT" --output-format stream-json \
-        --dangerously-skip-permissions --model "$MODEL"
+        --dangerously-skip-permissions --model "$MODEL" \
+        ${MATOS_EFFORT:+--effort "$MATOS_EFFORT"}
       ;;
     mistral-vibe)
       run_vibe

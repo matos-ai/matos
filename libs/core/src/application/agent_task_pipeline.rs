@@ -820,7 +820,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders>
         if organization_model.is_same_model(&model) {
             model.key = organization_model.key;
         }
-        let target = self
+        let mut target = self
             .usecase
             .model_target(run.organization_id, Some(&run.initiated_by), model)
             .await?;
@@ -832,6 +832,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders>
             }
             return Err(missing(Some(target.model.provider)));
         }
+        target.effort = source.agent.effort_on(&target.model);
         Ok(target)
     }
 

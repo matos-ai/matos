@@ -13,11 +13,7 @@ use matos_core::domain::conversation::{
 };
 use tracing::{Instrument, info_span};
 
-use self::{
-    anthropic_stream::AnthropicStream,
-    openai_stream::{OpenAiStream, ReplayDialect},
-    tools::CaptainTools,
-};
+use self::{anthropic_stream::AnthropicStream, openai_stream::OpenAiStream, tools::CaptainTools};
 use crate::{
     args::LlmArgs,
     client::{Clients, Endpoint},
@@ -110,10 +106,7 @@ impl CaptainRuntime for RigCaptain {
             let system = system_prompt(&request.repositories, !request.documents.is_empty());
             let outcome = match endpoint {
                 Endpoint::Anthropic(api) => {
-                    let provider = AnthropicStream {
-                        api,
-                        model: model.to_owned(),
-                    };
+                    let provider = AnthropicStream::new(api, &request.target);
                     driver::run(
                         &provider,
                         &tools,
@@ -126,13 +119,7 @@ impl CaptainRuntime for RigCaptain {
                     .await
                 }
                 Endpoint::OpenAi { http, url, key } => {
-                    let provider = OpenAiStream {
-                        dialect: ReplayDialect::of(&url),
-                        http,
-                        url,
-                        key,
-                        model: model.to_owned(),
-                    };
+                    let provider = OpenAiStream::new(http, url, key, &request.target);
                     driver::run(
                         &provider,
                         &tools,

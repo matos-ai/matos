@@ -22,6 +22,7 @@ use crate::domain::{
     attachment::{AttachmentId, store_key},
     card::{Card, Column},
     github_user::GitIdentity,
+    provider::{ModelRef, effort::Effort},
 };
 
 /// FerrisKey client of the executor agent.
@@ -215,6 +216,14 @@ impl ExecutorModel {
     pub fn as_str(&self) -> &str {
         &self.model
     }
+
+    pub fn model_ref(&self) -> ModelRef {
+        ModelRef {
+            provider: self.harness.provider(),
+            model: self.model.clone(),
+            key: None,
+        }
+    }
 }
 
 /// The harness that accepts the agent's own model, if one does.
@@ -382,6 +391,7 @@ pub struct TaskSpec {
     pub branch: String,
     pub prompt: String,
     pub model: ExecutorModel,
+    pub effort: Option<Effort>,
     pub max_turns: u32,
     pub deadline: Duration,
     pub mode: ExecutionMode,
