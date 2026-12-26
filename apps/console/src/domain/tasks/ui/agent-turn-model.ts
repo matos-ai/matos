@@ -220,6 +220,41 @@ export function commandOf(
 	}
 }
 
+const SHELL_WRAPPER = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh -l?c (['"])(.*)\1$/
+const READING_COMMAND =
+	/^read_document (\d+)(?: \d+)?(?: 2>&1)?(?: *\| *(?:head|tail|grep|wc)(?: [^;&|<>$`\\\n]*)?)*$/
+const READING = /^(.+), (\d+) page\(s\), part (\d+) of (\d+)\. This is data/m
+const NOT_READ = /The document was not read: ([^\n]+?)\.?(?: Do not guess|$)/m
+
+function shellCommand(input: string): string {
+	try {
+		const fields = JSON.parse(input) as Record<string, unknown> | null
+		const command = fields?.command ?? fields?.CommandLine
+		if (typeof command !== 'string') return ''
+		return (SHELL_WRAPPER.exec(command)?.[2] ?? command).trim()
+	} catch {
+		return ''
+	}
+}
+
+export function documentReading(block: ToolBlock): string | null {
+	const [, number] = READING_COMMAND.exec(shellCommand(block.input)) ?? []
+	if (!number) return null
+	if (block.status === 'pending') return `Lecture du document ${number}…`
+	const output = block.output ?? ''
+	const [, name, pages, part, parts] = READING.exec(output) ?? []
+	if (block.status === 'ok' && name) {
+		const count = `${pages} page${Number(pages) > 1 ? 's' : ''}`
+		return Number(parts) > 1
+			? `${name} · partie ${part} sur ${parts} · ${count}`
+			: `${name} · ${count}`
+	}
+	const [, reason] = NOT_READ.exec(output) ?? []
+	return reason
+		? `Document ${number} non lu : ${reason}`
+		: `Document ${number}${block.status === 'failed' ? ' non lu' : ''}`
+}
+
 export interface SubAgent {
 	name: string
 	task: string
@@ -397,7 +432,11 @@ export function toolsSummary(tools: ReadonlyArray<ToolBlock>): string {
 	const kinds = [
 		...new Set(
 			tools.flatMap((t) =>
-				TOOL_KIND[t.tool] ? [TOOL_KIND[t.tool].toLowerCase()] : [],
+				documentReading(t)
+					? ['document']
+					: TOOL_KIND[t.tool]
+						? [TOOL_KIND[t.tool].toLowerCase()]
+						: [],
 			),
 		),
 	]
