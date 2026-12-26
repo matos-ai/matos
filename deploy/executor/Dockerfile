@@ -117,6 +117,7 @@ COPY --chmod=0644 attachments.sh /usr/local/bin/attachments.sh
 COPY --chmod=0755 checkpoint.sh /usr/local/bin/checkpoint.sh
 COPY --chmod=0644 harness.sh /usr/local/bin/harness.sh
 COPY --chmod=0644 compress.sh /usr/local/bin/compress.sh
+COPY --chmod=0644 memory.sh /usr/local/bin/memory.sh
 COPY --from=rtk /usr/local/bin/rtk /usr/local/bin/rtk
 COPY --chmod=0644 toolchain.sh /usr/local/bin/toolchain.sh
 COPY --chmod=0644 cache.sh /usr/local/bin/cache.sh
