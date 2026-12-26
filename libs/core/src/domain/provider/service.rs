@@ -92,6 +92,7 @@ fn target_of(model: ModelRef, accesses: Vec<ProviderAccess>) -> Option<ModelTarg
         model,
         access: Some(access),
         fallbacks: accesses.collect(),
+        effort: None,
     })
 }
 
@@ -285,6 +286,7 @@ where
                     model,
                     access: None,
                     fallbacks: Vec::new(),
+                    effort: None,
                 }),
                 (_, None) => Err(keys
                     .refusal
@@ -325,6 +327,7 @@ where
                     model,
                     access: None,
                     fallbacks: Vec::new(),
+                    effort: None,
                 }),
                 (_, None) => None,
             },

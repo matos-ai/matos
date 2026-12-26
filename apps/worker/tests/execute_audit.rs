@@ -18,14 +18,18 @@ use matos_core::{
         authorization::Subject,
         card::{Card, edit::EditCard, service::CreateCard},
         client::links::Change,
-        crew::service::CreateAgent,
+        crew::service::{CreateAgent, UpdateAgent},
         execution::{
             ExecutionMode, ExecutorStatus, GithubAppCredentials, TaskLine, TaskMarker, TaskOutcome,
             TaskSpec,
             issue_context::{ISSUES_PERMISSION_MISSING, IssueComment, IssueThread, IssueThreads},
             ports::{MockCodeHost, MockTaskRunner},
         },
-        provider::{ModelAssignments, ProviderKind},
+        provider::{
+            KeyPriority, ModelAssignments, ProviderKind,
+            effort::Effort,
+            keys::{AddKey, KeyOwner},
+        },
         skill::service::CreateSkill,
         user_provider::service::PutUserProvider,
     },
@@ -174,8 +178,9 @@ async fn world(allow_writes: bool) -> Option<World> {
                 ..human(organization_id, false)
             },
             agent.id,
-            matos_core::domain::crew::service::UpdateAgent {
+            UpdateAgent {
                 skills: Some(vec!["owasp".into()]),
+                config: Some(serde_json::json!({ "effort": "Élevé" })),
                 ..Default::default()
             },
         )
@@ -383,6 +388,7 @@ async fn an_audit_files_its_report_and_comments_as_the_agent_without_any_pull_re
         "claude-opus-5",
         "the agent's own model"
     );
+    assert_eq!(spec.effort, Some(Effort::High));
     assert!(
         spec.prompt
             .starts_with("Tu es une auditrice sécurité exigeante.")
@@ -1281,6 +1287,52 @@ async fn audit_of(
     let spec = specs.lock().unwrap()[0].clone();
     let (_, _, output) = step_output(&world.pool, world.run_id).await;
     (spec, output)
+}
+
+#[tokio::test]
+async fn the_fallback_model_of_the_agent_runs_the_repository_with_its_own_effort() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+    let admin = || human(world.organization_id, true);
+    let spare = world
+        .usecase
+        .add_provider_key(AddKey {
+            subject: admin(),
+            owner: KeyOwner::Organization,
+            kind: ProviderKind::Anthropic,
+            label: "Repli".into(),
+            secret: SecretToken::new("sk-ant-api03-spare"),
+            base_url: None,
+            priority: KeyPriority::default(),
+        })
+        .await
+        .unwrap()
+        .id;
+    world
+        .usecase
+        .update_crew_agent(
+            admin(),
+            AgentId(world.agent_id),
+            UpdateAgent {
+                config: Some(serde_json::json!({
+                    "providerKey": Uuid::now_v7(),
+                    "effort": "Élevé",
+                    "fallbackProviderKey": spare,
+                    "fallbackModel": "claude-sonnet-5-5",
+                    "fallbackEffort": "Faible",
+                })),
+                ..UpdateAgent::default()
+            },
+        )
+        .await
+        .unwrap();
+
+    let specs = audit_with_plan(&world).await;
+
+    let spec = specs.lock().unwrap()[0].clone();
+    assert_eq!(spec.model.as_str(), "claude-sonnet-5-5");
+    assert_eq!(spec.effort, Some(Effort::Low));
 }
 
 #[tokio::test]

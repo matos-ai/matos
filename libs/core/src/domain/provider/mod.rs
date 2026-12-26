@@ -1,3 +1,4 @@
+pub mod effort;
 pub mod keys;
 #[cfg(test)]
 pub(crate) mod memory;
@@ -11,6 +12,7 @@ use chrono::{DateTime, Utc};
 use matos_common::{CoreError, OrganizationId, ProviderKeyId, UnavailableReason};
 use serde::{Deserialize, Serialize};
 
+use self::effort::Effort;
 use crate::domain::{agent::SecretToken, execution::ExecutorModel};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -283,6 +285,7 @@ pub struct ModelTarget {
     pub model: ModelRef,
     pub access: Option<ProviderAccess>,
     pub fallbacks: Vec<ProviderAccess>,
+    pub effort: Option<Effort>,
 }
 
 /// A key a step set aside, and why.

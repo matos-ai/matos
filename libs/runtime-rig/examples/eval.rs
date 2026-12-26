@@ -59,6 +59,7 @@ fn target(cli: &Cli) -> Result<ModelTarget, Box<dyn std::error::Error>> {
         },
         access,
         fallbacks: Vec::new(),
+        effort: None,
     })
 }
 

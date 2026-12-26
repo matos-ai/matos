@@ -25,6 +25,7 @@ fn local(model: &str) -> ModelTarget {
         },
         access: None,
         fallbacks: Vec::new(),
+        effort: None,
     }
 }
 
@@ -289,6 +290,7 @@ async fn live_claude_extracts_the_actions_of_a_french_transcript() {
             base_url: None,
         }),
         fallbacks: Vec::new(),
+        effort: None,
     };
 
     let extraction = runtime.extract(&target, FRENCH_STANDUP).await.unwrap();

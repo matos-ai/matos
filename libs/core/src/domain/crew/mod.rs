@@ -7,7 +7,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use uuid::Uuid;
 
-use crate::domain::{execution::RepositoryRef, label::clean_label, provider::is_model_id};
+use crate::domain::{
+    execution::RepositoryRef,
+    label::clean_label,
+    provider::{ModelRef, effort::Effort, is_model_id, model_ref_of},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CrewAgent {
@@ -42,6 +46,7 @@ pub struct CrewAgent {
 pub struct ModelChoice {
     pub key: ProviderKeyId,
     pub model: String,
+    pub effort: Option<Effort>,
 }
 
 impl CrewAgent {
@@ -91,13 +96,28 @@ impl CrewAgent {
             .map(|(key, model)| ModelChoice {
                 key,
                 model: model.to_owned(),
+                effort: self.config.effort(FALLBACK_EFFORT_KEY),
             });
         std::iter::once(ModelChoice {
             key,
             model: self.model.clone(),
+            effort: self.config.effort(EFFORT_KEY),
         })
         .chain(fallback)
         .collect()
+    }
+
+    pub fn effort_on(&self, model: &ModelRef) -> Option<Effort> {
+        let own =
+            model_ref_of(&self.model, model.provider).is_none_or(|own| own.is_same_model(model));
+        let effort = if own {
+            self.config.effort(EFFORT_KEY)
+        } else if self.config.text(FALLBACK_MODEL_KEY) == Some(model.model.as_str()) {
+            self.config.effort(FALLBACK_EFFORT_KEY)
+        } else {
+            None
+        };
+        effort.filter(|effort| effort.accepted_by(model))
     }
 
     fn config_count(&self, key: &str) -> Option<usize> {
@@ -394,6 +414,8 @@ const AUTONOMY_KEY: &str = "autonomy";
 const PROVIDER_KEY_KEY: &str = "providerKey";
 const FALLBACK_PROVIDER_KEY_KEY: &str = "fallbackProviderKey";
 const FALLBACK_MODEL_KEY: &str = "fallbackModel";
+const EFFORT_KEY: &str = "effort";
+const FALLBACK_EFFORT_KEY: &str = "fallbackEffort";
 pub const MAX_DELEGATION_DEPTH: usize = 3;
 pub const MAX_DELEGATION_PARALLEL: usize = 10;
 const DELEGATION_DEPTH_KEY: &str = "dDepth";
@@ -440,6 +462,10 @@ impl AgentConfig {
             .get(name)
             .and_then(Value::as_str)
             .filter(|text| !text.is_empty())
+    }
+
+    fn effort(&self, name: &str) -> Option<Effort> {
+        self.text(name).and_then(Effort::from_setting)
     }
 
     pub fn as_map(&self) -> &Map<String, Value> {
@@ -611,6 +637,7 @@ pub fn closes_a_loop(agents: &[CrewAgent], agent: AgentId, parent: AgentId) -> b
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+    use crate::domain::provider::ProviderKind;
 
     pub(crate) fn agent(organization_id: OrganizationId, slug: &str) -> CrewAgent {
         let now = Utc::now();
@@ -794,6 +821,7 @@ pub(crate) mod tests {
             dev.config = AgentConfig::try_from(config).unwrap();
             dev.model_choices()
                 .into_iter()
+                .inspect(|choice| assert_eq!(choice.effort, None))
                 .map(|choice| (choice.key, choice.model))
                 .collect::<Vec<_>>()
         };
@@ -825,6 +853,49 @@ pub(crate) mod tests {
         ] {
             assert!(AgentConfig::try_from(refused.clone()).is_err(), "{refused}");
         }
+    }
+
+    #[test]
+    fn each_model_of_an_agent_keeps_its_own_effort() {
+        let mut dev = agent(OrganizationId::new(), "dev");
+        dev.model = "anthropic:claude-sonnet-5-5".into();
+        dev.config = AgentConfig::try_from(serde_json::json!({
+            "providerKey": ProviderKeyId::new(),
+            "effort": "Faible",
+            "fallbackProviderKey": ProviderKeyId::new(),
+            "fallbackModel": "gpt-6-luna",
+            "fallbackEffort": "Élevé",
+        }))
+        .unwrap();
+        let efforts: Vec<_> = dev
+            .model_choices()
+            .into_iter()
+            .map(|choice| choice.effort)
+            .collect();
+        assert_eq!(efforts, [Some(Effort::Low), Some(Effort::High)]);
+
+        let on = |dev: &CrewAgent, provider, model: &str| {
+            dev.effort_on(&ModelRef {
+                provider,
+                model: model.into(),
+                key: None,
+            })
+        };
+        let sonnet = "claude-sonnet-5-5";
+        assert_eq!(on(&dev, ProviderKind::Anthropic, sonnet), Some(Effort::Low));
+        assert_eq!(
+            on(&dev, ProviderKind::OpenAi, "gpt-6-luna"),
+            Some(Effort::High)
+        );
+        assert_eq!(on(&dev, ProviderKind::Anthropic, "claude-opus-5-5"), None);
+        dev.model = String::new();
+        assert_eq!(
+            on(&dev, ProviderKind::Anthropic, "claude-opus-5-5"),
+            Some(Effort::Low)
+        );
+        assert_eq!(on(&dev, ProviderKind::Anthropic, "claude-haiku-4-5"), None);
+        dev.config = AgentConfig::try_from(serde_json::json!({ "effort": "Auto" })).unwrap();
+        assert_eq!(on(&dev, ProviderKind::Anthropic, sonnet), None);
     }
 
     #[test]

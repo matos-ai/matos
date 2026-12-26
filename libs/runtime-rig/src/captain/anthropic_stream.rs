@@ -5,6 +5,7 @@ use matos_common::CoreError;
 use matos_core::domain::{
     conversation::turn::ToolSpec,
     integration::intervention::{ModelAttachment, ShownAs},
+    provider::{ModelTarget, effort::Effort},
 };
 use serde_json::{Value, json};
 
@@ -26,6 +27,25 @@ const ERROR_MAX_CHARS: usize = 300;
 pub(crate) struct AnthropicStream {
     pub api: Api,
     pub model: String,
+    pub effort: Option<Effort>,
+}
+
+impl AnthropicStream {
+    pub(crate) fn new(api: Api, target: &ModelTarget) -> Self {
+        Self {
+            api,
+            model: target.model.model.clone(),
+            effort: target.effort,
+        }
+    }
+
+    fn body(&self, request: &ModelRequest<'_>) -> Value {
+        let mut body = body(&self.model, request);
+        if let Some(effort) = self.effort {
+            body["output_config"] = json!({ "effort": effort.as_str() });
+        }
+        body
+    }
 }
 
 pub(crate) fn body(model: &str, request: &ModelRequest<'_>) -> Value {
@@ -220,7 +240,7 @@ impl Provider for AnthropicStream {
         let mut response = self
             .api
             .messages_request()
-            .json(&body(&self.model, request))
+            .json(&self.body(request))
             .send()
             .await
             .map_err(|error| {
@@ -531,6 +551,31 @@ mod tests {
         assert_eq!(body["messages"][0]["content"], "Bonjour");
     }
 
+    #[test]
+    fn the_effort_is_sent_only_when_there_is_one() {
+        let request = ModelRequest {
+            system: "s",
+            messages: &[Msg::User("Bonjour".into())],
+            tools: &[],
+            max_tokens: 1,
+        };
+        let sent = |effort| {
+            AnthropicStream {
+                api: Api::new(
+                    rig_reqwest::reqwest::Client::new(),
+                    "http://localhost",
+                    SecretToken::new("sk-ant-api03-test"),
+                ),
+                model: "claude-sonnet-5-5".into(),
+                effort,
+            }
+            .body(&request)["output_config"]
+                .clone()
+        };
+        assert_eq!(sent(Some(Effort::High)), json!({ "effort": "high" }));
+        assert_eq!(sent(None), Value::Null);
+    }
+
     #[tokio::test]
     async fn a_provider_refusal_of_a_file_comes_back_with_its_reason() {
         let app = axum::Router::new().route(
@@ -552,6 +597,7 @@ mod tests {
                 SecretToken::new("sk-ant-api03-test"),
             ),
             model: "claude-sonnet-5-5".into(),
+            effort: None,
         };
         let messages = [Msg::UserWithFiles {
             text: "t".into(),

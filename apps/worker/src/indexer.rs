@@ -254,6 +254,7 @@ mod tests {
             },
             access: None,
             fallbacks: Vec::new(),
+            effort: None,
         }
     }
 

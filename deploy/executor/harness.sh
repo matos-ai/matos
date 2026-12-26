@@ -7,3 +7,10 @@ harness_turn_cap_warning() {
       ;;
   esac
 }
+
+harness_effort_toml() {
+  local key="$1"
+  if [ -n "${MATOS_EFFORT:-}" ]; then
+    printf '%s = "%s"\n' "$key" "$MATOS_EFFORT"
+  fi
+}

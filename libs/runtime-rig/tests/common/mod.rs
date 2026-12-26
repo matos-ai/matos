@@ -296,6 +296,7 @@ pub fn target(kind: ProviderKind, model: &str, access: Option<ProviderAccess>) -
         },
         access,
         fallbacks: Vec::new(),
+        effort: None,
     }
 }
 

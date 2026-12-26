@@ -139,6 +139,9 @@ fn environment(config: &KubeRunnerConfig, spec: &TaskSpec, secret: &str) -> Vec<
         plain("PROMPT", &spec.prompt),
         plain("HOME", "/home/executor"),
     ];
+    if let Some(effort) = spec.effort {
+        variables.push(plain("MATOS_EFFORT", effort.as_str()));
+    }
     if !spec.attachments.is_empty() {
         variables.push(plain("ATTACHMENTS", attachments_json(proxy, spec)));
     }
@@ -437,6 +440,7 @@ mod tests {
             PushGuard, RepositoryCommands, RepositoryRef, TaskAttachment,
             issue_context::IssueContext, issue_context::IssueThreads,
         },
+        provider::effort::Effort,
     };
 
     use super::*;
@@ -451,6 +455,7 @@ mod tests {
             branch: "change/fix-the-bug-4e5f00".into(),
             prompt: "Fix the bug".into(),
             model: ExecutorModel::default(),
+            effort: None,
             max_turns: 50,
             deadline: Duration::from_secs(1800),
             mode: ExecutionMode::Change,
@@ -706,6 +711,23 @@ mod tests {
         assert_eq!(referenced, ["ANTHROPIC_API_KEY", "MATOS_TASK_TOKEN"]);
         let rendered = serde_json::to_string(&job).unwrap();
         assert!(!rendered.contains(TOKEN));
+    }
+
+    #[test]
+    fn the_effort_of_the_run_reaches_the_pod_and_auto_stays_silent() {
+        let spec = TaskSpec {
+            effort: Some(Effort::High),
+            ..spec()
+        };
+        let job = build_job(&config(), &spec, Some(&proxy()), None).unwrap();
+        assert_eq!(env(&job, "MATOS_EFFORT").value.as_deref(), Some("high"));
+
+        let auto = TaskSpec {
+            effort: None,
+            ..spec
+        };
+        let job = build_job(&config(), &auto, Some(&proxy()), None).unwrap();
+        assert!(!has_env(&job, "MATOS_EFFORT"));
     }
 
     #[test]

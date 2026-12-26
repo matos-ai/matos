@@ -45,6 +45,7 @@ use matos_core::{
         },
         provider::{
             KeyPriority, ModelAssignments, ModelRef, ProviderAccess, ProviderKind,
+            effort::Effort,
             keys::{AddKey, KeyOwner},
             service::PutProvider,
         },
@@ -213,6 +214,7 @@ type SeenAccess = (ProviderKind, String, Option<String>);
 struct Seen {
     system: Arc<Mutex<String>>,
     model: Arc<Mutex<String>>,
+    effort: Arc<Mutex<Option<Effort>>>,
     access: Arc<Mutex<Option<SeenAccess>>>,
     prompt: Arc<Mutex<String>>,
     attachments: Arc<Mutex<Vec<ModelAttachment>>>,
@@ -241,6 +243,7 @@ impl TaskRuntime for Script {
         *self.seen.prompt.lock().unwrap() = request.prompt.clone();
         *self.seen.attachments.lock().unwrap() = request.attachments.clone();
         *self.seen.model.lock().unwrap() = request.target.model.model.clone();
+        *self.seen.effort.lock().unwrap() = request.target.effort;
         *self.seen.access.lock().unwrap() = request.target.access.as_ref().map(|access| {
             (
                 access.kind,
@@ -1627,11 +1630,13 @@ async fn choose(world: &World, model: &str, config: Value) {
         .unwrap();
 }
 
+type Attempt = (String, Option<Effort>);
+
 async fn run_refusing_first_key(
     world: &World,
     oauth: &OAuth,
     refused: &'static str,
-) -> Vec<String> {
+) -> Vec<Attempt> {
     let runtime = RateLimitedFirstKey {
         refused,
         attempts: Arc::default(),
@@ -1653,7 +1658,7 @@ async fn run_refusing_first_key(
     .await
     .unwrap();
     let attempts = runtime.attempts.lock().unwrap();
-    attempts.iter().map(ToString::to_string).collect()
+    attempts.clone()
 }
 
 #[tokio::test]
@@ -1663,7 +1668,12 @@ async fn the_provider_chosen_for_the_agent_wins_over_the_initiators_default() {
         return;
     };
     let google = add_org_provider(&world, ProviderKind::Google, "google-0000").await;
-    choose(&world, "gemini-3.1-pro", json!({ "providerKey": google })).await;
+    choose(
+        &world,
+        "gemini-3.1-pro",
+        json!({ "providerKey": google, "effort": "Élevé" }),
+    )
+    .await;
     let script = script(vec![], "Fait.");
 
     pipeline(&world, &script, &oauth, &Gateway::default())
@@ -1676,6 +1686,30 @@ async fn the_provider_chosen_for_the_agent_wins_over_the_initiators_default() {
     assert_eq!(access.0, ProviderKind::Google);
     assert_eq!(access.1, "google-0000");
     assert_eq!(*script.seen.model.lock().unwrap(), "gemini-3.1-pro-preview");
+    assert_eq!(*script.seen.effort.lock().unwrap(), Some(Effort::High));
+}
+
+#[tokio::test]
+async fn an_agent_without_a_chosen_provider_still_runs_with_its_effort() {
+    let oauth = OAuth::new(3600, true);
+    let options = Options {
+        without_own_provider: true,
+        organization_provider: true,
+        ..Options::default()
+    };
+    let Some(world) = world(options, &oauth).await else {
+        return;
+    };
+    choose(&world, "claude-sonnet-5-5", json!({ "effort": "Moyen" })).await;
+    let script = script(vec![], "Fait.");
+
+    pipeline(&world, &script, &oauth, &Gateway::default())
+        .execute(world.run_id, None)
+        .await
+        .unwrap();
+
+    assert_eq!(*script.seen.model.lock().unwrap(), "claude-sonnet-5-5");
+    assert_eq!(*script.seen.effort.lock().unwrap(), Some(Effort::Medium));
 }
 
 #[tokio::test]
@@ -1692,15 +1726,23 @@ async fn a_failing_provider_hands_over_to_the_agents_fallback_model() {
         "claude-sonnet-5-5",
         json!({
             "providerKey": main,
+            "effort": "Faible",
             "fallbackProviderKey": google,
             "fallbackModel": "gemini-3.1-pro",
+            "fallbackEffort": "Élevé",
         }),
     )
     .await;
 
     let attempts = run_refusing_first_key(&world, &oauth, "sk-ant-main").await;
 
-    assert_eq!(attempts, ["sk-ant-main", "google-0000"]);
+    assert_eq!(
+        attempts,
+        [
+            ("sk-ant-main".to_owned(), Some(Effort::Low)),
+            ("google-0000".to_owned(), Some(Effort::High)),
+        ]
+    );
     assert_eq!(run_row(&world).await.0, "succeeded");
 }
 
@@ -1716,7 +1758,7 @@ async fn without_a_fallback_a_failing_provider_fails_the_run_and_no_other_key_is
 
     let attempts = run_refusing_first_key(&world, &oauth, "sk-ant-main").await;
 
-    assert_eq!(attempts, ["sk-ant-main"]);
+    assert_eq!(attempts, [("sk-ant-main".to_owned(), None)]);
     let (status, error) = run_row(&world).await;
     assert_eq!(status, "failed");
     let error = error.unwrap();
@@ -3041,7 +3083,7 @@ async fn delegating_what_the_task_does_not_list_or_to_a_stranger_creates_nothing
 #[derive(Clone)]
 struct RateLimitedFirstKey {
     refused: &'static str,
-    attempts: Arc<Mutex<Vec<String>>>,
+    attempts: Arc<Mutex<Vec<Attempt>>>,
 }
 
 impl TaskRuntime for RateLimitedFirstKey {
@@ -3052,7 +3094,10 @@ impl TaskRuntime for RateLimitedFirstKey {
         _: &T,
     ) -> Result<IntegratorReport, CoreError> {
         let secret = request.target.access.as_ref().unwrap().secret.expose();
-        self.attempts.lock().unwrap().push(secret.to_owned());
+        self.attempts
+            .lock()
+            .unwrap()
+            .push((secret.to_owned(), request.target.effort));
         if secret == self.refused {
             return Err(CoreError::Unavailable {
                 reason: UnavailableReason::RateLimited,
@@ -3130,7 +3175,7 @@ async fn a_rate_limited_key_hands_the_agent_task_to_the_next_key_and_the_step_sa
     assert_eq!(run_row(&world).await.0, "succeeded");
     assert_eq!(
         *runtime.attempts.lock().unwrap(),
-        ["sk-ant-org-key-0000", "sk-ant-org-key-0001"]
+        ["sk-ant-org-key-0000", "sk-ant-org-key-0001"].map(|key| (key.to_owned(), None))
     );
     let (used, skipped): (Option<Uuid>, Option<Value>) = sqlx::query_as(
         "SELECT provider_key_id, skipped_keys FROM run_steps WHERE run_id = $1 AND seq = 0",

@@ -21,7 +21,7 @@ use crate::{
     captain::{
         anthropic_stream::AnthropicStream,
         driver::{self, Provider},
-        openai_stream::{OpenAiStream, ReplayDialect},
+        openai_stream::OpenAiStream,
     },
     client::{Clients, Endpoint},
     error::RuntimeError,
@@ -99,20 +99,11 @@ impl RigIntegrator {
         async {
             match endpoint {
                 Endpoint::Anthropic(api) => {
-                    let provider = AnthropicStream {
-                        api,
-                        model: model.to_owned(),
-                    };
+                    let provider = AnthropicStream::new(api, &request.target);
                     conduct(&provider, system, request, tools, HARD_TIMEOUT_GRACE).await
                 }
                 Endpoint::OpenAi { http, url, key } => {
-                    let provider = OpenAiStream {
-                        dialect: ReplayDialect::of(&url),
-                        http,
-                        url,
-                        key,
-                        model: model.to_owned(),
-                    };
+                    let provider = OpenAiStream::new(http, url, key, &request.target);
                     conduct(&provider, system, request, tools, HARD_TIMEOUT_GRACE).await
                 }
             }
@@ -280,6 +271,7 @@ mod tests {
                 },
                 access: None,
                 fallbacks: Vec::new(),
+                effort: None,
             },
             prompt: "Carte : corriger le devis".into(),
             attachments: Vec::new(),
