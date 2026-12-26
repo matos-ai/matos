@@ -114,6 +114,7 @@ fn model_ref(provider: ProviderKind, model: &str) -> ModelRef {
     ModelRef {
         provider,
         model: model.into(),
+        key: None,
     }
 }
 

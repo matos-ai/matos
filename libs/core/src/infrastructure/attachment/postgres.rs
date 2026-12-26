@@ -252,6 +252,7 @@ impl AttachmentRepository for PgAttachmentRepository<'_> {
                 model: ModelRef {
                     provider: ProviderKind::try_from(row.provider.as_str())?,
                     model: row.model,
+                    key: None,
                 },
             })
         })

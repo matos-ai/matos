@@ -250,6 +250,7 @@ mod tests {
             model: ModelRef {
                 provider: ProviderKind::OpenAiCompatible,
                 model: "bge-m3".into(),
+                key: None,
             },
             access: None,
             fallbacks: Vec::new(),

@@ -8,7 +8,7 @@ use crate::domain::{
     agent::{SecretToken, Usage},
     attachment::Attachment,
     integration::intervention::ToolAnswer,
-    provider::{ModelTarget, NoTarget, TOKEN_ONLY_MESSAGE},
+    provider::{KeyRefusal, ModelTarget, NoTarget},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -140,8 +140,8 @@ pub enum TurnError {
     Full,
     #[error("no model can serve the Captain for this organization")]
     NotConfigured,
-    #[error("{}", TOKEN_ONLY_MESSAGE)]
-    TokenOnly,
+    #[error("{}", .0.message())]
+    Refused(KeyRefusal),
     #[error(transparent)]
     Core(#[from] CoreError),
 }
@@ -150,7 +150,7 @@ impl From<NoTarget> for TurnError {
     fn from(missing: NoTarget) -> Self {
         match missing {
             NoTarget::NotConfigured => Self::NotConfigured,
-            NoTarget::TokenOnly => Self::TokenOnly,
+            NoTarget::Refused(refusal) => Self::Refused(refusal),
         }
     }
 }

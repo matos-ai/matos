@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+	badgesOf,
 	currentProviderLabel,
 	firstChoice,
 	initialsOf,
@@ -96,6 +97,17 @@ describe('model choice', () => {
 		expect(initialsOf('Équipe produit')).toBe('ÉP')
 		expect(initialsOf('Perso')).toBe('PE')
 		expect(initialsOf('••••wxyz')).toBe('WX')
+	})
+
+	it('tells apart the accounts whose names start alike', () => {
+		expect(
+			badgesOf(['Claude api perso', 'Claide api OSS', 'Mistral Nath']),
+		).toEqual(['CP', 'CO', 'MN'])
+		expect(badgesOf(['Perso', 'Personnel', 'Équipe'])).toEqual([
+			'P1',
+			'P2',
+			'ÉQ',
+		])
 	})
 
 	it('says which provider serves the agent', () => {

@@ -6,6 +6,9 @@ export const CAPTAIN_MISSING_MESSAGE =
 export const CAPTAIN_TOKEN_MESSAGE =
 	'Le Capitaine ne peut pas utiliser un jeton Claude Code : ajoute une clé API Anthropic, ou choisis le modèle d’un autre fournisseur, dans Paramètres › Modèles.'
 
+export const CAPTAIN_ACCOUNT_MESSAGE =
+	'Le compte choisi pour le Capitaine n’est plus utilisable : il est supprimé, désactivé, ou personnel à une autre personne. Choisis-en un autre dans Paramètres › Modèles.'
+
 const UNAVAILABLE: Readonly<Record<string, string>> = {
 	rate_limited:
 		'Le fournisseur du modèle a refusé l’appel : trop de demandes, ou quota épuisé. Réessaie dans quelques minutes, ou choisis un autre modèle dans Paramètres › Modèles.',
@@ -38,6 +41,8 @@ export function chatErrorMessage(error: unknown): string {
 			return CAPTAIN_MISSING_MESSAGE
 		case 'captain_needs_api_key':
 			return CAPTAIN_TOKEN_MESSAGE
+		case 'captain_account_unusable':
+			return CAPTAIN_ACCOUNT_MESSAGE
 		case 'captain_unavailable':
 			return 'Le Capitaine ne peut pas agir pour vous : l’échange de jeton avec FerrisKey n’est pas configuré ou a été refusé.'
 		case 'provider_error':

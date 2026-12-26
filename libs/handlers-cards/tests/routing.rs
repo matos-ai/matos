@@ -315,6 +315,7 @@ impl Fixture {
         assignments.router = Some(ModelRef {
             provider: ProviderKind::OpenAiCompatible,
             model: ROUTER_MODEL.into(),
+            key: None,
         });
         sqlx::query(
             "INSERT INTO model_assignments (organization_id, assignments, updated_by, updated_at) VALUES ($1, $2, 'u', now())",

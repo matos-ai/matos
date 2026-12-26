@@ -270,6 +270,7 @@ mod tests {
             model: ModelRef {
                 provider: ProviderKind::Mistral,
                 model: "mistral-ocr".into(),
+                key: None,
             },
         }
     }

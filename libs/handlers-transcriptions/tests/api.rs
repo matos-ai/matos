@@ -300,6 +300,7 @@ async fn configure_transcriber(pool: &PgPool, organization: &Organization) {
     let chat = ModelRef {
         provider: ProviderKind::Mistral,
         model: "mistral-small".into(),
+        key: None,
     };
     let mut assignments = ModelAssignments::defaults("mistral-small", "mistral-embed");
     assignments.extractor = chat.clone();
@@ -309,6 +310,7 @@ async fn configure_transcriber(pool: &PgPool, organization: &Organization) {
     assignments.transcriber = Some(ModelRef {
         provider: ProviderKind::Mistral,
         model: "voxtral-mini-latest".into(),
+        key: None,
     });
     usecase
         .put_model_assignments(subject, assignments, &FakeCatalog)
@@ -328,6 +330,7 @@ async fn configure_reader(pool: &PgPool, organization: &Organization) {
     assignments.reader = Some(ModelRef {
         provider: ProviderKind::Mistral,
         model: "mistral-ocr-latest".into(),
+        key: None,
     });
     usecase
         .put_model_assignments(subject, assignments, &FakeCatalog)

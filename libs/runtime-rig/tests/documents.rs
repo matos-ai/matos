@@ -98,6 +98,7 @@ fn model() -> ModelRef {
     ModelRef {
         provider: ProviderKind::Mistral,
         model: "mistral-ocr-latest".into(),
+        key: None,
     }
 }
 

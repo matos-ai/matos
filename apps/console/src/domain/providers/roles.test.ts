@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import type { Schemas } from '#/api/api.client'
-import { kindSource } from '#/domain/agent-team/model-choice'
-import type { ProviderKind } from '#/domain/providers/model'
+import { kindSource, providerSource } from '#/domain/agent-team/model-choice'
+import { type ProviderKind, providersOf } from '#/domain/providers/model'
 import {
+	accountChoice,
+	accountsFor,
 	assignmentsOf,
 	catalogGroups,
 	choiceOf,
@@ -21,11 +23,13 @@ import {
 	ROLE_SPECS,
 	type RoleSpec,
 	refValue,
+	SILENT_ACCOUNT,
 	sameFallbacks,
 	suggestedDraft,
 	withCurrent,
 	withFirstFallback,
 } from '#/domain/providers/roles'
+import { keyResponse } from '#/test-utils/harnesses'
 
 const ASSIGNMENTS: Schemas.ModelAssignmentsDto = {
 	extractor: { provider: 'mistral', model: 'mistral-small-latest' },
@@ -40,10 +44,12 @@ function model(
 	id: string,
 	provider: Schemas.ProviderKindDto,
 	capabilities: Partial<Schemas.CapabilitiesResponse> = {},
+	key_ids: string[] = [`key-${provider}`],
 ): Schemas.ModelResponse {
 	return {
 		id,
 		provider,
+		key_ids,
 		display_name: id,
 		capabilities: {
 			chat: false,
@@ -61,6 +67,18 @@ const spec = (key: RoleSpec['key']) =>
 	ROLE_SPECS.find((s) => s.key === key) as RoleSpec
 const source = (kind: ProviderKind, name?: string) => kindSource(kind, [], name)
 const all = () => true
+const account = (
+	kind: ProviderKind,
+	extra: Partial<Schemas.KeyResponse> = {},
+	scope: 'organization' | 'personal' = 'organization',
+) => {
+	const [provider] = providersOf(
+		[{ kind, strategy: 'priority', keys: [keyResponse(kind, extra)] }],
+		scope,
+	)
+	if (!provider) throw new Error('no provider')
+	return provider
+}
 
 describe('model roles', () => {
 	it('places every step in exactly one group', () => {
@@ -75,6 +93,9 @@ describe('model roles', () => {
 		}
 		expect(decodeRef(encodeRef(ref))).toEqual(ref)
 		expect(decodeRef('')).toBeNull()
+		const pinned = { ...ref, key_id: 'o2' }
+		expect(encodeRef(pinned)).toBe('openai_compatible@o2|org/qwen3:32b')
+		expect(decodeRef(encodeRef(pinned))).toEqual(pinned)
 	})
 
 	it('builds a draft from the assignments and back', () => {
@@ -124,40 +145,95 @@ describe('model roles', () => {
 		expect(missingRoles(draftOf(ASSIGNMENTS))).toEqual([])
 	})
 
-	it('offers only the models able to serve a role', () => {
+	it('offers the models able to serve a role, account by account', () => {
+		const team = account('anthropic', { id: 'o1', label: 'Équipe' })
+		const oss = account('anthropic', { id: 'o2', label: 'OSS' })
+		const mistral = account('mistral')
+		const openai = account('openai')
 		const models = [
 			model('mistral-small-latest', 'mistral', { chat: true }),
-			model('mistral-embed', 'mistral', { embeddings: true }),
 			model('mistral-ocr-latest', 'mistral', { ocr: true }),
 			model('gpt-ocr', 'openai', { ocr: true }),
-			model('claude-sonnet-5-5', 'anthropic', { chat: true }),
+			model('claude-sonnet-5-5', 'anthropic', { chat: true }, ['o1', 'o2']),
+			model('claude-opus-5-5', 'anthropic', { chat: true }, ['o2']),
+			model('qwen3:32b', 'openai_compatible', { chat: true }, []),
 		]
-		expect(catalogGroups(spec('writer'), models, source, all)).toEqual([
+		const writer = [team, oss, mistral]
+		expect(catalogGroups(spec('writer'), models, writer)).toEqual([
 			{
-				...source('mistral'),
-				providerKey: 'mistral',
+				...providerSource(team),
+				providerKey: 'anthropic@o1',
+				models: ['claude-sonnet-5-5'],
+			},
+			{
+				...providerSource(oss),
+				providerKey: 'anthropic@o2',
+				models: ['claude-sonnet-5-5', 'claude-opus-5-5'],
+			},
+			{
+				...providerSource(mistral),
+				providerKey: 'mistral@key-mistral',
 				models: ['mistral-small-latest'],
 			},
 			{
-				...source('anthropic'),
-				providerKey: 'anthropic',
-				models: ['claude-sonnet-5-5'],
+				...source('openai_compatible'),
+				providerKey: 'openai_compatible',
+				models: ['qwen3:32b'],
 			},
 		])
 		expect(
-			catalogGroups(spec('reader'), models, source, all).flatMap(
+			catalogGroups(spec('reader'), models, [mistral, openai]).flatMap(
 				(group) => group.models,
 			),
 		).toEqual(['mistral-ocr-latest'])
-		expect(catalogGroups(spec('executor'), models, source, all)).toEqual([])
-		expect(
-			catalogGroups(
-				spec('writer'),
-				models,
-				source,
-				(kind) => kind === 'anthropic',
-			).map((group) => group.providerKey),
-		).toEqual(['anthropic'])
+		expect(catalogGroups(spec('executor'), models, writer)).toEqual([])
+		expect(catalogGroups(spec('writer'), [], [team, oss], ['o2'])).toEqual([
+			{
+				...providerSource(oss),
+				providerKey: 'anthropic@o2',
+				models: [],
+				problem: SILENT_ACCOUNT,
+			},
+		])
+	})
+
+	it('keeps the accounts a step can call', () => {
+		const providers = [
+			account('anthropic', { id: 'api' }),
+			account('anthropic', { id: 'off', enabled: false }),
+			account('anthropic', { id: 'token', auth: 'subscription' }, 'personal'),
+			account('mistral', { id: 'mine' }, 'personal'),
+			account('openai', { id: 'gpt' }),
+		]
+		const ids = (key: RoleSpec['key']) =>
+			accountsFor(spec(key), providers).map(({ id }) => id)
+		expect(ids('writer')).toEqual(['api', 'mine', 'gpt'])
+		expect(ids('embeddings')).toEqual(['gpt'])
+		expect(ids('transcriber')).toEqual(['mine', 'gpt'])
+		expect(ids('reader')).toEqual(['mine'])
+	})
+
+	it('finds the account of a choice', () => {
+		const team = account('anthropic', { id: 'o1' })
+		const oss = account('anthropic', { id: 'o2' })
+		expect(accountChoice('anthropic@o2|a', [team, oss])).toMatchObject({
+			choice: { model: 'a', providerKey: 'anthropic@o2' },
+			account: oss,
+			gone: false,
+		})
+		expect(accountChoice('anthropic@gone|a', [team])).toMatchObject({
+			account: undefined,
+			gone: true,
+		})
+		expect(accountChoice('anthropic|a', [team])).toMatchObject({
+			choice: { model: 'a', providerKey: 'anthropic@o1' },
+			account: team,
+		})
+		expect(accountChoice('anthropic|a', [team, oss])).toMatchObject({
+			choice: { model: 'a', providerKey: 'anthropic' },
+			candidates: 2,
+			gone: false,
+		})
 	})
 
 	it('offers the models of each harness with a key to the executor', () => {
@@ -195,6 +271,7 @@ describe('model roles', () => {
 
 	it('turns a choice into the value it came from', () => {
 		expect(refValue(choiceOf('mistral|a|b'))).toBe('mistral|a|b')
+		expect(refValue(choiceOf('mistral@o2|a'))).toBe('mistral@o2|a')
 		expect(refValue(choiceOf(''))).toBe('')
 	})
 
@@ -207,6 +284,12 @@ describe('model roles', () => {
 				message: 'anthropic is only connected with a Claude Code token, which…',
 			}),
 		).toMatch(/clé API Anthropic/)
+		expect(
+			describeAssignmentsError({
+				status: 422,
+				message: 'anthropic has no such account you can use for this role',
+			}),
+		).toMatch(/plus utilisable/)
 	})
 
 	it('reads, edits and sends the fallback chain of a role', () => {
@@ -258,6 +341,7 @@ describe('model roles', () => {
 		): Schemas.ModelResponse => ({
 			provider,
 			id,
+			key_ids: [],
 			display_name: id,
 			capabilities: {
 				chat: false,

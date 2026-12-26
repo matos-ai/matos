@@ -23,6 +23,7 @@ const CATALOG: Schemas.ModelCatalogResponse = {
 		{
 			id: 'claude-haiku-5-5',
 			provider: 'anthropic',
+			key_ids: ['o1', 'api', 'token'],
 			display_name: 'Haiku',
 			capabilities,
 			price: {
@@ -34,6 +35,7 @@ const CATALOG: Schemas.ModelCatalogResponse = {
 		{
 			id: 'claude-sonnet-5-5',
 			provider: 'anthropic',
+			key_ids: ['o1', 'api', 'token'],
 			display_name: 'Sonnet',
 			capabilities,
 			price: {
@@ -52,6 +54,7 @@ const WITH_EMBEDDINGS: Schemas.ModelCatalogResponse = {
 		{
 			id: 'mistral-embed',
 			provider: 'mistral',
+			key_ids: ['key-mistral'],
 			display_name: 'Mistral Embed',
 			capabilities: { ...capabilities, chat: false, embeddings: true },
 			price: {
@@ -110,6 +113,7 @@ describe('steps that read a file', () => {
 	): Schemas.ModelResponse => ({
 		id,
 		provider: 'mistral',
+		key_ids: ['key-mistral'],
 		display_name: id,
 		capabilities: { ...capabilities, chat: false, ...extra },
 	})
@@ -288,6 +292,7 @@ describe('a Claude Code token', () => {
 					{
 						id: 'mistral-small',
 						provider: 'mistral',
+						key_ids: ['key-mistral'],
 						display_name: 'Mistral Small',
 						capabilities,
 					},
@@ -353,5 +358,120 @@ describe('a Claude Code token', () => {
 		expect(await step('Juge')).toBeTruthy()
 		await screen.findAllByText('Perso')
 		expect(screen.queryByText('Suggéré')).toBeNull()
+	})
+})
+
+describe('two accounts of the same provider', () => {
+	const PERSO = keyResponse('anthropic', {
+		id: 'o1',
+		label: 'Claude api perso',
+	})
+	const OSS = keyResponse('anthropic', { id: 'o2', label: 'Claude api OSS' })
+	const haiku = { provider: 'anthropic', model: 'claude-haiku-5-5' } as const
+	const assigned = (
+		captain: Schemas.ModelRefDto,
+	): Schemas.ModelAssignmentsResponse => ({
+		assignments: {
+			captain,
+			extractor: haiku,
+			judge: haiku,
+			writer: haiku,
+			embeddings: { provider: 'openai_compatible', model: 'bge-m3' },
+		},
+	})
+	const openWith = (
+		captain: Schemas.ModelRefDto,
+		{
+			keys = [PERSO, OSS],
+			silent = [],
+		}: { keys?: Schemas.KeyResponse[]; silent?: string[] } = {},
+	) =>
+		open({
+			'GET /api/v1/providers': {
+				providers: [{ kind: 'anthropic', strategy: 'priority', keys }],
+			},
+			'GET /api/v1/models': {
+				errors: silent.map((key_id) => ({
+					provider: 'anthropic',
+					key_id,
+					message: 'unauthorized',
+				})),
+				models: CATALOG.models.map((model) => ({
+					...model,
+					key_ids: ['o1', 'o2'].filter((id) => !silent.includes(id)),
+				})),
+			},
+			'GET /api/v1/model-assignments': assigned(captain),
+			'PUT /api/v1/model-assignments': assigned(captain),
+		})
+	const captainStep = async () =>
+		(await screen.findByText('Capitaine')).closest('li') as HTMLElement
+	const openCaptain = async (user: ReturnType<typeof userEvent.setup>) =>
+		user.click(
+			await screen.findByRole('button', { name: /^Capitaine, modèle :/ }),
+		)
+	const accounts = () =>
+		within(screen.getByRole('group', { name: 'Fournisseurs' }))
+			.getAllByRole('button')
+			.map((button) => button.getAttribute('aria-label'))
+
+	it('shows one entry per account and saves the one picked', async () => {
+		const user = userEvent.setup()
+		const fetchMock = await openWith(haiku)
+		expect(
+			await within(await captainStep()).findByText(
+				/Compte non choisi : Matos choisit parmi 2/,
+			),
+		).toBeTruthy()
+
+		await openCaptain(user)
+		expect(accounts()).toEqual([
+			'Claude api perso · Anthropic API (organisation)',
+			'Claude api OSS · Anthropic API (organisation)',
+		])
+		await user.click(screen.getByRole('button', { name: /^Claude api OSS/ }))
+		await user.click(screen.getByRole('option', { name: 'Claude Sonnet 5.5' }))
+
+		expect(
+			await screen.findByRole('button', {
+				name: 'Capitaine, modèle : Claude Sonnet 5.5, Claude api OSS',
+			}),
+		).toBeTruthy()
+		expect(
+			within(await captainStep()).queryByText(/Compte non choisi/),
+		).toBeNull()
+		await user.click(screen.getByRole('button', { name: 'Enregistrer' }))
+		await waitFor(() => expect(puts(fetchMock)).toHaveLength(1))
+		const [sent] = puts(fetchMock)
+		expect(sent.captain).toEqual({
+			provider: 'anthropic',
+			model: 'claude-sonnet-5-5',
+			key_id: 'o2',
+		})
+		expect(sent.writer).toEqual(haiku)
+	})
+
+	it('keeps an account that does not answer in the list and says so', async () => {
+		const user = userEvent.setup()
+		await openWith(haiku, { silent: ['o2'] })
+		await openCaptain(user)
+		await waitFor(() => expect(accounts()).toHaveLength(2))
+		await user.click(screen.getByRole('button', { name: /^Claude api OSS/ }))
+		expect(screen.getByText(/Ce compte ne répond pas/)).toBeTruthy()
+		expect(within(screen.getByRole('listbox')).queryByRole('option')).toBeNull()
+	})
+
+	it('warns when the chosen account is gone', async () => {
+		await openWith({ ...haiku, key_id: 'deleted' })
+		expect(
+			await screen.findByRole('button', {
+				name: 'Capitaine, modèle : Claude Haiku 5.5, Compte indisponible',
+			}),
+		).toBeTruthy()
+		expect(
+			within(await captainStep()).getByText(
+				/Compte indisponible : choisis-en un autre/,
+			),
+		).toBeTruthy()
 	})
 })

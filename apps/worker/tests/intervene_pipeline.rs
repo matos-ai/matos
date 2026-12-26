@@ -1077,6 +1077,7 @@ async fn without_a_usable_model_the_step_fails_and_the_agent_never_starts() {
     models.integrator = Some(ModelRef {
         provider: ProviderKind::Anthropic,
         model: "claude-sonnet-5-5".into(),
+        key: None,
     });
     let pipeline = InterventionPipeline::new(
         world.usecase.clone(),

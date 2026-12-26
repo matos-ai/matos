@@ -333,6 +333,7 @@ async fn assign_reader(world: &World) {
     assignments.reader = Some(ModelRef {
         provider: ProviderKind::Mistral,
         model: "mistral-ocr-latest".into(),
+        key: None,
     });
     sqlx::query(
         "INSERT INTO model_assignments (organization_id, assignments, updated_by, updated_at) VALUES ($1, $2, 'u', now())",

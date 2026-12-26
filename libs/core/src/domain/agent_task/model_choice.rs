@@ -78,6 +78,7 @@ impl ServedChoice {
         ModelRef {
             provider: self.harness.provider(),
             model: self.model.clone(),
+            key: None,
         }
     }
 
@@ -86,6 +87,7 @@ impl ServedChoice {
             model: ModelRef {
                 provider: self.harness.provider(),
                 model: self.harness.wire_model(&self.model).to_owned(),
+                key: None,
             },
             access: Some(self.access.clone()),
             fallbacks: Vec::new(),

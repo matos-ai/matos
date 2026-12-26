@@ -6,6 +6,7 @@ import { Skeleton } from '#/components/ui/skeleton'
 import {
 	type ModelChoice,
 	type ModelChoiceGroup,
+	type ModelSource,
 	NO_CHOICE,
 } from '#/domain/agent-team/model-choice'
 import { ModelPicker } from '#/domain/agent-team/ui/model-picker'
@@ -27,7 +28,15 @@ export interface RoleRow {
 	model: string | null
 	provider: string | null
 	where: 'Local' | 'Cloud' | null
+	/** Compte retenu, quand on le connaît. */
+	account?: string
+	/** D'où vient le modèle quand aucun compte n'est retenu parmi plusieurs. */
+	source?: ModelSource
 	groups: ReadonlyArray<ModelChoiceGroup>
+	/** Le compte retenu n'est plus utilisable. */
+	gone?: boolean
+	/** Comptes entre lesquels Matos choisit, faute de compte retenu. */
+	candidates?: number
 	/** Prérempli d'après les prix du catalogue, pas encore enregistré. */
 	suggested?: boolean
 	unavailable?: boolean
@@ -38,7 +47,9 @@ export interface RoleRow {
 	/** Premier modèle de repli de l'étape, absent pour une étape sans repli possible. */
 	fallback?: {
 		choice: ModelChoice
+		source?: ModelSource
 		groups: ReadonlyArray<ModelChoiceGroup>
+		gone?: boolean
 	}
 }
 
@@ -166,10 +177,10 @@ export function ModelRoles({
 					) : null}
 					<Notice message={notice} />
 					<p className="m-0 mt-3 ml-1 text-[12.5px] text-muted-foreground">
-						Le repli sert quand toutes les clés du modèle échouent. Un
-						fournisseur personnel ne sert que les tâches lancées par la personne
-						qui l'a ajouté. La Recherche demande un fournisseur de
-						l'organisation. Seuls les admins (rôle FerrisKey{' '}
+						Une étape utilise seulement le compte choisi. Le repli sert quand ce
+						compte échoue. Un fournisseur personnel ne sert que les tâches
+						lancées par la personne qui l'a ajouté. La Recherche demande un
+						fournisseur de l'organisation. Seuls les admins (rôle FerrisKey{' '}
 						<span className="font-mono text-xs">matos-admin</span>) changent ces
 						choix. Les membres les voient en lecture.
 					</p>
@@ -223,6 +234,7 @@ function StepRow({
 							groups={row.groups}
 							inputsOf={inputsOf}
 							value={row.choice}
+							source={row.source}
 							placeholder={spec.unset ?? 'Choisir un modèle'}
 							disabled={saving}
 							onChange={(choice) => onChange(spec.key, choice)}
@@ -241,6 +253,7 @@ function StepRow({
 								groups={fallback.groups}
 								inputsOf={inputsOf}
 								value={fallback.choice}
+								source={fallback.source}
 								placeholder="Aucun repli"
 								disabled={saving}
 								onChange={(choice) =>
@@ -267,11 +280,27 @@ function StepRow({
 						)}
 					>
 						{row.provider ? <span>{row.provider}</span> : null}
+						{row.account ? <span>· {row.account}</span> : null}
 						{row.where ? (
 							<>
 								<span aria-hidden="true">·</span>
 								<span>{row.where}</span>
 							</>
+						) : null}
+						{row.gone ? (
+							<span className="text-signal-attention-ink">
+								· Compte indisponible{canManage ? ' : choisis-en un autre' : ''}
+							</span>
+						) : null}
+						{fallback?.gone ? (
+							<span className="text-signal-attention-ink">
+								· Compte du repli indisponible
+							</span>
+						) : null}
+						{canManage && (row.candidates ?? 0) > 1 ? (
+							<span>
+								· Compte non choisi : Matos choisit parmi {row.candidates}
+							</span>
 						) : null}
 						{row.unavailable ? (
 							<span className="text-signal-attention-ink">

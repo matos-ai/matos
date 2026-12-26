@@ -41,6 +41,20 @@ impl ModelCatalog for FakeCatalog {
                 input_price_per_mtok_micros: Some(1_000_000),
                 output_price_per_mtok_micros: Some(5_000_000),
             }]),
+            ProviderKind::Mistral => Ok(vec![CatalogModel {
+                provider: ProviderKind::Mistral,
+                id: "mistral-embed".into(),
+                display_name: "Mistral Embed".into(),
+                chat: false,
+                embeddings: true,
+                transcription: false,
+                ocr: false,
+                image_input: false,
+                pdf_input: false,
+                context_window: None,
+                input_price_per_mtok_micros: None,
+                output_price_per_mtok_micros: None,
+            }]),
             _ => Err(CoreError::Internal("unreachable".into())),
         }
     }
@@ -291,7 +305,9 @@ async fn models_assignments_and_test_follow_the_providers() {
         models["models"][0]["price"]["output_per_mtok_micros"],
         5_000_000
     );
+    assert_eq!(models["models"][0]["key_ids"], json!([anthropic_key["id"]]));
     assert_eq!(models["errors"][0]["provider"], "openai_compatible");
+    assert_eq!(models["errors"][0]["key_id"], local_key["id"]);
     assert_eq!(tested["ok"], true);
     assert_eq!(tested_down["ok"], false);
     assert_eq!(member_test.status(), 403);
@@ -343,6 +359,74 @@ async fn an_anthropic_transcriber_is_a_422() {
         .await
         .unwrap();
     assert_eq!(stored["assignments"], Value::Null);
+}
+
+#[tokio::test]
+async fn a_step_keeps_the_account_chosen_among_two_of_the_same_provider() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    let admin = serve(&pool, caller(&organization, &["matos-admin"])).await;
+    let client = reqwest::Client::new();
+    let mut ids = Vec::new();
+    for (kind, secret) in [
+        ("anthropic", "sk-ant-api03-first-0001"),
+        ("anthropic", "sk-ant-api03-second-0002"),
+        ("mistral", "mistral-key-0003"),
+    ] {
+        let key: Value = client
+            .post(format!("{admin}/api/v1/providers/{kind}/keys"))
+            .json(&json!({ "api_key": secret }))
+            .send()
+            .await
+            .unwrap()
+            .json()
+            .await
+            .unwrap();
+        ids.push(key["id"].clone());
+    }
+    let chat = json!({ "provider": "anthropic", "model": "claude-haiku-5-5" });
+    let put = |account: Value| {
+        client
+            .put(format!("{admin}/api/v1/model-assignments"))
+            .json(&json!({
+                "extractor": chat, "judge": chat, "writer": chat,
+                "embeddings": { "provider": "mistral", "model": "mistral-embed" },
+                "captain": {
+                    "provider": "anthropic", "model": "claude-haiku-5-5", "key_id": account,
+                },
+            }))
+            .send()
+    };
+
+    let models: Value = client
+        .get(format!("{admin}/api/v1/models"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    let saved = put(ids[1].clone()).await.unwrap();
+    let unknown = put(json!(Uuid::now_v7())).await.unwrap();
+    let foreign = put(ids[2].clone()).await.unwrap();
+    let stored: Value = client
+        .get(format!("{admin}/api/v1/model-assignments"))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+
+    let served = models["models"][0]["key_ids"].as_array().unwrap();
+    assert_eq!(models["models"].as_array().unwrap().len(), 2);
+    assert_eq!(served.len(), 2);
+    assert!(served.contains(&ids[0]) && served.contains(&ids[1]));
+    assert!(saved.status().is_success(), "{}", saved.status());
+    assert_eq!(unknown.status(), 422);
+    assert_eq!(foreign.status(), 422);
+    assert_eq!(stored["assignments"]["captain"]["key_id"], ids[1]);
+    assert_eq!(stored["assignments"]["writer"].get("key_id"), None);
 }
 
 #[tokio::test]

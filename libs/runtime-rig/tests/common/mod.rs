@@ -292,6 +292,7 @@ pub fn target(kind: ProviderKind, model: &str, access: Option<ProviderAccess>) -
         model: ModelRef {
             provider: kind,
             model: model.to_owned(),
+            key: None,
         },
         access,
         fallbacks: Vec::new(),
