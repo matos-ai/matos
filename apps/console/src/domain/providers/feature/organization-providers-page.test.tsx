@@ -30,6 +30,8 @@ const CATALOG: Schemas.ModelCatalogResponse = {
 				embeddings: false,
 				ocr: false,
 				transcription: false,
+				image_input: false,
+				pdf_input: false,
 			},
 		}),
 	),
@@ -368,6 +370,8 @@ describe('OrganizationProvidersPage', () => {
 				embeddings: true,
 				ocr: false,
 				transcription: false,
+				image_input: false,
+				pdf_input: false,
 			},
 		} as Schemas.ModelResponse
 		const mine = PERSO.providers[0] as Schemas.UserProviderGroupResponse

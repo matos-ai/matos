@@ -221,7 +221,14 @@ export namespace Schemas {
     spent_micros: number;
   };
   export type CancelRunResponse = { already_cancelled: boolean; status: string };
-  export type CapabilitiesResponse = { chat: boolean; embeddings: boolean; ocr: boolean; transcription: boolean };
+  export type CapabilitiesResponse = {
+    chat: boolean;
+    embeddings: boolean;
+    image_input: boolean;
+    ocr: boolean;
+    pdf_input: boolean;
+    transcription: boolean;
+  };
   export type CardColumnDto = "proposed" | "todo" | "in_progress" | "done" | "rejected";
   export type CardCommentId = string;
   export type CriterionDto = { done: boolean; text: string };

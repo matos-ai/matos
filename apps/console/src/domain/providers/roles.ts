@@ -5,7 +5,8 @@ import {
 	type ModelSource,
 	NO_CHOICE,
 } from '#/domain/agent-team/model-choice'
-import type { ProviderKind } from '#/domain/providers/model'
+import { kindName, type ProviderKind } from '#/domain/providers/model'
+import type { ModelInput } from '#/domain/providers/model-inputs'
 
 export type Assignments = Schemas.ModelAssignmentsDto
 export type RoleKey = Exclude<keyof Assignments, 'fallbacks'>
@@ -19,6 +20,8 @@ export interface RoleSpec {
 	capability: Capability | 'harness'
 	/** Sans choix, le rôle prend ce repli ; `null` : il reste sans modèle. Absent : choix obligatoire. */
 	unset?: string
+	/** Ce que l'étape reçoit, quand ce n'est pas du texte. */
+	input?: ModelInput
 }
 
 export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
@@ -79,6 +82,7 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 			"Extrait le texte d'un PDF, avec Mistral seulement. Ex. : un devis.",
 		capability: 'ocr',
 		unset: 'Aucun',
+		input: 'pdf',
 	},
 	{
 		key: 'transcriber',
@@ -86,6 +90,7 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 		description: 'Transforme un enregistrement en texte. Ex. : une réunion.',
 		capability: 'transcription',
 		unset: 'Aucun',
+		input: 'audio',
 	},
 	{
 		key: 'embeddings',
@@ -333,6 +338,35 @@ export function assignmentsOf(
 		...(draft.executor ? { executor: draft.executor } : {}),
 		...(fallbacks ? { fallbacks: fallbacksOf(fallbacks) } : {}),
 	}
+}
+
+function refusal(input: ModelInput, kind: ProviderKind): string {
+	if (input === 'pdf' && kind !== 'mistral')
+		return 'Le Lecteur marche avec Mistral seulement, même si ces modèles lisent les PDF.'
+	return input === 'pdf'
+		? `${kindName(kind)} n'annonce aucun modèle de lecture.`
+		: `${kindName(kind)} ne propose ici aucun modèle qui transcrit l'audio.`
+}
+
+/** Les fournisseurs utilisables qu'une étape ne peut pas prendre, avec la raison : les cacher ferait croire à une panne. */
+export function blockedGroups(
+	{ input }: RoleSpec,
+	models: ReadonlyArray<Schemas.ModelResponse>,
+	source: (kind: ProviderKind) => ModelSource,
+	offered: ReadonlyArray<ModelChoiceGroup>,
+): ModelChoiceGroup[] {
+	if (!input) return []
+	const kinds = new Set(models.map((model) => model.provider))
+	return [...kinds]
+		.filter((kind) => !offered.some((group) => group.providerKey === kind))
+		.map((kind) => ({
+			...source(kind),
+			providerKey: kind,
+			models: models
+				.filter((model) => model.provider === kind)
+				.map((model) => model.id),
+			blocked: refusal(input, kind),
+		}))
 }
 
 /** Modèles du catalogue qui savent tenir le rôle, groupés par fournisseur. */

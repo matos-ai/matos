@@ -50,6 +50,8 @@ function model(
 			embeddings: false,
 			ocr: false,
 			transcription: false,
+			image_input: false,
+			pdf_input: false,
 			...capabilities,
 		},
 	}
@@ -255,6 +257,8 @@ describe('model roles', () => {
 				chat: false,
 				embeddings: false,
 				transcription: false,
+				image_input: false,
+				pdf_input: false,
 				ocr: false,
 				...capabilities,
 			},

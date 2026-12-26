@@ -18,6 +18,8 @@ const model = (
 		embeddings: false,
 		ocr: false,
 		transcription: false,
+		image_input: false,
+		pdf_input: false,
 	},
 	price: {
 		custom: false,
@@ -78,6 +80,8 @@ describe('model prices', () => {
 				embeddings: true,
 				ocr: false,
 				transcription: false,
+				image_input: false,
+				pdf_input: false,
 			},
 		})
 		expect(pricedModels([model(), embeddings]).map((m) => m.id)).toEqual([

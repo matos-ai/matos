@@ -19,6 +19,9 @@ import {
 	type ModelChoiceGroup,
 	modelLabel,
 } from '#/domain/agent-team/model-choice'
+import { providerType } from '#/domain/providers/model'
+import { INPUT_NAMES, type InputsOf } from '#/domain/providers/model-inputs'
+import { InputTag } from '#/domain/providers/ui/input-tag'
 import { ProviderLogo } from '#/domain/providers/ui/provider-logo'
 import { cn } from '#/lib/utils'
 
@@ -36,6 +39,8 @@ interface Props {
 	placeholder: string
 	disabled?: boolean
 	effort?: Effort
+	/** Ce que chaque modèle lit en plus du texte. */
+	inputsOf?: InputsOf
 	onChange: (choice: ModelChoice) => void
 	clear?: { label: string; onClear: () => void }
 }
@@ -51,6 +56,7 @@ export function ModelPicker({
 	placeholder,
 	disabled = false,
 	effort,
+	inputsOf,
 	onChange,
 	clear,
 }: Props) {
@@ -102,7 +108,7 @@ export function ModelPicker({
 					}}
 					className={cn(
 						'z-50 flex max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-lg border bg-popover text-[13px] text-popover-foreground shadow-float outline-none sm:flex-row',
-						effort ? 'w-[400px]' : 'w-[300px]',
+						effort ? 'w-[470px]' : 'w-[340px]',
 					)}
 				>
 					<ModelColumns
@@ -110,6 +116,7 @@ export function ModelPicker({
 						label={label}
 						groups={groups}
 						value={value}
+						inputsOf={inputsOf}
 						onChange={(choice) => {
 							onChange(choice)
 							if (!effort) setOpen(false)
@@ -138,6 +145,7 @@ interface ModelColumnsProps {
 	label: string
 	groups: ReadonlyArray<ModelChoiceGroup>
 	value: ModelChoice
+	inputsOf: Props['inputsOf']
 	onChange: (choice: ModelChoice) => void
 	clear: Props['clear']
 }
@@ -169,6 +177,7 @@ function ModelColumns({
 	label,
 	groups,
 	value,
+	inputsOf,
 	onChange,
 	clear,
 }: ModelColumnsProps) {
@@ -190,9 +199,13 @@ function ModelColumns({
 		? modelMatches.length > 0
 			? modelMatches
 			: matchingSections(groups, query, true)
-		: modelMatches.filter(({ group }) => group.providerKey === shown)
+		: groups
+				.filter((group) => group.providerKey === shown)
+				.map((group) => ({ group, models: group.models }))
 	const flat = sections.flatMap(({ group, models }) =>
-		models.map((model) => ({ model, providerKey: group.providerKey })),
+		group.blocked
+			? []
+			: models.map((model) => ({ model, providerKey: group.providerKey })),
 	)
 	const selected = choiceValue(value)
 
@@ -302,34 +315,53 @@ function ModelColumns({
 								</span>
 								{group.detail ? ` · ${group.detail}` : null}
 							</p>
+							{group.blocked ? (
+								<p className="m-0 px-2 pb-1.5 text-[12px] text-muted-foreground">
+									{group.blocked}
+								</p>
+							) : null}
 							{models.map((model) => {
 								const choice = { model, providerKey: group.providerKey }
 								const key = choiceValue(choice)
 								const index = flat.findIndex(
 									(candidate) => choiceValue(candidate) === key,
 								)
+								const inputs =
+									inputsOf?.(providerType(group.type).kind, model) ?? []
+								const reads = inputs
+									.map((input) => INPUT_NAMES[input])
+									.join(', ')
 								return (
 									<button
 										type="button"
 										key={key}
-										id={`${uid}-${index}`}
+										id={index < 0 ? undefined : `${uid}-${index}`}
 										role="option"
 										tabIndex={-1}
+										disabled={group.blocked !== undefined}
 										aria-selected={key === selected}
+										aria-label={
+											reads
+												? `${modelLabel(model)}, lit aussi : ${reads}`
+												: undefined
+										}
 										data-value={key}
 										title={model}
 										onMouseMove={() => setActive(index)}
 										onMouseDown={(event) => event.preventDefault()}
 										onClick={() => onChange(choice)}
 										className={cn(
-											'flex h-7 w-full items-center gap-2 rounded-md px-2 text-left',
-											index === active && 'bg-foreground/10',
+											'flex h-7 w-full items-center gap-1.5 rounded-md px-2 text-left disabled:cursor-not-allowed disabled:opacity-50',
+											index >= 0 && index === active && 'bg-foreground/10',
 										)}
 									>
 										<ProviderLogo type={group.type} className="size-3.5" />
 										<span className="min-w-0 flex-1 truncate">
 											{modelLabel(model)}
 										</span>
+										{inputs.map((input) => (
+											<InputTag key={input} input={input} />
+										))}
 										{key === selected ? (
 											<Check aria-hidden="true" className="size-3.5 shrink-0" />
 										) : null}
@@ -338,7 +370,7 @@ function ModelColumns({
 							})}
 						</fieldset>
 					))}
-					{flat.length === 0 ? (
+					{sections.length === 0 ? (
 						<p className="m-0 px-2 py-3 text-muted-foreground">
 							{groups.length > 0
 								? 'Aucun modèle ne correspond'

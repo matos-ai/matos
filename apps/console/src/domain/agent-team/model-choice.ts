@@ -25,6 +25,8 @@ export interface ModelSource {
 export interface ModelChoiceGroup extends ModelSource {
 	providerKey: string
 	models: ReadonlyArray<string>
+	/** Pourquoi aucun de ces modèles ne se choisit ici ; absent, ils se choisissent. */
+	blocked?: string
 }
 
 export const NO_CHOICE: ModelChoice = { model: '', providerKey: '' }

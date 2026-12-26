@@ -71,6 +71,7 @@ import { SourcesTab } from '#/domain/agent-team/ui/sources-tab'
 import { useMcpConnectors } from '#/domain/connectors/hooks/use-mcp-connectors'
 import { useIsAdmin } from '#/domain/identity/hooks/use-is-admin'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { useModelInputs } from '#/domain/providers/hooks/use-model-inputs'
 import { useProviderList } from '#/domain/providers/hooks/use-provider-list'
 import { useSkills } from '#/domain/skills/hooks/use-skills'
 import { useCards } from '#/domain/tasks/hooks/use-tasks'
@@ -117,6 +118,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 	const activeRuns = useActiveRuns()
 	const identity = useTeamAgentIdentity(agent.id)
 	const harnesses = useHarnesses().data?.harnesses ?? []
+	const inputsOf = useModelInputs()
 	const providerList = useProviderList()
 	const missing = lacksProvider(agent, providerList.providers)
 	const [draft, setDraft] = useState<AgentForm | null>(null)
@@ -519,6 +521,7 @@ function AgentDetailBody({ agent, agents, tab, mode }: BodyProps) {
 						form={form}
 						harnesses={harnesses}
 						providers={providerList}
+						inputsOf={inputsOf}
 						missingProvider={lacksProvider(
 							{
 								archived: agent.archived,
