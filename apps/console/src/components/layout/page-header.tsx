@@ -5,6 +5,7 @@ interface Props {
 	/** Phrase grise sous le titre. */
 	description?: ReactNode
 	actions?: ReactNode
+	/** Lien de retour, seul sur sa ligne au-dessus du titre. */
 	leading?: ReactNode
 	meta?: ReactNode
 }
@@ -19,7 +20,7 @@ export function PageHeader({
 }: Props) {
 	return (
 		<header className="mb-6 flex flex-wrap items-start gap-x-4 gap-y-3">
-			{leading}
+			{leading ? <div className="w-full">{leading}</div> : null}
 			<div className="min-w-0 flex-1">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-2">
 					<h1 className="m-0 text-page-title">{title}</h1>

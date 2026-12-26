@@ -1,4 +1,6 @@
+import { modelLabel } from '#/domain/agent-team/model-choice'
 import type { ToolView } from '#/domain/chat/chat-state'
+import { formatDurationTrimmed } from '#/lib/format'
 
 const FOUND = /^(\d+) cartes? trouvées?$/
 
@@ -14,11 +16,44 @@ function searchHeadline(tool: ToolView): string {
 		: 'A cherché des cartes'
 }
 
-const READ = /^(.+), \d+ page\(s\), partie /
+export const READ_DOCUMENT = 'read_document'
 
-function readHeadline(tool: ToolView): string {
-	if (tool.status === 'running') return 'Lit un document…'
-	return `A lu ${READ.exec(tool.summary ?? '')?.[1] ?? 'un document'}`
+const READ = /^(.+), (\d+) page\(s\), partie (\d+)\/(\d+), lu par (.+)$/
+const UNREAD = /^(.+?\.pdf) : (.+)$/i
+
+export interface DocumentRead {
+	name: string
+	detail: string
+}
+
+function readingTime(ms: number | undefined): string | undefined {
+	if (ms === undefined || ms < 50) return undefined
+	if (ms >= 10_000) return formatDurationTrimmed(ms)
+	return `${(ms / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} s`
+}
+
+export function documentRead(tool: ToolView): DocumentRead {
+	const summary = tool.summary ?? ''
+	if (tool.status === 'running')
+		return { name: 'Lecture du document…', detail: '' }
+	if (tool.status === 'failed') {
+		const [, name = 'Document', reason = summary] = UNREAD.exec(summary) ?? []
+		return { name, detail: reason ? `Non lu : ${reason}` : 'Non lu' }
+	}
+	const [, name, pages, part, parts, model] = READ.exec(summary) ?? []
+	if (!name || !model) return { name: 'Document lu', detail: summary }
+	const count = Number(pages) > 1 ? `${pages} pages` : '1 page'
+	const whole = Number(pages) > 1 ? `${count} lues` : `${count} lue`
+	return {
+		name,
+		detail: [
+			Number(parts) > 1 ? `Partie ${part} sur ${parts} · ${count}` : whole,
+			modelLabel(model),
+			readingTime(tool.latencyMs),
+		]
+			.filter(Boolean)
+			.join(' · '),
+	}
 }
 
 const FIXED: Record<string, { running: string; done: string }> = {
@@ -37,9 +72,7 @@ export function toolHeadline(tool: ToolView): string {
 	const base =
 		tool.name === 'search_cards'
 			? searchHeadline(tool)
-			: tool.name === 'read_document'
-				? readHeadline(tool)
-				: (FIXED[tool.name]?.[tool.status === 'running' ? 'running' : 'done'] ??
-					`Outil ${tool.name}`)
+			: (FIXED[tool.name]?.[tool.status === 'running' ? 'running' : 'done'] ??
+				`Outil ${tool.name}`)
 	return tool.status === 'failed' ? `${base} (échec)` : base
 }

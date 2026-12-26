@@ -1,11 +1,50 @@
-import { ChevronRight, Loader2 } from 'lucide-react'
+import { ChevronRight, FileText, Loader2 } from 'lucide-react'
 import type { ToolView } from '#/domain/chat/chat-state'
-import { toolHeadline } from '#/domain/chat/tool-label'
+import {
+	documentRead,
+	READ_DOCUMENT,
+	toolHeadline,
+} from '#/domain/chat/tool-label'
 import { formatCount } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
 interface Props {
 	tools: ReadonlyArray<ToolView>
+}
+
+function DocumentRow({ tool }: { tool: ToolView }) {
+	const { name, detail } = documentRead(tool)
+	const Icon = tool.status === 'running' ? Loader2 : FileText
+	return (
+		<li className="flex w-fit max-w-full items-center gap-3 rounded-lg border bg-card py-2 pr-4 pl-2">
+			<span
+				aria-hidden="true"
+				className="grid size-9 shrink-0 place-items-center rounded-md bg-tile text-muted-foreground"
+			>
+				<Icon
+					className={cn(
+						'size-[18px]',
+						tool.status === 'running' && 'animate-spin',
+					)}
+				/>
+			</span>
+			<span className="grid min-w-0 text-[13px] leading-[1.45]">
+				<span className="truncate font-medium" title={name}>
+					{name}
+				</span>
+				{detail ? (
+					<span
+						className={cn(
+							'figures text-[12.5px] break-words text-muted-foreground',
+							tool.status === 'failed' && 'text-signal-danger',
+						)}
+					>
+						{detail}
+					</span>
+				) : null}
+			</span>
+		</li>
+	)
 }
 
 function ToolRow({ tool }: { tool: ToolView }) {
@@ -60,10 +99,14 @@ function ToolRow({ tool }: { tool: ToolView }) {
 export function ToolCalls({ tools }: Props) {
 	if (tools.length === 0) return null
 	return (
-		<ul aria-label="Appels d’outils" className="flex flex-col">
-			{tools.map((tool) => (
-				<ToolRow key={tool.id} tool={tool} />
-			))}
+		<ul aria-label="Appels d’outils" className="flex flex-col gap-1.5">
+			{tools.map((tool) =>
+				tool.name === READ_DOCUMENT ? (
+					<DocumentRow key={tool.id} tool={tool} />
+				) : (
+					<ToolRow key={tool.id} tool={tool} />
+				),
+			)}
 		</ul>
 	)
 }
