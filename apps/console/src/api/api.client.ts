@@ -409,6 +409,7 @@ export namespace Schemas {
   export type MessageRoleDto = "user" | "assistant" | "tool";
   export type MessageStatusDto = "complete" | "interrupted" | "failed";
   export type MessageResponse = {
+    attachments: Array<AttachmentResponse>;
     cards: Array<ProposedCardResponse>;
     created_at: string;
     id: string;
@@ -448,7 +449,11 @@ export namespace Schemas {
     name: string;
     notes?: (string | null) | undefined;
   };
-  export type CreateConversationRequest = { message: string; repositories?: Array<string> | undefined };
+  export type CreateConversationRequest = {
+    attachment_ids?: Array<string> | undefined;
+    message: string;
+    repositories?: Array<string> | undefined;
+  };
   export type DiffNoteSideDto = "new" | "old";
   export type CreateDiffNoteRequest = {
     body: string;
@@ -1067,7 +1072,7 @@ export namespace Schemas {
     members: Array<MemberLimitRequest>;
     organization: LimitRequest | null;
   }>;
-  export type SendMessageRequest = Partial<{ message: string | null }>;
+  export type SendMessageRequest = Partial<{ attachment_ids: Array<string>; message: string | null }>;
   export type SentDiffNotesResponse = {
     agent_run?: (AgentRunOutcome | null) | undefined;
     comment: CommentResponse;

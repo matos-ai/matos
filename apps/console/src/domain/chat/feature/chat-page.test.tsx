@@ -39,6 +39,7 @@ const message = (
 	text: '',
 	tool_calls: [],
 	cards: [],
+	attachments: [],
 	status: 'complete',
 	created_at: NOW,
 	...extra,
@@ -142,6 +143,83 @@ describe('ChatPage', () => {
 		expect(
 			screen.getByRole('button', { name: 'Retirer acme/api' }),
 		).toBeTruthy()
+	})
+
+	it('sends a PDF with the message, then shows it above the text', async () => {
+		let sent: unknown
+		let stored = false
+		const devis = {
+			id: 'f1',
+			name: 'devis.pdf',
+			media_type: 'application/pdf',
+			size_bytes: 10,
+			created_at: NOW,
+		}
+		serve({
+			'GET /api/v1/conversations/c1': () =>
+				json(200, {
+					conversation: summary(),
+					messages: stored
+						? [
+								message({
+									id: 'm1',
+									seq: 1,
+									text: 'Résume ce devis',
+									attachments: [devis],
+								}),
+								message({
+									id: 'm2',
+									seq: 2,
+									role: 'assistant',
+									text: 'Total : 4 200 €',
+									tool_calls: [
+										{
+											name: 'read_document',
+											arguments: '{"document":1}',
+											succeeded: true,
+											latency_ms: 900,
+											summary:
+												'devis.pdf, 2 page(s), partie 1/1, lu par mistral-ocr-latest',
+										},
+									],
+								}),
+							]
+						: [],
+				}),
+			'POST /api/v1/attachments': () => json(201, devis),
+			'POST /api/v1/conversations/c1/messages': (init) => {
+				sent = JSON.parse(String(init.body))
+				stored = true
+				const feed = openSse()
+				feed.close()
+				return feed.response
+			},
+		})
+		await renderPage()
+		const user = userEvent.setup()
+
+		await user.type(
+			await screen.findByLabelText('Message au Capitaine'),
+			'Résume ce devis',
+		)
+		await user.upload(screen.getByLabelText('Choisir des fichiers'), [
+			new File(['%PDF-'], 'devis.pdf', { type: 'application/pdf' }),
+		])
+		await user.click(screen.getByRole('button', { name: 'Envoyer' }))
+
+		await waitFor(() =>
+			expect(sent).toEqual({
+				message: 'Résume ce devis',
+				attachment_ids: ['f1'],
+			}),
+		)
+		expect(await screen.findByText('A lu devis.pdf')).toBeTruthy()
+		expect(
+			screen.getByRole('button', { name: 'Ouvrir devis.pdf' }),
+		).toBeTruthy()
+		expect(
+			screen.queryByRole('button', { name: 'Retirer devis.pdf' }),
+		).toBeNull()
 	})
 
 	it('streams the first answer as it arrives, then shows the stored message', async () => {

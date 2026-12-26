@@ -11,25 +11,26 @@ use axum::Router;
 use axum_extra::routing::RouterExt;
 use matos_core::domain::{
     conversation::turn::CaptainRuntime, delegation::ports::TokenExchanger,
-    execution::ports::CodeHost,
+    document::ports::DocumentReaderFactory, execution::ports::CodeHost,
 };
 
 pub use state::ConversationsState;
 
 pub const TAG: &str = "conversations";
 
-pub fn router<S, R, H, X>(state: ConversationsState<R, H, X>) -> Router<S>
+pub fn router<S, R, H, X, D>(state: ConversationsState<R, H, X, D>) -> Router<S>
 where
     S: Clone + Send + Sync + 'static,
     R: CaptainRuntime + 'static,
     H: CodeHost + 'static,
     X: TokenExchanger + 'static,
+    D: DocumentReaderFactory + 'static,
 {
-    Router::<ConversationsState<R, H, X>>::new()
-        .typed_post(create_conversation::handler::<R, H, X>)
-        .typed_get(list_conversations::handler::<R, H, X>)
-        .typed_get(get_conversation::handler::<R, H, X>)
-        .typed_patch(update_conversation::handler::<R, H, X>)
-        .typed_post(send_message::handler::<R, H, X>)
+    Router::<ConversationsState<R, H, X, D>>::new()
+        .typed_post(create_conversation::handler::<R, H, X, D>)
+        .typed_get(list_conversations::handler::<R, H, X, D>)
+        .typed_get(get_conversation::handler::<R, H, X, D>)
+        .typed_patch(update_conversation::handler::<R, H, X, D>)
+        .typed_post(send_message::handler::<R, H, X, D>)
         .with_state(state)
 }

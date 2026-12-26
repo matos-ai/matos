@@ -23,9 +23,12 @@ import {
 import { AssistantMessage, MessageList } from '#/domain/chat/ui/message-list'
 import { ProposalCard } from '#/domain/chat/ui/proposal-card'
 import { useGithubRepositoryChoices } from '#/domain/integrations/hooks/use-github'
+import { useAttachmentDrafts } from '#/domain/tasks/hooks/use-attachment-drafts'
 import { conversationOffer } from '#/domain/tasks/repository-offer'
 import { AttachMenu } from '#/domain/tasks/ui/attach-menu'
+import { DraftChips } from '#/domain/tasks/ui/attachment-chips'
 import { Composer, ComposerChips } from '#/domain/tasks/ui/composer'
+import { fileGestures } from '#/domain/tasks/ui/composer-files'
 import { RepositoryChips } from '#/domain/tasks/ui/repository-chips'
 import { formatTokens } from '#/lib/format'
 
@@ -42,6 +45,7 @@ export function ChatPage({ conversationId }: Props) {
 	const turn = useChatTurn(conversationId)
 	const installation = useGithubRepositoryChoices()
 	const update = useUpdateConversation()
+	const files = useAttachmentDrafts('pdf')
 	const [value, setValue] = useState('')
 	const started = useRef<string | undefined>(undefined)
 	const { send, abort } = turn
@@ -65,9 +69,10 @@ export function ChatPage({ conversationId }: Props) {
 
 	function submit() {
 		const message = value.trim()
-		if (message === '' || streaming || update.isPending) return
+		if (message === '' || streaming || update.isPending || files.pending) return
 		setValue('')
-		void send(message)
+		files.reset()
+		void send({ text: message, files: files.ready })
 	}
 
 	if (conversation.isError) {
@@ -110,6 +115,7 @@ export function ChatPage({ conversationId }: Props) {
 				status: 'complete',
 				tools: draft.tools,
 				cards: draft.cards,
+				files: [],
 			}
 		: undefined
 	const empty =
@@ -141,7 +147,7 @@ export function ChatPage({ conversationId }: Props) {
 			<MessageList
 				messages={messages}
 				renderCard={renderCard}
-				pendingUserText={streaming ? turn.state.pendingMessage : undefined}
+				pending={streaming ? turn.state.pendingMessage : undefined}
 				live={
 					live ? (
 						empty ? (
@@ -181,23 +187,37 @@ export function ChatPage({ conversationId }: Props) {
 				onSubmit={submit}
 				submitLabel="Envoyer"
 				submitDisabled={
-					streaming || full || update.isPending || value.trim() === ''
+					streaming ||
+					full ||
+					update.isPending ||
+					files.pending ||
+					value.trim() === ''
 				}
 				chips={
-					repositories.length > 0 ? (
-						<ComposerChips>
-							<RepositoryChips
-								repositories={repositories}
-								onChange={changeRepositories}
-							/>
-						</ComposerChips>
-					) : null
+					<>
+						<DraftChips
+							drafts={files.drafts}
+							notice={files.notice}
+							onRemove={files.remove}
+						/>
+						{repositories.length > 0 ? (
+							<ComposerChips>
+								<RepositoryChips
+									repositories={repositories}
+									onChange={changeRepositories}
+								/>
+							</ComposerChips>
+						) : null}
+					</>
 				}
+				{...fileGestures(files.add)}
 				attach={
 					<AttachMenu
 						repositories={conversationOffer(installation, repositories)}
 						repos={repositories}
 						onRepos={changeRepositories}
+						onFiles={files.add}
+						fileKind="pdf"
 					/>
 				}
 				actions={

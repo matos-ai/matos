@@ -5546,6 +5546,7 @@ dependencies = [
  "matos-common",
  "matos-core",
  "matos-handlers",
+ "matos-handlers-attachments",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

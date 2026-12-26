@@ -79,7 +79,7 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 		key: 'reader',
 		label: 'Lecteur',
 		description:
-			"Extrait le texte d'un PDF, déposé ou joint à une tâche. Mistral seulement. Ex. : un devis.",
+			"Extrait le texte d'un PDF, déposé ou joint à une tâche ou à une conversation. Mistral seulement. Ex. : un devis.",
 		capability: 'ocr',
 		unset: 'Aucun',
 		input: 'pdf',

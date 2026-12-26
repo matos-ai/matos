@@ -4596,7 +4596,7 @@
             }
           },
           "422": {
-            "description": "Empty or oversized message, an invalid repository name, or more than 5 repositories",
+            "description": "Empty or oversized message, an invalid repository name, more than 5 repositories, or files that are not free PDF uploads of the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -4864,7 +4864,7 @@
             }
           },
           "422": {
-            "description": "Empty or oversized message, archived conversation, or nothing to answer",
+            "description": "Empty or oversized message, archived conversation, nothing to answer, or files that are not free PDF uploads of the caller",
             "content": {
               "application/json": {
                 "schema": {
@@ -15923,6 +15923,14 @@
           "message"
         ],
         "properties": {
+          "attachment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Free uploads of the caller to attach to the message: at most 5 PDF files."
+          },
           "message": {
             "type": "string",
             "description": "The first message of the member; it gives the conversation its title."
@@ -18712,10 +18720,18 @@
           "text",
           "tool_calls",
           "cards",
+          "attachments",
           "status",
           "created_at"
         ],
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AttachmentResponse"
+            },
+            "description": "The PDF files the member sent with this message; the Captain reads one\nonly when the discussion calls for it."
+          },
           "cards": {
             "type": "array",
             "items": {
@@ -20658,6 +20674,14 @@
       "SendMessageRequest": {
         "type": "object",
         "properties": {
+          "attachment_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Free uploads of the caller to attach to the message: at most 5 PDF files."
+          },
           "message": {
             "type": [
               "string",

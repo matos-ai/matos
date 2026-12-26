@@ -2,7 +2,7 @@
 
 use std::{
     collections::VecDeque,
-    sync::{Arc, Mutex},
+    sync::{Arc, LazyLock, Mutex},
     time::Duration,
 };
 
@@ -13,6 +13,7 @@ use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
         agent::SecretToken,
+        attachment::Upload,
         authorization::Subject,
         budget::{BudgetSettings, Limit, prices::PriceBook},
         card::service::CreateCard,
@@ -23,17 +24,26 @@ use matos_core::{
             },
         },
         delegation::{DelegatedToken, ports::TokenExchanger},
+        document::{
+            DocumentText, PdfDocument,
+            ports::{DocumentReader, DocumentReaderFactory},
+        },
         execution::{
             DraftPullRequest, PullRequestUrl, RepositoryIssue, RepositoryListing, RepositoryRef,
             ports::CodeHost,
         },
+        integration::intervention::ToolAnswer,
         provider::{
             ModelAssignments, ModelRef, ProviderAccess, ProviderKind,
             ports::{CatalogModel, ModelCatalog},
             service::PutProvider,
         },
     },
-    infrastructure::{crypto::SecretCipher, postgres},
+    infrastructure::{
+        attachment::{AttachmentStorage, MemoryAttachmentStore},
+        crypto::SecretCipher,
+        postgres,
+    },
 };
 use matos_handlers::Caller;
 use matos_handlers_conversations::{ConversationsState, router};
@@ -52,6 +62,7 @@ enum Act {
     Fail(&'static str),
     Panic,
     Local(&'static str),
+    ReadDocument(usize),
     UserMessageIsStored,
 }
 
@@ -59,7 +70,7 @@ enum Act {
 struct FakeRuntime {
     scripts: Arc<Mutex<VecDeque<Vec<Act>>>>,
     requests: Arc<Mutex<Vec<TurnRequest>>>,
-    locals: Arc<Mutex<Vec<Result<String, String>>>>,
+    locals: Arc<Mutex<Vec<ToolAnswer>>>,
     stored_before_model: Arc<Mutex<Vec<bool>>>,
     entered: Arc<Notify>,
     gate: Arc<Notify>,
@@ -128,6 +139,11 @@ impl CaptainRuntime for FakeRuntime {
                 Act::Local(name) => {
                     let result = local.call(name, &json!({})).await;
                     self.locals.lock().unwrap().push(result);
+                }
+                Act::ReadDocument(document) => {
+                    let arguments = json!({ "document": document });
+                    let answer = local.call("read_document", &arguments).await;
+                    self.locals.lock().unwrap().push(answer);
                 }
                 Act::UserMessageIsStored => {
                     let pool = self.pool.as_ref().unwrap();
@@ -263,6 +279,31 @@ impl CodeHost for FakeHost {
     }
 }
 
+#[derive(Clone, Default)]
+struct FakeReaders {
+    reads: Arc<Mutex<Vec<String>>>,
+}
+
+impl DocumentReaderFactory for FakeReaders {
+    type Bound = Self;
+
+    fn bind(&self, _: &ProviderAccess) -> Self {
+        self.clone()
+    }
+}
+
+impl DocumentReader for FakeReaders {
+    async fn read(&self, _: &ModelRef, document: PdfDocument) -> Result<DocumentText, CoreError> {
+        self.reads.lock().unwrap().push(document.file_name);
+        Ok(DocumentText {
+            text: "Total : 4 200 euros".into(),
+            pages: 2,
+        })
+    }
+}
+
+static FILES: LazyLock<MemoryAttachmentStore> = LazyLock::new(MemoryAttachmentStore::default);
+
 struct FakeCatalog;
 
 impl ModelCatalog for FakeCatalog {
@@ -354,6 +395,7 @@ fn caller(organization: &Organization) -> Caller {
 fn usecase(pool: &PgPool) -> MatosUseCase {
     MatosUseCase::with_test_policies(pool.clone())
         .with_secrets_cipher(SecretCipher::new(&[9u8; 32]).unwrap())
+        .with_attachments(AttachmentStorage::Memory(FILES.clone()), 1024 * 1024)
 }
 
 async fn configure_captain(pool: &PgPool, organization: &Organization) {
@@ -387,6 +429,7 @@ struct Server {
     base: String,
     runtime: FakeRuntime,
     exchanger: FakeExchanger,
+    readers: FakeReaders,
 }
 
 async fn serve(
@@ -406,15 +449,17 @@ async fn serve_with_deadline(
     deadline: Duration,
 ) -> Server {
     let seen = exchanger.clone().unwrap_or_default();
+    let readers = FakeReaders::default();
     let state = ConversationsState::new(
         usecase(pool),
         runtime.clone(),
         Arc::new(FakeHost),
         exchanger,
         PriceBook::default(),
+        readers.clone(),
     )
     .with_deadline(deadline);
-    let app: Router = router::<(), _, _, _>(state).layer(Extension(caller));
+    let app: Router = router::<(), _, _, _, _>(state).layer(Extension(caller));
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     tokio::spawn(async move { axum::serve(listener, app).await });
@@ -422,6 +467,7 @@ async fn serve_with_deadline(
         base: format!("http://{address}/api/v1/conversations"),
         runtime,
         exchanger: seen,
+        readers,
     }
 }
 
@@ -977,9 +1023,10 @@ async fn the_repository_tool_reads_the_installation_as_the_captain_and_is_audite
         .unwrap();
 
     let locals = server.runtime.locals.lock().unwrap().clone();
-    assert!(matches!(&locals[0], Err(message) if message.contains("github_not_connected")));
-    assert!(matches!(&locals[1], Err(message) if message.contains("unknown tool")));
-    assert_eq!(locals[2], Ok("acme/site\nacme/api".to_owned()));
+    assert!(!locals[0].succeeded && locals[0].text.contains("github_not_connected"));
+    assert!(!locals[1].succeeded && locals[1].text.contains("unknown tool"));
+    assert!(locals[2].succeeded);
+    assert_eq!(locals[2].text, "acme/site\nacme/api");
     let decisions: i64 = sqlx::query_scalar(
         "SELECT count(*) FROM authorization_decisions WHERE organization_id = $1 AND actor = 'matos-agent-captain' AND action = 'github.read' AND allowed",
     )
@@ -1529,4 +1576,165 @@ async fn an_invalid_repository_opens_no_conversation() {
         .await
         .unwrap();
     assert_eq!(response.status(), 422);
+}
+
+async fn upload(pool: &PgPool, organization: &Organization, name: &str, bytes: &[u8]) -> Uuid {
+    usecase(pool)
+        .upload_attachment(
+            caller(organization).subject(),
+            Upload {
+                name: name.into(),
+                bytes: bytes.to_vec().into(),
+            },
+        )
+        .await
+        .unwrap()
+        .id
+        .0
+}
+
+async fn assign_reader(pool: &PgPool, organization: &Organization) {
+    sqlx::query(
+        r#"UPDATE model_assignments
+           SET assignments = jsonb_set(assignments, '{reader}', '{"provider": "mistral", "model": "mistral-ocr-latest"}')
+           WHERE organization_id = $1"#,
+    )
+    .bind(organization.id.0)
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+async fn post(server: &Server, body: Value) -> reqwest::Response {
+    reqwest::Client::new()
+        .post(&server.base)
+        .json(&body)
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_document_is_read_only_when_the_captain_asks_and_once_for_all() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    assign_reader(&pool, &organization).await;
+    let file = upload(&pool, &organization, "devis.pdf", b"%PDF-1.7 devis").await;
+    let runtime = FakeRuntime::scripted(
+        &pool,
+        vec![
+            vec![delta("Je le garde.")],
+            vec![Act::ReadDocument(1)],
+            vec![Act::ReadDocument(1), Act::ReadDocument(2)],
+        ],
+    );
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let created = post(
+        &server,
+        json!({"message": "Je te mets le devis", "attachment_ids": [file]}),
+    )
+    .await;
+    assert_eq!(created.status(), 201);
+    let created: Value = created.json().await.unwrap();
+    let id = created["id"].as_str().unwrap();
+
+    server.turn(id, json!({})).await.text().await.unwrap();
+    assert!(server.readers.reads.lock().unwrap().is_empty());
+    for message in ["Combien ?", "Tu es sûr ?"] {
+        let turn = server.turn(id, json!({ "message": message })).await;
+        turn.text().await.unwrap();
+    }
+
+    assert_eq!(*server.readers.reads.lock().unwrap(), ["devis.pdf"]);
+    let locals = server.runtime.locals.lock().unwrap().clone();
+    assert!(locals[0].succeeded && locals[1].succeeded && !locals[2].succeeded);
+    assert!(locals[0].text.contains("4 200 euros"));
+    assert_eq!(locals[0].text, locals[1].text);
+    assert_eq!(
+        locals[0].summary,
+        "devis.pdf, 2 page(s), partie 1/1, lu par mistral-ocr-latest"
+    );
+    let requests = server.runtime.requests();
+    assert!(requests[2].history[0].text.contains("n° 1 : devis.pdf"));
+    assert!(
+        requests
+            .iter()
+            .all(|request| !request.history[0].text.contains("4 200"))
+    );
+    let (_, stored) = server.get(id).await;
+    assert_eq!(stored["messages"][0]["text"], "Je te mets le devis");
+    assert_eq!(stored["messages"][0]["attachments"][0]["name"], "devis.pdf");
+    assert_eq!(stored["messages"][1]["attachments"], json!([]));
+}
+
+#[tokio::test]
+async fn without_a_reader_the_captain_is_told_which_role_is_missing() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    let file = upload(&pool, &organization, "devis.pdf", b"%PDF-1.7 devis").await;
+    let runtime = FakeRuntime::scripted(&pool, vec![vec![Act::ReadDocument(1)]]);
+    let server = serve(
+        &pool,
+        caller(&organization),
+        runtime,
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    server
+        .turn(
+            &id,
+            json!({"message": "Résume ce devis", "attachment_ids": [file]}),
+        )
+        .await
+        .text()
+        .await
+        .unwrap();
+
+    let locals = server.runtime.locals.lock().unwrap().clone();
+    assert!(!locals[0].succeeded && locals[0].text.contains("« Lecteur »"));
+    assert_eq!(locals[0].summary, "devis.pdf : aucun Lecteur choisi");
+    assert!(server.readers.reads.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn files_need_a_message_and_must_be_pdfs() {
+    let Some(pool) = pool().await else { return };
+    let organization = organization(&pool).await;
+    configure_captain(&pool, &organization).await;
+    let pdf = upload(&pool, &organization, "devis.pdf", b"%PDF-1.7 devis").await;
+    let image = upload(&pool, &organization, "a.png", b"\x89PNG\r\n\x1a\n0000").await;
+    let server = serve(
+        &pool,
+        caller(&organization),
+        FakeRuntime::default(),
+        Some(FakeExchanger::default()),
+    )
+    .await;
+    let id = server.create("Bonjour").await;
+
+    let silent = server.turn(&id, json!({"attachment_ids": [pdf]})).await;
+    let drawn = server
+        .turn(&id, json!({"message": "Vois", "attachment_ids": [image]}))
+        .await;
+    let opened = post(
+        &server,
+        json!({"message": "Vois", "attachment_ids": [image]}),
+    )
+    .await;
+
+    assert_eq!(silent.status(), 422);
+    assert_eq!(drawn.status(), 422);
+    assert_eq!(opened.status(), 422);
+    let (_, stored) = server.get(&id).await;
+    assert_eq!(stored["messages"].as_array().unwrap().len(), 1);
 }

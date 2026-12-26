@@ -1,6 +1,5 @@
 import { FileText, LoaderCircle, X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { Schemas } from '#/api/api.client'
 import {
 	Dialog,
 	DialogContent,
@@ -10,7 +9,10 @@ import {
 import { isImage } from '#/domain/tasks/attachments'
 import { fetchAttachmentBlob } from '#/domain/tasks/hooks/use-attachment-api'
 import { useAttachmentBlobUrl } from '#/domain/tasks/hooks/use-attachment-blob'
-import type { AttachmentDraft } from '#/domain/tasks/hooks/use-attachment-drafts'
+import type {
+	AttachmentDraft,
+	MessageFile,
+} from '#/domain/tasks/hooks/use-attachment-drafts'
 import { cn } from '#/lib/utils'
 
 const TILE =
@@ -113,11 +115,7 @@ export function DraftChips({
 	)
 }
 
-function ImageAttachment({
-	attachment,
-}: {
-	attachment: Schemas.AttachmentResponse
-}) {
+function ImageAttachment({ attachment }: { attachment: MessageFile }) {
 	const blob = useAttachmentBlobUrl(attachment.id, true)
 	const [open, setOpen] = useState(false)
 	return (
@@ -165,11 +163,7 @@ function ImageAttachment({
 	)
 }
 
-function PdfAttachment({
-	attachment,
-}: {
-	attachment: Schemas.AttachmentResponse
-}) {
+function PdfAttachment({ attachment }: { attachment: MessageFile }) {
 	const [busy, setBusy] = useState(false)
 	const urls = useRef<string[]>([])
 	useEffect(
@@ -214,7 +208,7 @@ export function MessageAttachments({
 	attachments,
 	end = false,
 }: {
-	attachments: ReadonlyArray<Schemas.AttachmentResponse> | undefined
+	attachments: ReadonlyArray<MessageFile> | undefined
 	end?: boolean
 }) {
 	if (!attachments || attachments.length === 0) return null

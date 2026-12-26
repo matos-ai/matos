@@ -2,9 +2,9 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
-use matos_common::{CardCommentId, CardId, CoreError, OrganizationId};
+use matos_common::{CardId, ConversationId, CoreError, OrganizationId};
 
-use super::{Attachment, AttachmentId};
+use super::{Attachment, AttachmentId, Home};
 use crate::domain::document::DocumentReading;
 
 #[cfg_attr(any(test, feature = "mock"), mockall::automock)]
@@ -26,13 +26,18 @@ pub trait AttachmentRepository: Send {
         card_id: CardId,
     ) -> impl Future<Output = Result<Vec<Attachment>, CoreError>> + Send;
 
+    fn for_conversation(
+        &mut self,
+        organization_id: OrganizationId,
+        conversation_id: ConversationId,
+    ) -> impl Future<Output = Result<Vec<Attachment>, CoreError>> + Send;
+
     fn claim(
         &mut self,
         organization_id: OrganizationId,
         author: &str,
         ids: &[AttachmentId],
-        card_id: CardId,
-        comment_id: Option<CardCommentId>,
+        home: Home,
     ) -> impl Future<Output = Result<Vec<Attachment>, CoreError>> + Send;
 
     fn delete_free(

@@ -290,6 +290,7 @@ mod tests {
             organization_id,
             card_id: Some(CardId::new()),
             comment_id: None,
+            message_id: None,
             name: name.into(),
             media_type,
             size_bytes,

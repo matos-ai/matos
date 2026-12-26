@@ -22,6 +22,7 @@ use matos_core::domain::{
             TurnLimits, TurnRequest, TurnSink, TurnState,
         },
     },
+    integration::intervention::ToolAnswer,
     provider::ProviderKind,
 };
 use matos_runtime_rig::RigCaptain;
@@ -215,8 +216,12 @@ impl LocalTools for Repositories {
         }]
     }
 
-    async fn call(&self, _: &str, _: &Value) -> Result<String, String> {
-        Ok("acme/site".into())
+    async fn call(&self, _: &str, _: &Value) -> ToolAnswer {
+        ToolAnswer {
+            succeeded: true,
+            text: "acme/site".into(),
+            summary: "acme/site".into(),
+        }
     }
 }
 
@@ -228,6 +233,7 @@ fn request(target: matos_core::domain::provider::ModelTarget) -> TurnRequest {
             text: "Ajoute un README au dépôt test pour Acme".into(),
         }],
         repositories: Vec::new(),
+        documents: Vec::new(),
         mcp_token: SecretToken::new(EXCHANGED),
         traceparent: None,
         limits: TurnLimits::default(),

@@ -1,5 +1,6 @@
 import type { Schemas } from '#/api/api.client'
 import type { TurnEvent } from '#/domain/chat/turn-events'
+import type { MessageFile } from '#/domain/tasks/hooks/use-attachment-drafts'
 
 export type ToolStatus = 'running' | 'done' | 'failed'
 
@@ -30,6 +31,7 @@ export interface MessageView {
 	status: Schemas.MessageStatusDto
 	tools: Array<ToolView>
 	cards: Array<ProposalView>
+	files: ReadonlyArray<MessageFile>
 }
 
 export const EMPTY_DRAFT: Draft = { text: '', tools: [], cards: [] }
@@ -102,6 +104,7 @@ export function messageViews(
 				cardId: card.card_id,
 				title: card.title,
 			})),
+			files: message.attachments,
 		}))
 }
 
