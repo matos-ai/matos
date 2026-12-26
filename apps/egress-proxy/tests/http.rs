@@ -413,6 +413,7 @@ async fn start_with(
             github_base: github_url,
             registries: no_registries(),
             attachments_base: None,
+            api_base: None,
         },
         plain_client(),
     );
@@ -2022,6 +2023,7 @@ async fn the_vibe_stream_is_relayed() {
             github_base: github_url,
             registries: no_registries(),
             attachments_base: None,
+            api_base: None,
         },
         plain_client(),
     );
@@ -2461,6 +2463,7 @@ async fn registries_with(
                 public_base: public_base.map(str::to_owned),
             },
             attachments_base: None,
+            api_base: None,
         },
         plain_client(),
     );
@@ -2907,6 +2910,7 @@ async fn storage_with(configured: bool, grant: TaskGrant) -> Storage {
             github_base: "http://127.0.0.1:1".into(),
             registries: no_registries(),
             attachments_base: configured.then(|| format!("{s3_url}/ignored/path")),
+            api_base: None,
         },
         plain_client(),
     );
@@ -3079,6 +3083,97 @@ async fn without_an_s3_endpoint_attachments_are_unavailable() {
 
     assert_eq!(response.status(), 503);
     assert!(Harness::received(&s.s3).is_empty());
+}
+
+const DOCUMENT: &str = "0199f0aa-0000-7000-8000-000000000002";
+
+fn grant_with_document() -> TaskGrant {
+    let organization = OrganizationId(uuid::Uuid::nil());
+    TaskGrant {
+        attachment_paths: vec![format!("matos/{organization}/{DOCUMENT}")],
+        ..grant()
+    }
+}
+
+async fn documents_with(configured: bool, grant: TaskGrant) -> (String, Log) {
+    let (api_url, api) = capturing_upstream().await;
+    let proxy = Proxy::with_http(
+        Fake::with(grant),
+        ProxyConfig {
+            anthropic_base: "http://127.0.0.1:1".into(),
+            openai_base: "http://127.0.0.1:1".into(),
+            google_base: "http://127.0.0.1:1".into(),
+            mistral_base: "http://127.0.0.1:1".into(),
+            github_base: "http://127.0.0.1:1".into(),
+            registries: no_registries(),
+            attachments_base: None,
+            api_base: configured.then(|| format!("{api_url}/")),
+        },
+        plain_client(),
+    );
+    (serve(router(proxy)).await, api)
+}
+
+async fn document(url: &str, path: &str, token: &str) -> reqwest::Response {
+    plain_client()
+        .get(format!("{url}/documents/{path}"))
+        .bearer_auth(token)
+        .send()
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_task_reads_its_document_through_the_api_under_its_own_token() {
+    let (url, api) = documents_with(true, grant_with_document()).await;
+
+    let response = document(&url, &format!("{DOCUMENT}?part=2&key=x"), TASK_TOKEN).await;
+
+    assert_eq!(response.status(), 200);
+    assert_eq!(response.text().await.unwrap(), "upstream-ok");
+    let seen = Harness::received(&api);
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].method, Method::GET);
+    assert_eq!(
+        seen[0].uri,
+        format!("/executor/documents/{DOCUMENT}?part=2")
+    );
+    assert_eq!(
+        seen[0].headers["authorization"],
+        format!("Bearer {TASK_TOKEN}")
+    );
+}
+
+#[tokio::test]
+async fn a_document_outside_the_grant_never_reaches_the_api() {
+    let (url, api) = documents_with(true, grant_with_document()).await;
+    let other = uuid::Uuid::now_v7().to_string();
+
+    for (path, token, status) in [
+        (DOCUMENT, "another-token", 401),
+        (other.as_str(), TASK_TOKEN, 403),
+        ("..%2Fapi", TASK_TOKEN, 400),
+        (&format!("{DOCUMENT}?part=last"), TASK_TOKEN, 400),
+    ] {
+        assert_eq!(document(&url, path, token).await.status(), status, "{path}");
+    }
+    let posted = plain_client()
+        .post(format!("{url}/documents/{DOCUMENT}"))
+        .bearer_auth(TASK_TOKEN)
+        .send()
+        .await
+        .unwrap();
+
+    assert_eq!(posted.status(), 400);
+    assert!(Harness::received(&api).is_empty());
+}
+
+#[tokio::test]
+async fn without_an_api_address_documents_are_unavailable() {
+    let (url, api) = documents_with(false, grant_with_document()).await;
+
+    assert_eq!(document(&url, DOCUMENT, TASK_TOKEN).await.status(), 503);
+    assert!(Harness::received(&api).is_empty());
 }
 
 const SECOND_KEY: &str = "sk-ant-second-key";

@@ -296,6 +296,7 @@ async fn world_with(
                 public_base: None,
             },
             attachments_base: None,
+            api_base: None,
         },
         reqwest::Client::builder().no_proxy().build().unwrap(),
     );

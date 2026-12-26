@@ -701,7 +701,7 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: DocumentReaderF
             .await?;
         let reader = self
             .usecase
-            .reader_for_run(run.organization_id, &run.initiated_by)
+            .reader_for_run(run.organization_id, Some(&run.initiated_by))
             .await?;
         let (files, shelf) = match reader {
             Some(reader) => {

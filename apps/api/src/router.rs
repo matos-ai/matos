@@ -114,6 +114,10 @@ pub fn router<
     let github_hook =
         matos_handlers_cards::hooks_router(github.apps.clone(), adapters.github_hook.secret);
     let github_apps = github.apps.clone();
+    let executor_documents = matos_handlers_transcriptions::executor_router(
+        state.usecase.clone(),
+        adapters.intake.document_readers.clone(),
+    );
     let protected = Router::new()
         .merge(matos_handlers_identity::router())
         .merge(matos_handlers_runs::router())
@@ -194,6 +198,7 @@ pub fn router<
         .merge(matos_handlers_sources::hooks_router())
         .merge(matos_handlers_routines::hooks_router())
         .merge(github_hook)
+        .merge(executor_documents)
         .merge(matos_handlers_approvals::slack_router(
             github_apps,
             adapters.slack,

@@ -17,6 +17,11 @@ spec:
   ingress:
     - from:
         {{- toYaml $np.gatewayFrom | nindent 8 }}
+        {{- if .Values.executor.enabled }}
+        - podSelector:
+            matchLabels:
+              {{- include "matos.selectorLabels" (dict "root" . "component" "egress-proxy") | nindent 14 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: {{ .Values.api.port }}
@@ -129,6 +134,15 @@ spec:
     {{- include "matos.egressDependency" $np.external.postgres | nindent 4 }}
     {{- include "matos.egressDependency" $np.external.upstream | nindent 4 }}
     {{- include "matos.s3EgressPeers" . | nindent 4 }}
+    {{- if .Values.api.enabled }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "matos.selectorLabels" (dict "root" . "component" "api") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: {{ .Values.api.port }}
+    {{- end }}
     {{- if .Values.config.otlpEndpoint }}
     {{- include "matos.egressDependency" $np.external.otlp | nindent 4 }}
     {{- end }}

@@ -19,6 +19,7 @@ use self::harness::{ANTIGRAVITY_MODELS, CODEX_MODELS, Harness};
 pub use self::{companion::Companion, guard::PushGuard, repository_config::RepositoryCommands};
 use crate::domain::{
     agent::SecretToken,
+    attachment::{AttachmentId, store_key},
     card::{Card, Column},
     github_user::GitIdentity,
 };
@@ -694,6 +695,14 @@ impl TaskGrant {
     pub fn is_usable(&self, now: DateTime<Utc>) -> bool {
         self.revoked_at.is_none() && now < self.expires_at
     }
+
+    pub fn opens_attachment(&self, id: AttachmentId) -> bool {
+        let key = store_key(self.organization_id, id);
+        self.attachment_paths.iter().any(|path| {
+            path.strip_suffix(key.as_str())
+                .is_some_and(|bucket| bucket.is_empty() || bucket.ends_with('/'))
+        })
+    }
 }
 
 #[cfg(test)]
@@ -795,12 +804,10 @@ mod tests {
         assert_eq!(attachment("not a url").object_path(), None);
     }
 
-    #[test]
-    fn a_grant_is_usable_until_it_expires_or_is_revoked() {
-        let now = Utc::now();
-        let mut grant = TaskGrant {
+    fn grant_until(organization_id: OrganizationId, expires_at: DateTime<Utc>) -> TaskGrant {
+        TaskGrant {
             run_id: RunId::new(),
-            organization_id: OrganizationId(uuid::Uuid::nil()),
+            organization_id,
             repository: "acme/web".parse().unwrap(),
             branch: "matos/0a1b2c3d4e5f".into(),
             model: "claude-sonnet-5-5".into(),
@@ -811,13 +818,38 @@ mod tests {
             initiated_by: None,
             provider_keys: Vec::new(),
             git_identity: GitIdentity::App,
-            expires_at: now + chrono::Duration::minutes(5),
+            expires_at,
             revoked_at: None,
-        };
+        }
+    }
+
+    #[test]
+    fn a_grant_is_usable_until_it_expires_or_is_revoked() {
+        let now = Utc::now();
+        let mut grant = grant_until(
+            OrganizationId(uuid::Uuid::nil()),
+            now + chrono::Duration::minutes(5),
+        );
         assert!(grant.is_usable(now));
         assert!(!grant.is_usable(now + chrono::Duration::minutes(6)));
         grant.revoked_at = Some(now);
         assert!(!grant.is_usable(now));
+    }
+
+    #[test]
+    fn a_grant_opens_only_the_files_of_its_organization_it_was_given() {
+        let organization_id = OrganizationId::new();
+        let given = AttachmentId::new();
+        let key = store_key(organization_id, given);
+        let grant = |path: String, organization_id| TaskGrant {
+            attachment_paths: vec![path],
+            ..grant_until(organization_id, Utc::now())
+        };
+        assert!(grant(key.clone(), organization_id).opens_attachment(given));
+        assert!(grant(format!("bucket/{key}"), organization_id).opens_attachment(given));
+        assert!(!grant(format!("bucket-{key}"), organization_id).opens_attachment(given));
+        assert!(!grant(key.clone(), OrganizationId::new()).opens_attachment(given));
+        assert!(!grant(key, organization_id).opens_attachment(AttachmentId::new()));
     }
 
     #[test]
