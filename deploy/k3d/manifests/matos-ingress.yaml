@@ -1,5 +1,5 @@
 # http://matos.localhost, split like the chart's HTTPRoutes (gateway.*):
-# console on /, api on /api, mcp-kanban on /mcp and its protected resource metadata.
+# console on /, api on /api and /hooks, mcp-kanban on /mcp and its protected resource metadata.
 # Traefik in k3s v1.31 is 2.11, whose Gateway API support is experimental and
 # whose CRDs k3s does not ship: a plain Ingress is what it serves out of the box.
 apiVersion: networking.k8s.io/v1
@@ -15,6 +15,13 @@ spec:
       http:
         paths:
           - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: matos-api
+                port:
+                  number: 4100
+          - path: /hooks
             pathType: Prefix
             backend:
               service:

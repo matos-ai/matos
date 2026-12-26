@@ -512,6 +512,7 @@ gateway:
     hostnames: []
     pathPrefixes:
       - /api
+      - /hooks
   mcp:
     hostnames: []
     pathPrefixes:
