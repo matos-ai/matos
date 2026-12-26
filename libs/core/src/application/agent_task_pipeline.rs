@@ -311,7 +311,9 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders>
             return Ok(());
         };
         tracing::info!(%run_id, resumed = context.resumed, "agent task claimed");
-        self.track(&context, TaskStage::Started).await;
+        self.usecase
+            .follow_run(&context.run, TaskStage::Started)
+            .await;
         let result = match self.run_task(&context).await {
             Ok(TaskEnd::Finished(result)) => result,
             Ok(TaskEnd::Cancelled) => {
@@ -337,26 +339,13 @@ impl<R: TaskRuntime, O: McpOAuth, G: McpGateway, H: CodeHost, D: FileReaders>
         } else {
             TaskStage::Failed
         };
-        self.track(&context, stage).await;
+        self.usecase.follow_run(&context.run, stage).await;
         self.relaunch(&context).await;
         match result {
             Ok(()) => tracing::info!(%run_id, "agent task succeeded"),
             Err(error) => tracing::warn!(%run_id, %error, "agent task failed"),
         }
         Ok(())
-    }
-
-    /// Keeps the card's column in step with the run. The board is a view of
-    /// the run: a failed move is logged and never fails the run.
-    async fn track(&self, context: &AgentTaskContext, stage: TaskStage) {
-        let run = &context.run;
-        let moved = self
-            .usecase
-            .track_task_card(run, context.card_id, stage)
-            .await;
-        if let Err(error) = moved {
-            tracing::warn!(run_id = %run.id, %error, "the card did not follow the run");
-        }
     }
 
     /// A reply posted while the run was going starts the next one. A refused

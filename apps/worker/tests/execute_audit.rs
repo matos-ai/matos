@@ -672,6 +672,22 @@ async fn audit_with_plan(world: &World) -> Arc<Mutex<Vec<TaskSpec>>> {
     specs
 }
 
+async fn column(world: &World) -> String {
+    sqlx::query_scalar("SELECT \"column\" FROM cards WHERE id = $1")
+        .bind(world.card.id.0)
+        .fetch_one(&world.pool)
+        .await
+        .unwrap()
+}
+
+async fn accept_card(world: &World) {
+    sqlx::query("UPDATE cards SET \"column\" = 'todo' WHERE id = $1")
+        .bind(world.card.id.0)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+}
+
 async fn pending_plan(world: &World) -> ApprovalId {
     let (id, kind, status, detail): (Uuid, String, String, serde_json::Value) =
         sqlx::query_as("SELECT id, kind, status, detail FROM approvals WHERE run_id = $1")
@@ -778,6 +794,71 @@ async fn an_audit_proposing_a_plan_waits_for_a_member_then_applying_it_runs_the_
         )
         .await;
     assert!(again.is_err(), "a plan is applied once");
+}
+
+#[tokio::test]
+async fn carrying_out_an_approved_plan_closes_the_card() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+    accept_card(&world).await;
+    audit_with_plan(&world).await;
+    assert_eq!(column(&world).await, "in_progress");
+    let approval_id = pending_plan(&world).await;
+    let decided = world
+        .usecase
+        .decide_approval(
+            &MockCodeHost::new(),
+            human(world.card.organization_id, false),
+            approval_id,
+            Verdict::Approve,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(column(&world).await, "in_progress");
+
+    let mut lines = audit_lines(true, None);
+    lines.pop();
+    lines.push(TaskLine::Matos(TaskMarker::NoChanges));
+    ExecutePipeline::new(
+        world.usecase.clone(),
+        Executor::Ready {
+            runner: runner(lines, Arc::default()),
+            host: untouched_host(),
+        },
+        config(),
+    )
+    .execute(decided.approval.resumed_run_id.unwrap(), None)
+    .await
+    .unwrap();
+
+    assert_eq!(column(&world).await, "done");
+}
+
+#[tokio::test]
+async fn refusing_the_last_pending_plan_closes_the_card() {
+    let Some(world) = world(false).await else {
+        return;
+    };
+    accept_card(&world).await;
+    audit_with_plan(&world).await;
+    let approval_id = pending_plan(&world).await;
+    assert_eq!(column(&world).await, "in_progress");
+
+    world
+        .usecase
+        .decide_approval(
+            &MockCodeHost::new(),
+            human(world.card.organization_id, false),
+            approval_id,
+            Verdict::Reject,
+            None,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(column(&world).await, "done");
 }
 
 #[tokio::test]

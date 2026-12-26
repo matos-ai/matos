@@ -101,7 +101,11 @@ impl MatosUseCase {
             match started {
                 Some(Ok(run_id)) => approval.resumed_run_id = Some(run_id),
                 Some(Err(reason)) => resume_error = Some(reason),
-                None => {}
+                None => {
+                    if let Some(run_id) = approval.run_id {
+                        self.follow_decision(approval.organization_id, run_id).await;
+                    }
+                }
             }
         }
         Ok(DecidedApproval {

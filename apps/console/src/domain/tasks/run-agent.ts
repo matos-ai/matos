@@ -348,7 +348,7 @@ export function describeRunError(
 
 /**
  * Le rond d'une tâche : le dernier run dit où elle en est (en cours, en file,
- * terminé, en échec, arrêté). Une carte déjà close garde son statut.
+ * en échec, arrêté). Une carte close, ou dont le run a réussi, garde son statut.
  */
 export function runIconStatus(
 	card: TaskStatus,
@@ -363,7 +363,7 @@ export function runIconStatus(
 		case 'paused':
 			return 'stopped'
 		case 'succeeded':
-			return card === 'cancelled' ? card : 'done'
+			return card
 		case 'failed':
 			return card === 'done' || card === 'cancelled' ? card : 'failed'
 		case 'cancelled':

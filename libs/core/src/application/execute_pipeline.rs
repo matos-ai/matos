@@ -17,7 +17,7 @@ use tracing::Instrument;
 
 use super::{
     MatosUseCase,
-    agent_run::ExecutionAgentSource,
+    agent_run::{ExecutionAgentSource, TaskStage},
     agent_task_pipeline::agent_identity,
     attachment_reading::PreparedReaders,
     document_tool::READ_DOCUMENT_TOOL,
@@ -652,6 +652,9 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             return Ok(());
         };
         tracing::info!(%run_id, resumed = context.resumed, "execution claimed");
+        self.usecase
+            .follow_run(&context.run, TaskStage::Started)
+            .await;
         let ended = match &self.executor {
             Executor::Ready { runner, host } => {
                 match self.run_execution(&context, runner, host).await {
@@ -689,6 +692,12 @@ impl<T: TaskRunner, H: CodeHost> ExecutePipeline<T, H> {
             .finish_run(context.run.clone(), ended.result.clone())
             .await?;
         self.usecase.release_run_reservations(run_id).await?;
+        let stage = if ended.result.is_ok() {
+            TaskStage::Succeeded
+        } else {
+            TaskStage::Failed
+        };
+        self.usecase.follow_run(&context.run, stage).await;
         self.relaunch(&context.run).await;
         match ended.result {
             Ok(()) => tracing::info!(%run_id, "execution succeeded"),

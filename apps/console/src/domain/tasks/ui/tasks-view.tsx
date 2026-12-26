@@ -35,13 +35,6 @@ const ROW_BUTTON = 'squircle h-8 rounded-sm px-3'
 
 const shortAge = (age: string) => age.replace('il y a ', '')
 
-/** Une tâche confiée à un agent qui ne tourne plus est terminée. */
-function rowStatus(task: Task, running: boolean): TaskStatus {
-	if (running) return 'progress'
-	if (task.status === 'todo' && task.agentId) return 'done'
-	return task.status
-}
-
 function GroupHeading({
 	group,
 	withHint = false,
@@ -123,7 +116,9 @@ function TaskRow({
 }: RowProps) {
 	return (
 		<li className="relative flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-1 py-2.5 hover:bg-tile/60">
-			{showStatus ? <StatusIcon status={rowStatus(task, running)} /> : null}
+			{showStatus ? (
+				<StatusIcon status={running ? 'progress' : task.status} />
+			) : null}
 			<span className="w-16 shrink-0 font-mono text-xs text-muted-foreground">
 				{task.shortId}
 			</span>
