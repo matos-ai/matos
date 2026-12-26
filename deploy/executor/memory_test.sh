@@ -73,7 +73,7 @@ check "the entrypoint prepares the proposals file" 1 "$(grep -c '^memory_prepare
 check "the entrypoint adds the instruction to the prompt" 1 "$(grep -c '^PROMPT="$PROMPT$(memory_prompt)"$' "$entrypoint")"
 check "both modes send the proposals" 2 "$(grep -c '^ *memory_emit || ' "$entrypoint")"
 check "an audit sends them before it ends" 1 "$(grep -A3 '^  memory_emit || ' "$entrypoint" | grep -c 'marker audit_done')"
-check "the image carries the helpers" 1 "$(grep -c 'COPY --chmod=0644 memory.sh /usr/local/bin/memory.sh' "$here/Dockerfile")"
+check "both images carry the helpers" 2 "$(grep -c 'COPY --chmod=0644 memory.sh /usr/local/bin/memory.sh' "$here/Dockerfile")"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures failure(s)"
