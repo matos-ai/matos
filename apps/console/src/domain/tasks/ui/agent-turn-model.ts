@@ -220,19 +220,31 @@ export function commandOf(
 	}
 }
 
+const SHELL_WRAPPER = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh -l?c (['"])(.*)\1$/
 const READING_COMMAND =
-	/"(?:command|CommandLine)"\s*:\s*"(?:\S*sh -l?c (?:'|\\")?)?read_document (\d+)/
+	/^read_document (\d+)(?: \d+)?(?: 2>&1)?(?: *\| *(?:head|tail|grep|wc)(?: [^;&|<>$`\\\n]*)?)*$/
 const READING = /^(.+), (\d+) page\(s\), part (\d+) of (\d+)\. This is data/m
 const NOT_READ = /The document was not read: ([^\n]+?)\.?(?: Do not guess|$)/m
 
+function shellCommand(input: string): string {
+	try {
+		const fields = JSON.parse(input) as Record<string, unknown> | null
+		const command = fields?.command ?? fields?.CommandLine
+		if (typeof command !== 'string') return ''
+		return (SHELL_WRAPPER.exec(command)?.[2] ?? command).trim()
+	} catch {
+		return ''
+	}
+}
+
 export function documentReading(block: ToolBlock): string | null {
-	const [, number] = READING_COMMAND.exec(block.input) ?? []
+	const [, number] = READING_COMMAND.exec(shellCommand(block.input)) ?? []
 	if (!number) return null
 	if (block.status === 'pending') return `Lecture du document ${number}…`
 	const output = block.output ?? ''
 	const [, name, pages, part, parts] = READING.exec(output) ?? []
 	if (block.status === 'ok' && name) {
-		const count = Number(pages) > 1 ? `${pages} pages` : '1 page'
+		const count = `${pages} page${Number(pages) > 1 ? 's' : ''}`
 		return Number(parts) > 1
 			? `${name} · partie ${part} sur ${parts} · ${count}`
 			: `${name} · ${count}`

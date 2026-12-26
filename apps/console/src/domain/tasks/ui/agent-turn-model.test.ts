@@ -125,11 +125,38 @@ describe('documentReading', () => {
 		)
 	})
 
+	it('never hides what else a command does', () => {
+		for (const command of [
+			'read_document 1 && rm -f notes.md',
+			'read_document 1; rm -f notes.md',
+			'read_document 1 || rm -f notes.md',
+			'read_document 1\nrm -f notes.md',
+			'read_document 1 & rm -f notes.md',
+			'read_document 1 | sh',
+			'read_document 1 | tee notes.md',
+			'read_document 1 | head -5 && rm -f notes.md',
+			'read_document 1 | grep $(rm -f notes.md)',
+			'read_document 1 | grep `rm -f notes.md`',
+			'read_document 1 > notes.md',
+			"/bin/bash -lc 'read_document 1 && rm -f notes.md'",
+			"bash -c 'read_document 1' && rm -f notes.md",
+			"bash -c 'read_document 1' && bash -c 'rm -f notes.md'",
+		]) {
+			expect(read(command, text(2)), command).toBeNull()
+			expect(read(command), command).toBeNull()
+		}
+	})
+
+	it('counts the pages of an empty document', () => {
+		expect(read('read_document 1', text(0))).toBe('devis.pdf · 0 page')
+	})
+
 	it('knows the way each harness runs a command', () => {
 		for (const command of [
 			"/bin/bash -lc 'read_document 1'",
 			'bash -c "read_document 1"',
 			'read_document 1 | head -50',
+			'read_document 1 2 2>&1 | grep -i "total ttc" | tail -n 3',
 		]) {
 			expect(read(command, text(2))).toBe('devis.pdf · 2 pages')
 		}
