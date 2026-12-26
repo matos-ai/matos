@@ -9,7 +9,7 @@ describe('BreadcrumbBar', () => {
 			<BreadcrumbBar
 				crumbs={[
 					{ label: 'Tâches', to: '/tasks' },
-					{ label: 'Revue sécurité quotidienne', tag: 'NAT-611' },
+					{ label: 'Revue sécurité quotidienne' },
 				]}
 			/>,
 			'/tasks',
@@ -23,7 +23,6 @@ describe('BreadcrumbBar', () => {
 				.getByText('Revue sécurité quotidienne')
 				.getAttribute('aria-current'),
 		).toBe('page')
-		expect(screen.getByText('NAT-611')).toBeTruthy()
 	})
 
 	it('renders nothing on a top-level page', async () => {

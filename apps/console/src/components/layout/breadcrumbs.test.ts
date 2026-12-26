@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { breadcrumbs, type EntityNames } from '#/components/layout/breadcrumbs'
 
-const TASK = '6f1c2a90-1111-4000-8000-000000000001'
-
 const NAMES: EntityNames = {
-	task: (id) => (id === TASK ? 'Revue sécurité quotidienne' : undefined),
 	source: (id) => (id === 's-1' ? 'Pièces Chatwoot' : undefined),
 	routine: (id) => (id === 'r-1' ? 'Revue hebdomadaire' : undefined),
 	artifact: (id) => (id === 'art-1' ? 'Audit sécurité' : undefined),
@@ -36,14 +33,10 @@ describe('breadcrumbs', () => {
 		expect(breadcrumbs('/agents/nouveau')).toEqual([{ label: 'Agents' }])
 	})
 
-	it('names a task with its short id tag', () => {
-		expect(breadcrumbs(`/tasks/${TASK.toUpperCase()}`, NAMES)).toEqual([
-			{ label: 'Tâches', to: '/tasks' },
-			{ label: 'Revue sécurité quotidienne', tag: '6f1c2a90' },
+	it('leaves the way back to the task page itself', () => {
+		expect(breadcrumbs('/tasks/6f1c2a90-1111-4000-8000-000000000001')).toEqual([
+			{ label: 'Tâches' },
 		])
-		expect(
-			breadcrumbs('/tasks/99999999-0000-4000-8000-000000000009', NAMES)[1],
-		).toEqual({ label: '99999999', tag: '99999999' })
 	})
 
 	it('names sources and routines from the lookup', () => {

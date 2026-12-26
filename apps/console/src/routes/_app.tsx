@@ -91,20 +91,11 @@ function AppLayout() {
 	)
 	const names = useMemo<EntityNames>(
 		() => ({
-			task: (id) => cards?.find((t) => t.id === id)?.title,
 			source: (id) => (id === sourceId ? sourceName : undefined),
 			routine: (id) => (id === routineId ? routineName : undefined),
 			artifact: (id) => (id === artifactId ? artifactTitle : undefined),
 		}),
-		[
-			cards,
-			sourceId,
-			sourceName,
-			routineId,
-			routineName,
-			artifactId,
-			artifactTitle,
-		],
+		[sourceId, sourceName, routineId, routineName, artifactId, artifactTitle],
 	)
 	const { preference, setPreference } = useTheme()
 	const dark = resolveTheme(preference, systemPrefersDark()) === 'dark'
