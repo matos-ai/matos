@@ -115,6 +115,25 @@ describe('ChatPage', () => {
 		harness.client.clear()
 	})
 
+	it('formats the answers of the Capitaine and leaves the member text as typed', async () => {
+		serve(
+			conversation([
+				message({ id: 'm1', seq: 1, text: 'Un **résumé**' }),
+				message({
+					id: 'm2',
+					seq: 2,
+					role: 'assistant',
+					text: '**Format**\n- 1 jour\n- 8 participants',
+				}),
+			]),
+		)
+		await renderPage()
+		expect(await screen.findByText('Un **résumé**')).toBeTruthy()
+		expect(screen.getByText('Format').tagName).toBe('STRONG')
+		expect(screen.getByText('1 jour').closest('ul')).toBeTruthy()
+		expect(screen.queryByText(/\*\*Format/)).toBeNull()
+	})
+
 	it('takes a repository out of the conversation', async () => {
 		let repositories = ['acme/web', 'acme/api']
 		let sent: unknown
@@ -213,7 +232,10 @@ describe('ChatPage', () => {
 				attachment_ids: ['f1'],
 			}),
 		)
-		expect(await screen.findByText('A lu devis.pdf')).toBeTruthy()
+		expect(
+			await screen.findByText('2 pages lues · Mistral Ocr Latest · 0,9 s'),
+		).toBeTruthy()
+		expect(screen.queryByText('{"document":1}')).toBeNull()
 		expect(
 			screen.getByRole('button', { name: 'Ouvrir devis.pdf' }),
 		).toBeTruthy()

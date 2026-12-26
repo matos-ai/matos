@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { Markdown } from '#/components/markdown'
 import { Badge } from '#/components/ui/badge'
 import type { MessageView } from '#/domain/chat/chat-state'
 import type { SentMessage } from '#/domain/chat/stream-turn'
@@ -13,20 +14,14 @@ interface Props {
 	live?: ReactNode
 }
 
-function Body({ text }: { text: string }) {
-	return (
-		<p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
-			{text}
-		</p>
-	)
-}
-
 function UserMessage({ text, files }: SentMessage) {
 	return (
 		<div className="flex max-w-[85%] flex-col items-end gap-1">
 			<MessageAttachments attachments={files} end />
 			<div className="max-w-full rounded-lg bg-muted px-3 py-2">
-				<Body text={text} />
+				<p className="text-sm leading-relaxed break-words whitespace-pre-wrap">
+					{text}
+				</p>
 			</div>
 		</div>
 	)
@@ -40,9 +35,14 @@ export function AssistantMessage({
 	renderCard: Props['renderCard']
 }) {
 	return (
-		<div className="flex flex-col gap-2">
+		<div className="flex flex-col gap-3">
 			<ToolCalls tools={message.tools} />
-			{message.text ? <Body text={message.text} /> : null}
+			{message.text ? (
+				<Markdown
+					source={message.text}
+					className="text-sm leading-relaxed break-words"
+				/>
+			) : null}
 			{message.cards.length > 0 ? (
 				<ul aria-label="Cartes proposées" className="flex flex-col gap-2">
 					{message.cards.map((proposal) => (

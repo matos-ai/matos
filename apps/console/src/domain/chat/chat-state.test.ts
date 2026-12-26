@@ -6,7 +6,7 @@ import {
 	messageViews,
 	needsAnswer,
 } from '#/domain/chat/chat-state'
-import { toolHeadline } from '#/domain/chat/tool-label'
+import { documentRead, toolHeadline } from '#/domain/chat/tool-label'
 
 describe('applyTurnEvent', () => {
 	it('builds the draft from the events of a turn', () => {
@@ -126,6 +126,53 @@ describe('messageViews', () => {
 			false,
 		)
 		expect(needsAnswer([])).toBe(false)
+	})
+})
+
+describe('documentRead', () => {
+	const read = (
+		status: 'running' | 'done' | 'failed',
+		summary?: string,
+		latencyMs?: number,
+	) =>
+		documentRead({
+			id: 'x',
+			name: 'read_document',
+			arguments: '{"document":1}',
+			status,
+			summary,
+			latencyMs,
+		})
+
+	it('says what was read, by which model and how fast', () => {
+		expect(
+			read(
+				'done',
+				'01 - Fondamentaux, IAM.pdf, 5 page(s), partie 1/1, lu par mistral-ocr-2512',
+				1387,
+			),
+		).toEqual({
+			name: '01 - Fondamentaux, IAM.pdf',
+			detail: '5 pages lues · Mistral Ocr 2512 · 1,4 s',
+		})
+		expect(
+			read('done', 'a.pdf, 1 page(s), partie 2/3, lu par mistral-ocr', 4),
+		).toEqual({
+			name: 'a.pdf',
+			detail: 'Partie 2 sur 3 · 1 page · Mistral Ocr',
+		})
+	})
+
+	it('says why a document was not read', () => {
+		expect(read('running').name).toBe('Lecture du document…')
+		expect(read('failed', 'devis.pdf : aucun Lecteur choisi')).toEqual({
+			name: 'devis.pdf',
+			detail: 'Non lu : aucun Lecteur choisi',
+		})
+		expect(read('failed', 'document inconnu')).toEqual({
+			name: 'Document',
+			detail: 'Non lu : document inconnu',
+		})
 	})
 })
 
