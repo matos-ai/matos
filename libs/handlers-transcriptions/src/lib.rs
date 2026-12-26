@@ -1,5 +1,6 @@
 pub mod create_transcription;
 pub mod documents_state;
+pub mod executor_document;
 pub mod read_document;
 pub mod state;
 
@@ -18,6 +19,8 @@ use crate::{documents_state::DocumentsState, state::TranscriptionsState};
 pub const TAG: &str = "transcriptions";
 
 pub const MAX_CONCURRENT_UPLOADS: usize = 4;
+
+const MAX_CONCURRENT_EXECUTOR_READINGS: usize = 2;
 
 pub fn busy(message: &str) -> matos_handlers::ApiError {
     matos_handlers::ApiError::Busy(message.to_owned())
@@ -38,6 +41,24 @@ where
     let documents = Router::<DocumentsState<R>>::new()
         .typed_post(read_document::handler::<R>)
         .layer(DefaultBodyLimit::max(MAX_PDF_BYTES + MULTIPART_OVERHEAD))
-        .with_state(DocumentsState::new(usecase, readers));
+        .with_state(DocumentsState::new(
+            usecase,
+            readers,
+            MAX_CONCURRENT_UPLOADS,
+        ));
     transcriptions.merge(documents)
+}
+
+pub fn executor_router<S, R>(usecase: MatosUseCase, readers: R) -> Router<S>
+where
+    S: Clone + Send + Sync + 'static,
+    R: DocumentReaderFactory + 'static,
+{
+    Router::<DocumentsState<R>>::new()
+        .typed_get(executor_document::handler::<R>)
+        .with_state(DocumentsState::new(
+            usecase,
+            readers,
+            MAX_CONCURRENT_EXECUTOR_READINGS,
+        ))
 }

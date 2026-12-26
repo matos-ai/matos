@@ -55,6 +55,16 @@ pub struct AttachmentArgs {
     pub s3_endpoint: Option<String>,
 }
 
+#[derive(Debug, Clone, clap::Args)]
+pub struct DocumentArgs {
+    #[arg(
+        id = "egress_api_base",
+        long = "egress-api-base",
+        env = "EGRESS_API_BASE"
+    )]
+    pub api_base: Option<String>,
+}
+
 #[derive(Debug, Clone, Parser)]
 #[command(name = "matos-egress-proxy", version)]
 pub struct Args {
@@ -64,6 +74,8 @@ pub struct Args {
     pub registries: RegistryArgs,
     #[command(flatten)]
     pub attachments: AttachmentArgs,
+    #[command(flatten)]
+    pub documents: DocumentArgs,
     #[command(flatten)]
     pub github: GithubArgs,
     #[command(flatten)]

@@ -1,4 +1,4 @@
-use matos_common::OrganizationId;
+use matos_common::{CoreError, OrganizationId};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -7,10 +7,11 @@ use super::{
     intervene_pipeline::fenced,
 };
 use crate::domain::{
-    attachment::Attachment,
+    attachment::{Attachment, AttachmentId, MediaType},
     authorization::Subject,
     conversation::turn::ToolSpec,
     document::{DocumentReading, MAX_PDF_BYTES, ReadError, ports::DocumentReaderFactory},
+    execution::TaskGrant,
     integration::intervention::ToolAnswer,
 };
 
@@ -140,6 +141,43 @@ impl MatosUseCase {
             Err(error) => Err(error),
         };
         told(file, read, part)
+    }
+
+    pub async fn read_run_document<D: DocumentReaderFactory>(
+        &self,
+        grant: &TaskGrant,
+        id: AttachmentId,
+        part: usize,
+        readers: &D,
+    ) -> Result<ToolAnswer, CoreError> {
+        if !grant.opens_attachment(id) {
+            return Err(CoreError::NotFound);
+        }
+        let organization_id = grant.organization_id;
+        let file = self
+            .attachment_of(organization_id, id)
+            .await?
+            .ok_or(CoreError::NotFound)?;
+        if file.media_type != MediaType::Pdf {
+            let name = file.one_line_name();
+            return Ok(failed(
+                format!("{name} is not a PDF: open the downloaded file directly."),
+                format!("{name} : pas un PDF"),
+            ));
+        }
+        let reader = self
+            .reader_for_run(organization_id, grant.initiated_by.as_deref())
+            .await?;
+        let read = match &reader {
+            Some(reader) => {
+                self.read_attached_document(organization_id, &file, reader, readers)
+                    .await
+            }
+            None => Err(ReadError::NotConfigured),
+        };
+        let answer = told(&file, read, part);
+        tracing::info!(run_id = %grant.run_id, attachment = %id, succeeded = answer.succeeded, "an execution read a document");
+        Ok(answer)
     }
 }
 

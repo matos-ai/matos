@@ -34,7 +34,7 @@ use matos_core::{
             ports::{MockGithubUserOAuth, MockPersonalTokenValidator},
         },
         member::Member,
-        provider::{ModelAssignments, ProviderKind},
+        provider::{ModelAssignments, ModelRef, ProviderKind, service::PutProvider},
         run::{
             StepKind,
             step::{Pricing, Step, StepStatus},
@@ -824,6 +824,98 @@ async fn the_files_of_the_card_reach_the_pod_as_links_and_never_the_prompt() {
             .unwrap();
     assert_eq!(paths, [file.object_path().unwrap()]);
     assert!(uploaded.storage_key.ends_with(&paths[0]));
+}
+
+async fn prompt_for(world: &World, name: &str, bytes: &'static [u8]) -> String {
+    let uploaded = world
+        .usecase
+        .upload_attachment(
+            human(world.organization_id),
+            Upload {
+                name: name.into(),
+                bytes: bytes.into(),
+            },
+        )
+        .await
+        .unwrap();
+    world
+        .usecase
+        .comment_card_attached(
+            human(world.organization_id),
+            world.card.id,
+            "Voir la pièce jointe".into(),
+            vec![uploaded.id],
+        )
+        .await
+        .unwrap();
+    let seen = Seen::default();
+    let specs = Arc::new(Mutex::new(Vec::new()));
+    let runner = recording_runner(no_changes_lines(), specs.clone());
+    pipeline(
+        world,
+        runner,
+        host(&seen, world.organization_id, world.installation_id),
+    )
+    .execute(world.run_id, None)
+    .await
+    .unwrap();
+    specs.lock().unwrap()[0].prompt.clone()
+}
+
+async fn assign_reader(world: &World) {
+    world
+        .usecase
+        .put_provider(PutProvider {
+            subject: Subject {
+                is_admin: true,
+                ..human(world.organization_id)
+            },
+            kind: ProviderKind::Mistral,
+            secret: SecretToken::new("mistral-org-key-0000"),
+            base_url: None,
+        })
+        .await
+        .unwrap();
+    let mut assignments = ModelAssignments::defaults("chat", "embed");
+    assignments.reader = Some(ModelRef {
+        provider: ProviderKind::Mistral,
+        model: "mistral-ocr-latest".into(),
+        key: None,
+    });
+    sqlx::query(
+        "INSERT INTO model_assignments (organization_id, assignments, updated_by, updated_at) VALUES ($1, $2, 'u', now())",
+    )
+    .bind(world.organization_id.0)
+    .bind(serde_json::to_value(assignments).unwrap())
+    .execute(&world.pool)
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn the_command_that_reads_a_pdf_is_told_only_when_the_organization_has_a_reader() {
+    let Some(without) = world().await else { return };
+    let Some(with) = world().await else { return };
+    let Some(image) = world().await else { return };
+    assign_reader(&with).await;
+    assign_reader(&image).await;
+    let pdf = b"%PDF-1.4 un devis";
+
+    assert!(
+        !prompt_for(&without, "devis.pdf", pdf)
+            .await
+            .contains("read_document")
+    );
+    assert!(
+        prompt_for(&with, "devis.pdf", pdf)
+            .await
+            .contains("read_document")
+    );
+    assert!(
+        !prompt_for(&image, "maquette.png", b"\x89PNG\r\n\x1a\n")
+            .await
+            .contains("read_document")
+    );
 }
 
 #[tokio::test]

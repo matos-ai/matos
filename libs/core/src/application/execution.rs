@@ -3,7 +3,7 @@ use matos_common::{CardCommentId, CardId, CoreError, OrganizationId, RunId};
 use matos_macros::transactional;
 use uuid::Uuid;
 
-use super::MatosUseCase;
+use super::{MatosUseCase, execute_pipeline::token_sha256};
 use crate::{
     domain::{
         agent::SecretToken,
@@ -447,6 +447,13 @@ impl MatosUseCase {
     ) -> Result<Option<TaskGrant>, CoreError> {
         let mut task_grant_repository = task_grant_repository;
         task_grant_repository.find(token_sha256).await
+    }
+
+    pub async fn usable_task_grant(&self, token: &str) -> Result<Option<TaskGrant>, CoreError> {
+        Ok(self
+            .find_task_grant(token_sha256(token))
+            .await?
+            .filter(|grant| grant.is_usable(Utc::now())))
     }
 
     /// The member a run's commits are authored as.

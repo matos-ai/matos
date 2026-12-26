@@ -3,16 +3,20 @@
 use std::sync::{Arc, Mutex};
 
 use axum::{Extension, Router};
+use chrono::{Duration, Utc};
 use matos_auth::Identity;
-use matos_common::{CoreError, OrganizationId};
+use matos_common::{CoreError, OrganizationId, RunId};
 use matos_core::{
     MatosUseCase, Organization, OrganizationSlug,
     domain::{
         agent::SecretToken,
+        attachment::{Attachment, Upload},
         document::{
             DocumentText, MAX_PDF_BYTES, PdfDocument,
             ports::{DocumentReader, DocumentReaderFactory},
         },
+        execution::{ExecutionMode, TaskGrant},
+        github_user::GitIdentity,
         provider::{
             ModelAssignments, ModelRef, ProviderAccess, ProviderKind,
             ports::{CatalogModel, ModelCatalog},
@@ -23,7 +27,11 @@ use matos_core::{
             ports::{Transcriber, TranscriberFactory},
         },
     },
-    infrastructure::{crypto::SecretCipher, postgres},
+    infrastructure::{
+        attachment::{AttachmentStorage, MemoryAttachmentStore},
+        crypto::SecretCipher,
+        postgres,
+    },
 };
 use matos_handlers::Caller;
 use reqwest::multipart::{Form, Part};
@@ -906,4 +914,176 @@ async fn a_fifth_audio_is_a_503_at_once() {
     for task in running {
         assert_eq!(task.await.unwrap().0, 200);
     }
+}
+
+struct Execution {
+    usecase: MatosUseCase,
+    organization: Organization,
+    url: String,
+    readers: FakeReaders,
+}
+
+const TASK_TOKEN: &str = "tt-of-the-run";
+
+async fn execution(pool: &PgPool, readers: FakeReaders) -> Execution {
+    let organization = organization(pool).await;
+    let usecase = usecase(pool).with_attachments(
+        AttachmentStorage::Memory(MemoryAttachmentStore::default()),
+        100 * 1024 * 1024,
+    );
+    let app =
+        matos_handlers_transcriptions::executor_router::<(), _>(usecase.clone(), readers.clone());
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    Execution {
+        usecase,
+        organization,
+        url: format!("http://{address}/executor/documents"),
+        readers,
+    }
+}
+
+impl Execution {
+    async fn upload(&self, name: &str, bytes: &'static [u8]) -> Attachment {
+        self.usecase
+            .upload_attachment(
+                caller(&self.organization, None).subject(),
+                Upload {
+                    name: name.into(),
+                    bytes: bytes.into(),
+                },
+            )
+            .await
+            .unwrap()
+    }
+
+    async fn grant(&self, pool: &PgPool, files: &[&Attachment]) -> (String, RunId) {
+        let run_id = RunId::new();
+        let transcript = Uuid::now_v7();
+        sqlx::query("INSERT INTO transcripts (id, organization_id, submitted_by, title, body, created_at) VALUES ($1, $2, 'u', 't', 'b', now())")
+            .bind(transcript)
+            .bind(self.organization.id.0)
+            .execute(pool)
+            .await
+            .unwrap();
+        sqlx::query("INSERT INTO runs (id, organization_id, transcript_id, initiated_by, status, pipeline, created_at) VALUES ($1, $2, $3, 'user-1', 'running', '{extract}', now())")
+            .bind(run_id.0)
+            .bind(self.organization.id.0)
+            .bind(transcript)
+            .execute(pool)
+            .await
+            .unwrap();
+        let token = format!("{TASK_TOKEN}-{run_id}");
+        let hash: Vec<u8> = sqlx::query_scalar("SELECT sha256($1::bytea)")
+            .bind(token.as_bytes())
+            .fetch_one(pool)
+            .await
+            .unwrap();
+        self.usecase
+            .create_task_grant(
+                run_id,
+                hash.try_into().unwrap(),
+                TaskGrant {
+                    run_id,
+                    organization_id: self.organization.id,
+                    repository: "acme/web".parse().unwrap(),
+                    branch: "change/x".into(),
+                    model: "claude-sonnet-5-5".into(),
+                    mode: ExecutionMode::Change,
+                    companions: Vec::new(),
+                    writable_repositories: Vec::new(),
+                    attachment_paths: files
+                        .iter()
+                        .map(|file| format!("bucket/{}", file.storage_key))
+                        .collect(),
+                    initiated_by: Some("user-1".into()),
+                    provider_keys: Vec::new(),
+                    git_identity: GitIdentity::App,
+                    expires_at: Utc::now() + Duration::minutes(5),
+                    revoked_at: None,
+                },
+            )
+            .await
+            .unwrap();
+        (token, run_id)
+    }
+
+    async fn read(&self, token: &str, file: &Attachment, query: &str) -> (u16, Value) {
+        let response = reqwest::Client::new()
+            .get(format!("{}/{}{query}", self.url, file.id))
+            .bearer_auth(token)
+            .send()
+            .await
+            .unwrap();
+        let status = response.status().as_u16();
+        (status, response.json().await.unwrap_or(Value::Null))
+    }
+}
+
+#[tokio::test]
+async fn an_execution_reads_its_document_with_the_reader_and_pays_once() {
+    let Some(pool) = pool().await else { return };
+    let run = execution(&pool, FakeReaders::answering("45 jours", 2)).await;
+    configure_reader(&pool, &run.organization).await;
+    let pdf = run.upload("devis.pdf", b"%PDF-1.4 un devis").await;
+    let (token, _) = run.grant(&pool, &[&pdf]).await;
+
+    let first = run.read(&token, &pdf, "").await;
+    let second = run.read(&token, &pdf, "?part=1").await;
+    let missing = run.read(&token, &pdf, "?part=2").await;
+
+    assert_eq!(first.0, 200, "{first:?}");
+    assert_eq!(first.1["succeeded"], true);
+    let text = first.1["text"].as_str().unwrap();
+    assert!(text.contains("45 jours") && text.contains("devis.pdf, 2 page(s)"));
+    assert_eq!(first, second);
+    assert_eq!(missing.1["succeeded"], false);
+    let reads = run.readers.reads();
+    assert_eq!(reads.len(), 1);
+    assert_eq!(reads[0].model, "mistral-ocr-latest");
+    assert_eq!(reads[0].bytes, b"%PDF-1.4 un devis");
+}
+
+#[tokio::test]
+async fn an_execution_learns_why_a_file_was_not_read() {
+    let Some(pool) = pool().await else { return };
+    let run = execution(&pool, FakeReaders::failing("402 Payment Required")).await;
+    let pdf = run.upload("devis.pdf", b"%PDF-1.4 un devis").await;
+    let png = run.upload("maquette.png", b"\x89PNG\r\n\x1a\n").await;
+    let (token, _) = run.grant(&pool, &[&pdf, &png]).await;
+
+    let unassigned = run.read(&token, &pdf, "").await;
+    configure_reader(&pool, &run.organization).await;
+    let refused = run.read(&token, &pdf, "").await;
+    let image = run.read(&token, &png, "").await;
+
+    for (answer, reason) in [
+        (unassigned, "no document reader"),
+        (refused, "402 Payment Required"),
+        (image, "not a PDF"),
+    ] {
+        assert_eq!(answer.0, 200);
+        assert_eq!(answer.1["succeeded"], false);
+        assert!(
+            answer.1["text"].as_str().unwrap().contains(reason),
+            "{answer:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_execution_only_reads_the_files_of_its_grant_while_it_lasts() {
+    let Some(pool) = pool().await else { return };
+    let run = execution(&pool, FakeReaders::answering("secret", 1)).await;
+    configure_reader(&pool, &run.organization).await;
+    let given = run.upload("a.pdf", b"%PDF-1.4 a").await;
+    let other = run.upload("b.pdf", b"%PDF-1.4 b").await;
+    let (token, run_id) = run.grant(&pool, &[&given]).await;
+
+    assert_eq!(run.read(&token, &other, "").await.0, 404);
+    assert_eq!(run.read("tt-unknown", &given, "").await.0, 401);
+    run.usecase.revoke_task_grants(run_id).await.unwrap();
+    assert_eq!(run.read(&token, &given, "").await.0, 401);
+    assert!(run.readers.reads().is_empty());
 }

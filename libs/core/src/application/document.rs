@@ -81,7 +81,7 @@ impl MatosUseCase {
     pub(super) async fn reader_for_run(
         &self,
         organization_id: OrganizationId,
-        initiated_by: &str,
+        initiated_by: Option<&str>,
     ) -> Result<Option<PreparedDocumentReading>, CoreError> {
         let Some(model) = self
             .model_assignments_for(organization_id)
@@ -92,7 +92,7 @@ impl MatosUseCase {
             return Ok(None);
         };
         let ModelTarget { model, access, .. } = self
-            .model_target(organization_id, Some(initiated_by), model)
+            .model_target(organization_id, initiated_by, model)
             .await?;
         Ok(access.map(|access| PreparedDocumentReading { model, access }))
     }
@@ -125,6 +125,16 @@ impl MatosUseCase {
             tracing::warn!(attachment = %file.id, %error, "the text of a document was not kept");
         }
         Ok(reading)
+    }
+
+    #[transactional(attachment)]
+    pub(super) async fn attachment_of(
+        &self,
+        organization_id: OrganizationId,
+        id: AttachmentId,
+    ) -> Result<Option<Attachment>, CoreError> {
+        let mut attachment_repository = attachment_repository;
+        attachment_repository.find(organization_id, id).await
     }
 
     #[transactional(attachment)]
