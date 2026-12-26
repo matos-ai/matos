@@ -41,7 +41,7 @@ export function VideoAttachment({ attachment }: { attachment: MessageFile }) {
 	const failed = unplayable || (asked && blob.status === 'failed')
 
 	return (
-		<li className="w-96 max-w-full overflow-hidden rounded-xl border bg-secondary text-[13px]">
+		<div className="w-96 max-w-full overflow-hidden rounded-xl border bg-secondary text-[13px]">
 			<div className="aspect-video bg-black">
 				{failed ? (
 					<p
@@ -74,6 +74,6 @@ export function VideoAttachment({ attachment }: { attachment: MessageFile }) {
 					{name}
 				</span>
 			</p>
-		</li>
+		</div>
 	)
 }

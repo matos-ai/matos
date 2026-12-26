@@ -71,7 +71,7 @@ export function AudioAttachment({ attachment }: { attachment: MessageFile }) {
 	}
 
 	return (
-		<li className="flex h-14 w-80 max-w-full items-center gap-3 rounded-xl border bg-secondary pr-3.5 pl-2.5 text-[13px]">
+		<div className="flex h-14 w-80 max-w-full items-center gap-3 rounded-xl border bg-secondary pr-3.5 pl-2.5 text-[13px]">
 			<button
 				type="button"
 				aria-label={playing ? `Mettre en pause ${name}` : `Écouter ${name}`}
@@ -123,6 +123,6 @@ export function AudioAttachment({ attachment }: { attachment: MessageFile }) {
 					onError={() => setUnplayable(true)}
 				/>
 			) : null}
-		</li>
+		</div>
 	)
 }
