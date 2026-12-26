@@ -55,11 +55,6 @@ export function BreadcrumbBar({ crumbs, className }: Props) {
 									{crumb.label}
 								</span>
 							)}
-							{crumb.tag ? (
-								<span className="font-mono text-[11px] font-medium text-faint">
-									{crumb.tag}
-								</span>
-							) : null}
 						</li>
 					)
 				})}
