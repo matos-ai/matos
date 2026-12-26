@@ -89,7 +89,8 @@ export const ROLE_SPECS: ReadonlyArray<RoleSpec> = [
 	{
 		key: 'transcriber',
 		label: 'Transcripteur',
-		description: 'Transforme un enregistrement en texte. Ex. : une réunion.',
+		description:
+			'Transcrit un enregistrement, déposé ou joint à une tâche ou à une conversation. Ex. : une réunion.',
 		capability: 'transcription',
 		unset: 'Aucun',
 		input: 'audio',

@@ -204,6 +204,49 @@ describe('ChatPage', () => {
 		expect(await screen.findByRole('complementary')).toBeTruthy()
 	})
 
+	it('keeps a recording in its card and shows its transcription as plain text', async () => {
+		serve(
+			conversation([
+				message({
+					id: 'm1',
+					seq: 1,
+					text: 'Résume',
+					attachments: [
+						{
+							id: 'f1',
+							name: 'point.mp3',
+							media_type: 'audio/mpeg',
+							size_bytes: 10,
+							created_at: NOW,
+						},
+					],
+				}),
+				message({
+					id: 'm2',
+					seq: 2,
+					role: 'assistant',
+					text: 'Voilà',
+					tool_calls: [
+						{
+							name: 'read_document',
+							arguments: '{"document":1}',
+							succeeded: true,
+							latency_ms: 4200,
+							summary:
+								'point.mp3, 2 voix, partie 1/1, transcrit par voxtral-mini-latest',
+						},
+					],
+				}),
+			]),
+		)
+		await renderPage()
+		const reading = await screen.findByText(/^2 voix/)
+		expect(reading.closest('button')).toBeNull()
+		expect(
+			screen.getByRole('button', { name: 'Écouter point.mp3' }),
+		).toBeTruthy()
+	})
+
 	it('takes a repository out of the conversation', async () => {
 		let repositories = ['acme/web', 'acme/api']
 		let sent: unknown

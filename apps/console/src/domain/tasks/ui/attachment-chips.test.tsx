@@ -149,6 +149,79 @@ describe('MessageAttachments', () => {
 		expect(pdf.close).toHaveBeenCalledOnce()
 	})
 
+	it('plays an audio file in its own card, fetched on the first click', async () => {
+		const fetchMock = content('audio/mpeg')
+		vi.stubGlobal('fetch', fetchMock)
+		const pause = vi
+			.spyOn(HTMLMediaElement.prototype, 'pause')
+			.mockImplementation(() => {})
+		const { container } = render(
+			<MessageAttachments
+				attachments={[att('att-3', 'point.mp3', 'audio/mpeg')]}
+			/>,
+		)
+		expect(fetchMock).not.toHaveBeenCalled()
+		fireEvent.click(screen.getByRole('button', { name: 'Écouter point.mp3' }))
+		await waitFor(() =>
+			expect(container.querySelector('audio')?.src).toBe('blob:content'),
+		)
+		const player = container.querySelector('audio') as HTMLAudioElement
+		Object.defineProperty(player, 'duration', { value: 65 })
+		fireEvent.durationChange(player)
+		fireEvent.play(player)
+		expect(screen.getByText('0:00 / 1:05')).toBeTruthy()
+
+		fireEvent.change(
+			screen.getByRole('slider', { name: 'Position dans point.mp3' }),
+			{ target: { value: '30' } },
+		)
+		expect(player.currentTime).toBe(30)
+		expect(screen.getByText('0:30 / 1:05')).toBeTruthy()
+
+		fireEvent.click(
+			screen.getByRole('button', { name: 'Mettre en pause point.mp3' }),
+		)
+		expect(pause).toHaveBeenCalledOnce()
+		expect(screen.queryByRole('dialog')).toBeNull()
+		pause.mockRestore()
+	})
+
+	it('plays a recording that does not tell its duration', async () => {
+		vi.stubGlobal('fetch', content('audio/webm'))
+		const { container } = render(
+			<MessageAttachments
+				attachments={[att('att-3', 'dictée.webm', 'audio/webm')]}
+			/>,
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Écouter dictée.webm' }))
+		await waitFor(() => expect(container.querySelector('audio')).toBeTruthy())
+		const player = container.querySelector('audio') as HTMLAudioElement
+		Object.defineProperty(player, 'duration', {
+			value: Number.POSITIVE_INFINITY,
+		})
+		player.currentTime = 4
+		fireEvent.durationChange(player)
+		fireEvent.timeUpdate(player)
+		expect(screen.getByText('0:04')).toBeTruthy()
+		expect(screen.getByRole('slider').hasAttribute('disabled')).toBe(true)
+	})
+
+	it('says in the card when an audio file cannot be loaded', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{}', { status: 404 })),
+		)
+		render(
+			<MessageAttachments
+				attachments={[att('att-3', 'point.mp3', 'audio/mpeg')]}
+			/>,
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Écouter point.mp3' }))
+		expect(
+			await screen.findByText('Impossible de lire cet audio.'),
+		).toBeTruthy()
+	})
+
 	it('says when a PDF cannot be loaded', async () => {
 		vi.stubGlobal(
 			'fetch',

@@ -51,7 +51,7 @@ export function ChatPage({ conversationId }: Props) {
 	const turn = useChatTurn(conversationId)
 	const installation = useGithubRepositoryChoices()
 	const update = useUpdateConversation()
-	const files = useAttachmentDrafts('pdf')
+	const files = useAttachmentDrafts('readable')
 	const [value, setValue] = useState('')
 	const [opened, setOpened] = useState<MessageFile | null>(null)
 	const beside = useMediaQuery('(min-width: 1024px)')
@@ -240,7 +240,7 @@ export function ChatPage({ conversationId }: Props) {
 							repos={repositories}
 							onRepos={changeRepositories}
 							onFiles={files.add}
-							fileKind="pdf"
+							fileKind="readable"
 						/>
 					}
 					actions={

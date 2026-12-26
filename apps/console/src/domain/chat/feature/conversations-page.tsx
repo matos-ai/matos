@@ -28,7 +28,7 @@ export function ConversationsPage() {
 	const create = useCreateConversation()
 	const archive = useUpdateConversation()
 	const installation = useGithubRepositoryChoices()
-	const files = useAttachmentDrafts('pdf')
+	const files = useAttachmentDrafts('readable')
 	const [value, setValue] = useState('')
 	const [repositories, setRepositories] = useState<string[]>([])
 	const items = (conversations.data?.conversations ?? []).filter(
@@ -101,7 +101,7 @@ export function ConversationsPage() {
 						repos={repositories}
 						onRepos={setRepositories}
 						onFiles={files.add}
-						fileKind="pdf"
+						fileKind="readable"
 					/>
 				}
 				footer={

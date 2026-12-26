@@ -6,12 +6,14 @@ import {
 	DialogDescription,
 	DialogTitle,
 } from '#/components/ui/dialog'
-import { isImage } from '#/domain/tasks/attachments'
+import { isAudio, isImage } from '#/domain/tasks/attachments'
 import { useAttachmentBlobUrl } from '#/domain/tasks/hooks/use-attachment-blob'
 import type {
 	AttachmentDraft,
 	MessageFile,
 } from '#/domain/tasks/hooks/use-attachment-drafts'
+import { AudioAttachment } from '#/domain/tasks/ui/audio-attachment'
+import { FileIcon } from '#/domain/tasks/ui/file-icon'
 import { PdfSheet } from '#/domain/tasks/ui/pdf-preview'
 import { cn } from '#/lib/utils'
 
@@ -46,7 +48,7 @@ function DraftChip({
 					/>
 				) : (
 					<span className="flex min-w-0 items-center gap-2.5 text-[13px]">
-						<FileText aria-hidden="true" className="size-5 shrink-0" />
+						<FileIcon mediaType={draft.mediaType} className="size-5 shrink-0" />
 						<span className="truncate font-medium text-foreground">
 							{draft.name}
 						</span>
@@ -221,6 +223,8 @@ export function MessageAttachments({
 				{attachments.map((attachment) =>
 					isImage(attachment.media_type) ? (
 						<ImageAttachment key={attachment.id} attachment={attachment} />
+					) : isAudio(attachment.media_type) ? (
+						<AudioAttachment key={attachment.id} attachment={attachment} />
 					) : (
 						<PdfAttachment
 							key={attachment.id}

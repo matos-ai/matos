@@ -154,7 +154,7 @@ describe('ConversationsPage', () => {
 			'Ajoute un README',
 		)
 		await user.click(
-			screen.getByRole('button', { name: 'Ajouter un PDF ou des dépôts' }),
+			screen.getByRole('button', { name: 'Ajouter un fichier ou des dépôts' }),
 		)
 		expect(screen.queryByRole('menuitem', { name: /Projet/ })).toBeNull()
 		await user.click(await screen.findByRole('menuitem', { name: /Dépôts/ }))

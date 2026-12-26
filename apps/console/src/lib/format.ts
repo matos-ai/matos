@@ -243,3 +243,13 @@ export function formatDurationPadded(seconds: number): string {
 		return `${minutes} min ${String(seconds % 60).padStart(2, '0')}`
 	return `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`
 }
+
+export function formatClock(seconds: number): string {
+	const whole = Math.floor(seconds)
+	const hours = Math.floor(whole / 3600)
+	const minutes = Math.floor((whole % 3600) / 60)
+	const padded = String(whole % 60).padStart(2, '0')
+	return hours > 0
+		? `${hours}:${String(minutes).padStart(2, '0')}:${padded}`
+		: `${minutes}:${padded}`
+}
