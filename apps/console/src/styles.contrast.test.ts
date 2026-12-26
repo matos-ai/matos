@@ -57,6 +57,12 @@ describe.each(['light', 'dark'] as const)('contrast, %s theme', (theme) => {
 			).toBeGreaterThanOrEqual(min)
 	})
 
+	it('keeps plain code at 4.5:1 on a code block', () => {
+		expect(
+			ratio(token(theme, 'code-foreground'), token(theme, 'code-background')),
+		).toBeGreaterThanOrEqual(4.5)
+	})
+
 	it('keeps destructive button text at 4.5:1', () => {
 		const text = theme === 'dark' ? 'action-foreground' : 'primary-foreground'
 		expect(

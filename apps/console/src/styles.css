@@ -82,6 +82,10 @@
   --provider-mistral: #fa520f;
   --provider-google: #4285f4;
 
+  --code-background: #ffffff;
+  --code-foreground: #24292e;
+  --code-border: #e8e8e4;
+
   /* PixelCrab: fixed pixel colours, the shell follows the agent's hue. */
   --crab-ink: #1f2430;
   --crab-eye: #ffffff;
@@ -153,6 +157,10 @@
   --chart-6: #008300;
   --chart-other: #62666e;
   --violet: #9078f2;
+
+  --code-background: #303446;
+  --code-foreground: #c6d0f5;
+  --code-border: #414559;
 }
 
 @theme inline {
@@ -218,6 +226,9 @@
   --color-chart-6: var(--chart-6);
   --color-chart-other: var(--chart-other);
   --color-violet: var(--violet);
+  --color-code: var(--code-background);
+  --color-code-foreground: var(--code-foreground);
+  --color-code-border: var(--code-border);
   --color-brand-from: var(--brand-from);
   --color-brand-to: var(--brand-to);
   --color-provider-claude: var(--provider-claude);
@@ -306,6 +317,22 @@ body {
   kbd,
   samp {
     font-family: var(--font-mono);
+  }
+}
+
+@layer components {
+  .code-token {
+    color: var(--code-light);
+    background-color: var(--code-light-bg, transparent);
+    font-style: var(--code-light-font-style, inherit);
+    font-weight: var(--code-light-font-weight, inherit);
+  }
+
+  .dark .code-token {
+    color: var(--code-dark);
+    background-color: var(--code-dark-bg, transparent);
+    font-style: var(--code-dark-font-style, inherit);
+    font-weight: var(--code-dark-font-weight, inherit);
   }
 }
 
