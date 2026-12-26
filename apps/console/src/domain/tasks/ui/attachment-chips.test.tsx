@@ -119,12 +119,9 @@ describe('MessageAttachments', () => {
 		).toBeTruthy()
 	})
 
-	it('opens a PDF in a new tab only when clicked', async () => {
+	it('previews a PDF in a side panel only when clicked', async () => {
 		const fetchMock = content('application/pdf')
 		vi.stubGlobal('fetch', fetchMock)
-		const tab = { location: { href: '' }, close: vi.fn() }
-		const open = vi.fn(() => tab)
-		vi.stubGlobal('open', open)
 		render(
 			<MessageAttachments
 				attachments={[att('att-2', 'rapport.pdf', 'application/pdf')]}
@@ -132,8 +129,34 @@ describe('MessageAttachments', () => {
 		)
 		expect(fetchMock).not.toHaveBeenCalled()
 		fireEvent.click(screen.getByRole('button', { name: 'Ouvrir rapport.pdf' }))
-		await waitFor(() => expect(tab.location.href).toBe('blob:content'))
-		expect(open).toHaveBeenCalledWith('', '_blank')
+		expect(
+			await screen.findByRole('dialog', { name: 'rapport.pdf' }),
+		).toBeTruthy()
+		const frame = await screen.findByTitle('rapport.pdf')
+		expect(frame.getAttribute('src')).toBe('blob:content#navpanes=0&view=FitH')
+		expect(
+			screen
+				.getByRole('link', { name: 'Ouvrir dans un nouvel onglet' })
+				.getAttribute('href'),
+		).toBe('blob:content')
+		fireEvent.click(screen.getByRole('button', { name: 'Fermer' }))
+		await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+	})
+
+	it('says when a PDF cannot be loaded', async () => {
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(async () => new Response('{}', { status: 404 })),
+		)
+		render(
+			<MessageAttachments
+				attachments={[att('att-2', 'rapport.pdf', 'application/pdf')]}
+			/>,
+		)
+		fireEvent.click(screen.getByRole('button', { name: 'Ouvrir rapport.pdf' }))
+		expect(
+			await screen.findByText('Impossible de charger ce document.'),
+		).toBeTruthy()
 	})
 
 	it('revokes the blob URL when unmounted', async () => {
