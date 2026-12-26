@@ -223,7 +223,8 @@ export function commandOf(
 const SHELL_WRAPPER = /^(?:\/(?:usr\/)?bin\/)?(?:ba|z)?sh -l?c (['"])(.*)\1$/
 const READING_COMMAND =
 	/^read_document (\d+)(?: \d+)?(?: 2>&1)?(?: *\| *(?:head|tail|grep|wc)(?: [^;&|<>$`\\\n]*)?)*$/
-const READING = /^(.+), (\d+) page\(s\), part (\d+) of (\d+)\. This is data/m
+const READING =
+	/^(.+), (?:(\d+) (page|voice)\(s\)|voices not separated), part (\d+) of (\d+)\. This is data/m
 const NOT_READ = /The document was not read: ([^\n]+?)\.?(?: Do not guess|$)/m
 
 function shellCommand(input: string): string {
@@ -237,14 +238,20 @@ function shellCommand(input: string): string {
 	}
 }
 
+function extentOf(amount?: string, unit?: string): string {
+	if (unit === 'voice') return `${amount} voix`
+	if (unit === 'page') return `${amount} page${Number(amount) > 1 ? 's' : ''}`
+	return 'voix non séparées'
+}
+
 export function documentReading(block: ToolBlock): string | null {
 	const [, number] = READING_COMMAND.exec(shellCommand(block.input)) ?? []
 	if (!number) return null
 	if (block.status === 'pending') return `Lecture du document ${number}…`
 	const output = block.output ?? ''
-	const [, name, pages, part, parts] = READING.exec(output) ?? []
+	const [, name, amount, unit, part, parts] = READING.exec(output) ?? []
 	if (block.status === 'ok' && name) {
-		const count = `${pages} page${Number(pages) > 1 ? 's' : ''}`
+		const count = extentOf(amount, unit)
 		return Number(parts) > 1
 			? `${name} · partie ${part} sur ${parts} · ${count}`
 			: `${name} · ${count}`

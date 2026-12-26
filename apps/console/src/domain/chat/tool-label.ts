@@ -19,8 +19,9 @@ function searchHeadline(tool: ToolView): string {
 
 export const READ_DOCUMENT = 'read_document'
 
-const READ = /^(.+), (\d+) page\(s\), partie (\d+)\/(\d+), lu par (.+)$/
-const UNREAD = /^(.+?\.pdf) : (.+)$/i
+const READ =
+	/^(.+), (?:(\d+) page\(s\)|(\d+ voix|voix non séparées)), partie (\d+)\/(\d+), (?:lu|transcrit) par (.+)$/
+const UNREAD = /^(.+?\.(?:pdf|mp3|m4a|mp4|wav|webm|ogg|aac)) : (.+)$/i
 
 export interface DocumentRead {
 	name: string
@@ -55,10 +56,11 @@ export function documentRead(tool: ToolView): DocumentRead {
 		const [, name = 'Document', reason = summary] = UNREAD.exec(summary) ?? []
 		return { name, detail: reason ? `Non lu : ${reason}` : 'Non lu' }
 	}
-	const [, name, pages, part, parts, model] = READ.exec(summary) ?? []
+	const [, name, pages, voices, part, parts, model] = READ.exec(summary) ?? []
 	if (!name || !model) return { name: 'Document lu', detail: summary }
-	const count = Number(pages) > 1 ? `${pages} pages` : '1 page'
-	const whole = Number(pages) > 1 ? `${count} lues` : `${count} lue`
+	const plural = Number(pages) > 1 ? 's' : ''
+	const count = voices ?? `${pages} page${plural}`
+	const whole = voices ?? `${count} lue${plural}`
 	return {
 		name,
 		detail: [

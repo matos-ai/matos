@@ -3,7 +3,7 @@ import type { Schemas } from '#/api/api.client'
 import { useAttachmentLimit } from '#/domain/organization/hooks/use-attachment-limit'
 import {
 	type FileKind,
-	isPdf,
+	isReadable,
 	isTooLarge,
 	MAX_ATTACHMENTS,
 	uploadErrorMessage,
@@ -32,7 +32,8 @@ export interface AttachmentDraft {
 }
 
 const NOTICE = `${MAX_ATTACHMENTS} pièces jointes au plus par message.`
-const PDF_NOTICE = 'Une conversation accepte les PDF seulement.'
+const READABLE_NOTICE =
+	'Une conversation accepte les PDF et les fichiers audio.'
 
 function previewOf(file: File): string | null {
 	return file.type.startsWith('image/') ? URL.createObjectURL(file) : null
@@ -58,10 +59,10 @@ export function useAttachmentDrafts(kind: FileKind = 'any') {
 	const add = useCallback(
 		(files: ReadonlyArray<File>) => {
 			const room = MAX_ATTACHMENTS - live.current.size
-			const readable = kind === 'pdf' ? files.filter(isPdf) : files
+			const readable = kind === 'readable' ? files.filter(isReadable) : files
 			setNotice(
 				readable.length < files.length
-					? PDF_NOTICE
+					? READABLE_NOTICE
 					: files.length > room
 						? NOTICE
 						: null,
@@ -81,7 +82,12 @@ export function useAttachmentDrafts(kind: FileKind = 'any') {
 				if (!file) return
 				uploadAttachment(file)
 					.then((stored) => {
-						if (!patch(draft.key, { status: 'ready', id: stored.id })) {
+						const ready = {
+							status: 'ready',
+							id: stored.id,
+							mediaType: stored.media_type,
+						} as const
+						if (!patch(draft.key, ready)) {
 							void deleteAttachment(stored.id).catch(() => undefined)
 						}
 					})

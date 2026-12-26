@@ -1,4 +1,4 @@
-import { ChevronRight, FileText, Loader2 } from 'lucide-react'
+import { ChevronRight, Loader2 } from 'lucide-react'
 import type { ToolView } from '#/domain/chat/chat-state'
 import {
 	documentRead,
@@ -7,11 +7,12 @@ import {
 	toolHeadline,
 } from '#/domain/chat/tool-label'
 import type { MessageFile } from '#/domain/tasks/hooks/use-attachment-drafts'
-import type { PdfOpener } from '#/domain/tasks/ui/attachment-chips'
+import type { AttachmentOpener } from '#/domain/tasks/ui/attachment-chips'
+import { FileIcon } from '#/domain/tasks/ui/file-icon'
 import { formatCount } from '#/lib/format'
 import { cn } from '#/lib/utils'
 
-export interface DocumentPreview extends PdfOpener {
+export interface DocumentPreview extends AttachmentOpener {
 	files: ReadonlyArray<MessageFile>
 }
 
@@ -33,19 +34,20 @@ function DocumentRow({
 	const file = fileOf(tool, preview.files)
 
 	const { name, detail } = documentRead(tool)
-	const Icon = tool.status === 'running' ? Loader2 : FileText
 	const content = (
 		<>
 			<span
 				aria-hidden="true"
 				className="grid size-9 shrink-0 place-items-center rounded-md bg-tile text-muted-foreground"
 			>
-				<Icon
-					className={cn(
-						'size-[18px]',
-						tool.status === 'running' && 'animate-spin',
-					)}
-				/>
+				{tool.status === 'running' ? (
+					<Loader2 className="size-[18px] animate-spin" />
+				) : (
+					<FileIcon
+						mediaType={file?.media_type ?? ''}
+						className="size-[18px]"
+					/>
+				)}
 			</span>
 			<span className="grid min-w-0 text-[13px] leading-[1.45]">
 				<span className="truncate font-medium" title={name}>

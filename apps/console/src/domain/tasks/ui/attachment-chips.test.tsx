@@ -149,6 +149,21 @@ describe('MessageAttachments', () => {
 		expect(pdf.close).toHaveBeenCalledOnce()
 	})
 
+	it('plays a recording in the side panel, loaded only when opened', async () => {
+		const fetchMock = content('audio/mpeg')
+		vi.stubGlobal('fetch', fetchMock)
+		render(
+			<MessageAttachments
+				attachments={[att('att-3', 'point.mp3', 'audio/mpeg')]}
+			/>,
+		)
+		expect(fetchMock).not.toHaveBeenCalled()
+		fireEvent.click(screen.getByRole('button', { name: 'Ouvrir point.mp3' }))
+		const player = await screen.findByLabelText('Écouter point.mp3')
+		expect(player.tagName).toBe('AUDIO')
+		expect(player.getAttribute('src')).toBe('blob:content')
+	})
+
 	it('says when a PDF cannot be loaded', async () => {
 		vi.stubGlobal(
 			'fetch',

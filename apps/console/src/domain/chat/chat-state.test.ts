@@ -163,6 +163,26 @@ describe('documentRead', () => {
 		})
 	})
 
+	it('says how many voices a transcript tells apart', () => {
+		expect(
+			read(
+				'done',
+				'point.mp3, 2 voix, partie 1/1, transcrit par voxtral-mini',
+				4200,
+			),
+		).toEqual({ name: 'point.mp3', detail: '2 voix · Voxtral Mini · 4,2 s' })
+		expect(
+			read(
+				'done',
+				'point.mp3, voix non séparées, partie 1/2, transcrit par whisper-1',
+			).detail,
+		).toContain('Partie 1 sur 2 · voix non séparées')
+		expect(read('failed', 'point.mp3 : aucun Transcripteur choisi')).toEqual({
+			name: 'point.mp3',
+			detail: 'Non lu : aucun Transcripteur choisi',
+		})
+	})
+
 	it('says why a document was not read', () => {
 		expect(read('running').name).toBe('Lecture du document…')
 		expect(read('failed', 'devis.pdf : aucun Lecteur choisi')).toEqual({
