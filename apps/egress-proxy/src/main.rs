@@ -25,7 +25,9 @@ async fn main() -> anyhow::Result<()> {
     }
 
     if args.documents.api_base.is_none() {
-        tracing::warn!("EGRESS_API_BASE is unset: executor pods cannot read PDF attachments");
+        tracing::warn!(
+            "EGRESS_API_BASE is unset: executor pods cannot read PDF and audio attachments"
+        );
     }
 
     let pool = postgres::connect(&args.database.url, args.database.max_connections)

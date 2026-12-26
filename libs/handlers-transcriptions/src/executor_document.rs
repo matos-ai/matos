@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use axum::{
     Json,
     extract::{Query, State},
@@ -43,15 +45,21 @@ pub async fn handler<R: FileReaders + 'static>(
         .usable_task_grant(token)
         .await?
         .ok_or_else(|| ApiError::Unauthorized("unknown or expired task token".into()))?;
-    let _permit = state
-        .permits
-        .acquire()
+    let permit = Arc::clone(&state.permits)
+        .acquire_owned()
         .await
         .map_err(|_| ApiError::Internal("the reading queue is closed".into()))?;
-    let answer = state
-        .usecase
-        .read_run_document(&grant, id, query.part.unwrap_or(1), state.readers.as_ref())
-        .await?;
+    let part = query.part.unwrap_or(1);
+    let reading = tokio::spawn(async move {
+        let _permit = permit;
+        state
+            .usecase
+            .read_run_document(&grant, id, part, state.readers.as_ref())
+            .await
+    });
+    let answer = reading
+        .await
+        .map_err(|_| ApiError::Internal("the reading stopped before its end".into()))??;
     Ok(Json(ExecutorDocumentResponse {
         succeeded: answer.succeeded,
         text: answer.text,

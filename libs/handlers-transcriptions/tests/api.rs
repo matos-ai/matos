@@ -1097,6 +1097,40 @@ async fn an_execution_hears_a_recording_with_the_transcriber_and_pays_once() {
 }
 
 #[tokio::test]
+async fn a_transcription_its_caller_stopped_waiting_for_is_kept() {
+    let Some(pool) = pool().await else { return };
+    let gate = Arc::new(tokio::sync::Semaphore::new(0));
+    let mut transcribers = FakeFactory::answering("Bonjour.");
+    transcribers.gate = Some(gate.clone());
+    let run = execution_with(&pool, FakeReaders::default(), transcribers).await;
+    configure_transcriber(&pool, &run.organization).await;
+    let memo = run.upload("memo.mp3", b"ID3 son").await;
+    let (token, _) = run.grant(&pool, &[&memo]).await;
+
+    tokio::select! {
+        _ = run.read(&token, &memo, "") => panic!("the transcription is still running"),
+        () = wait_for(|| run.transcribers.calls().len(), 1) => {}
+    }
+    gate.add_permits(1);
+    for _ in 0..200 {
+        let kept: i64 =
+            sqlx::query_scalar("SELECT count(*) FROM attachment_readings WHERE attachment_id = $1")
+                .bind(memo.id.0)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        if kept == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let again = run.read(&token, &memo, "").await;
+
+    assert_eq!(again.1["succeeded"], true);
+    assert_eq!(run.transcribers.calls().len(), 1);
+}
+
+#[tokio::test]
 async fn an_execution_learns_why_a_file_was_not_read() {
     let Some(pool) = pool().await else { return };
     let run = execution(&pool, FakeReaders::failing("402 Payment Required")).await;
