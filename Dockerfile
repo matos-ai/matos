@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 
-FROM lukemathwalker/cargo-chef:0.1.78-rust-1.100.1-bookworm AS chef
+FROM lukemathwalker/cargo-chef:0.1.79-rust-1.100.1-bookworm AS chef
 ARG TARGETARCH
 ARG SCCACHE_VERSION=v0.21.0
 WORKDIR /usr/local/src/matos
@@ -46,7 +46,7 @@ RUN --mount=type=cache,id=matos-sccache,target=/var/cache/sccache \
     cargo build --release --locked \
         -p matos-api -p matos-worker -p matos-exporter -p matos-mcp-kanban -p matos-egress-proxy
 
-FROM rust:1.100.0-bookworm AS build-sqlx
+FROM rust:1.100.1-bookworm AS build-sqlx
 RUN cargo install sqlx-cli --version 0.8.6 --no-default-features --features rustls,postgres --locked
 
 FROM gcr.io/distroless/cc-debian12:nonroot@sha256:9dac0a79194e45a7da0158a9c6da57b217585af0786db3845d1f0ec1a0dd182f AS runtime
