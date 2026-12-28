@@ -54,7 +54,7 @@ anyhow = "1.0.100"
 aws-lc-rs = "1.16"
 axum = { version = "0.8.9", features = ["macros", "multipart"] }
 axum-extra = { version = "0.12.6", features = ["typed-routing"] }
-base64 = "0.22.1"
+base64 = "0.23.1"
 bytes = "1.10"
 chrono = { version = "0.4.42", features = ["serde"] }
 chrono-tz = "0.10.4"
