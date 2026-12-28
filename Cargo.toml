@@ -105,7 +105,7 @@ uuid = { version = "1.19.0", features = ["serde", "v4", "v7"] }
 # datafusion 54. Bump all four together, never one alone.
 arrow-array = "58.3"
 arrow-schema = "58.3"
-datafusion = { version = "54.1", default-features = false, features = ["parquet"] }
+datafusion = { version = "56.0", default-features = false, features = ["parquet"] }
 lancedb = { version = "0.40.0", default-features = false }
 parquet = { version = "58.4", default-features = false, features = ["arrow", "async", "zstd"] }
 
