@@ -88,13 +88,13 @@ RUN set -eu; \
     rm -f "/tmp/$asset"
 USER 1000:1000
 
-FROM python:3.12-slim-bookworm AS mistral-vibe-build
+FROM python:3.15-slim-bookworm AS mistral-vibe-build
 ENV UV_TOOL_DIR=/opt/uv-tools UV_TOOL_BIN_DIR=/usr/local/bin UV_PYTHON_DOWNLOADS=never
 RUN pip install --no-cache-dir uv==0.9.5 \
     && uv tool install --python /usr/local/bin/python3.12 mistral-vibe==3.1.4 \
     && chmod -R a+rX /opt/uv-tools
 
-FROM python:3.12-slim-bookworm AS mistral-vibe
+FROM python:3.15-slim-bookworm AS mistral-vibe
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git ca-certificates build-essential pkg-config libssl-dev curl \
     && rm -rf /var/lib/apt/lists/*
